@@ -129,5 +129,5 @@ computer it was built on.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Parts come from rustyfiles; the file says which. The libraries in the program and their licences are in
+MIT, see [LICENSE](LICENSE). Parts come from rustyfiles: see [NOTICE.md](NOTICE.md). The libraries in the program and their licences are in
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which `python notices.py` writes anew when a library has changed.

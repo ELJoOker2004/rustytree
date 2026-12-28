@@ -1,0 +1,12 @@
+# Where parts of RustyTree come from
+
+Parts are from or follow rustyfiles (https://github.com/gelenmedya/rustyfiles), MIT License, Copyright (c) 2026 Özer Güzel
+(gelenmedya):
+- in crates/rustytree-scan/src: the row layout in map.rs, the groups of file extensions in kind.rs, the steps of the search for copies
+  in dupes.rs, and in mft.rs the record format, with Boot::parse, fixup and runs;
+- in crates/rustytree/src: the checks before a move to the Recycle Bin in recycle.rs, the languages' codes and names and how Windows'
+  are matched to them in lang.rs, the names of the sizes in text.rs, and the default colours in look.rs;
+- 86 of the texts in crates/rustytree/locales.
+
+The licence of these parts, with the notice above, is the MIT text in [LICENSE](LICENSE). The libraries in the program have licences
+of their own: see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

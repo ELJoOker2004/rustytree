@@ -26,7 +26,7 @@ jobs:
         run: |
           $v = "$env:GITHUB_REF_NAME".TrimStart('v'); $z = "rustytree-$v-${{ matrix.arch }}.zip"
           New-Item -ItemType Directory out | Out-Null
-          Copy-Item target/${{ matrix.target }}/release/rustytree.exe, LICENSE, THIRD-PARTY-NOTICES.txt, README.md out
+          Copy-Item target/${{ matrix.target }}/release/rustytree.exe, LICENSE, NOTICE.md, THIRD-PARTY-NOTICES.txt, README.md out
           Compress-Archive out/* $z
           # (the list of add-ons shows this picture)
           if ('${{ matrix.arch }}' -eq 'x64') { Copy-Item crates/rustytree/assets/rustytree-256.png . }
