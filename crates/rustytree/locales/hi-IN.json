@@ -175,5 +175,6 @@
  "Preview (Space)": "पूर्वावलोकन (Space)",
  "There is no preview in a window with administrator rights.": "व्यवस्थापक अधिकारों वाली विंडो में पूर्वावलोकन नहीं होता।",
  "This file is only in the cloud. A preview would download it.": "यह फ़ाइल केवल क्लाउड में है। पूर्वावलोकन इसे डाउनलोड कर देगा।",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "पूर्वावलोकन के लिए rustyfiles 1.3.3 या नया चाहिए, और वह नहीं मिला।"
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "पूर्वावलोकन के लिए rustyfiles 1.3.3 या नया चाहिए, और वह नहीं मिला।",
+ "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "क्रमांकित अनुक्रम का एक फ़्रेम: यह रहेगा, वरना अनुक्रम में खाली जगह हो जाएगी।"
 }

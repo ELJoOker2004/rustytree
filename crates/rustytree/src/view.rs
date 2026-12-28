@@ -37,6 +37,12 @@ use crate::win::{self, Drive};
 use crate::Args;
 
 const ROW: f32 = 30.;
+
+/// Why an entry has no box.
+fn needed() -> &'static str {
+    say("Windows, a program or your account needs this, so it stays.")
+}
+
 /// The columns after the name, in their order, and how wide they are.
 const COLUMNS: [(Column, f32); 6] = [(Column::Share, 118.), (Column::Size, 76.), (Column::Disk, 76.), (Column::Files, 78.), (Column::Folders, 70.), (Column::Date, 88.)];
 /// More colours for the types than the ones they start with.
@@ -1325,7 +1331,7 @@ impl View {
                 _ => None,
             },
             _ => match *self.copies.lines.get(at)? {
-                Line::File(g, i) => self.copies.found()?.groups.get(g)?.files.get(i).filter(|c| !c.kept).map(|c| self.copies.is_marked(c.node)),
+                Line::File(g, i) => self.copies.found()?.groups.get(g)?.files.get(i).filter(|c| !c.stays()).map(|c| self.copies.is_marked(c)),
                 Line::Head(_) => None,
             },
         }
@@ -1386,11 +1392,11 @@ impl View {
     }
 
     /// The box at the start of a line.
-    fn tick(&self, id: &'static str, at: usize, kept: bool, on: bool, cx: &Context<Self>) -> Stateful<Div> {
+    fn tick(&self, id: &'static str, at: usize, stays: Option<fn() -> &'static str>, on: bool, cx: &Context<Self>) -> Stateful<Div> {
         let l = &self.look;
         let tick = div().id((id, at)).size(self.px(17.)).flex_shrink_0().flex().items_center().justify_center();
-        if kept {
-            return tick.child(Icon::new(I::Lock).size(self.px(14.)).text_color(l.ink3)).tooltip(Self::tip(say("Windows, a program or your account needs this, so it stays.")));
+        if let Some(why) = stays {
+            return tick.child(Icon::new(I::Lock).size(self.px(14.)).text_color(l.ink3)).tooltip(Self::tip(why()));
         }
         tick.rounded(px(4.)).border_1().border_color(if on { l.accent } else { l.ink3 }).when(on, |d| d.bg(l.accent).child(Icon::new(I::Check).size(self.px(12.)).text_color(l.on_accent)))
             .on_mouse_down(MouseButton::Left, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
@@ -2344,7 +2350,7 @@ impl View {
             Line::File(g, i) => (g, i),
         };
         let c = found.groups.get(group)?.files.get(file)?;
-        let (n, on) = (c.node, self.copies.is_marked(c.node));
+        let (n, on) = (c.node, self.copies.is_marked(c));
         let folder = tree.parent(n).map(|p| tree.path(p)).map(|p| p.strip_prefix(tree.root()).unwrap_or(&p).to_string_lossy().into_owned()).unwrap_or_default();
         let cut = |d: Div| d.flex_1().min_w_0().overflow_hidden().text_ellipsis();
         let links = match c.names {
@@ -2352,10 +2358,11 @@ impl View {
             2 => Some(say("+1 hard link").to_string()),
             n => Some(say("+{n} hard links").replace("{n}", &text::count(n as u64 - 1))),
         };
-        let tick = self.tick("tick", at, c.kept, on, cx);
+        let why: Option<fn() -> &'static str> = if c.kept { Some(needed) } else { c.in_run.then_some(|| say("A frame of a numbered sequence: it stays, or the sequence would have a gap.")) };
+        let tick = self.tick("tick", at, why, on, cx);
         Some(row.rounded(px(5.)).hover(|s| s.bg(l.hover)).when(self.selected == Some(n), |d| d.bg(l.selection))
             .when(!self.admin, |d| d.child(tick))
-            .child(cut(div()).child(tree.name(n).replace(char::is_control, " ")))
+            .child(cut(div()).child(copies::name_of(tree, c).replace(char::is_control, " ")))
             .child(cut(div()).text_color(l.ink3).child(folder.replace(char::is_control, " ")))
             .children(links.map(|s| div().flex_shrink_0().text_color(l.ink3).child(s)))
             .child(div().w(self.px(88.)).flex_shrink_0().text_right().text_color(l.ink3).child(text::date(tree.total(n, &self.model.totals).mtime)))
@@ -2447,7 +2454,7 @@ impl View {
         let folder = folder.strip_prefix(tree.root()).unwrap_or(&folder).to_string_lossy().into_owned();
         let is_newest = group.versions.first().is_some_and(|f| f.number == v.number);
         Some(row.rounded(px(5.)).hover(|s| s.bg(l.hover)).when(self.selected == Some(n), |d| d.bg(l.selection))
-            .when(!self.admin, |d| d.child(self.tick("old", at, self.older.is_kept(g, i), self.older.is_marked(g, i), cx)))
+            .when(!self.admin, |d| d.child(self.tick("old", at, self.older.is_kept(g, i).then_some(needed), self.older.is_marked(g, i), cx)))
             .child(h_flex().flex_1().min_w_0().gap(px(8.)).child(div().min_w_0().overflow_hidden().text_ellipsis().child(clean(&v.name)))
                 .when(is_newest, |d| d.child(div().flex_shrink_0().text_color(l.ink3).child(say("newest")))))
             .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().text_color(l.ink3).child(clean(&folder)))

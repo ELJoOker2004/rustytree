@@ -175,5 +175,6 @@
  "Preview (Space)": "Pamja paraprake (Hapësira)",
  "There is no preview in a window with administrator rights.": "Nuk ka pamje paraprake në një dritare me të drejta administratori.",
  "This file is only in the cloud. A preview would download it.": "Ky skedar është vetëm në re. Pamja paraprake do ta shkarkonte.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Pamja paraprake kërkon rustyfiles 1.3.3 ose më të ri, dhe ai nuk u gjet."
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Pamja paraprake kërkon rustyfiles 1.3.3 ose më të ri, dhe ai nuk u gjet.",
+ "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "Një kuadër i një sekuence të numëruar: mbetet, përndryshe sekuenca do të kishte një boshllëk."
 }

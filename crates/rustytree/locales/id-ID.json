@@ -175,5 +175,6 @@
  "Preview (Space)": "Pratinjau (Spasi)",
  "There is no preview in a window with administrator rights.": "Tidak ada pratinjau di jendela dengan hak administrator.",
  "This file is only in the cloud. A preview would download it.": "Berkas ini hanya ada di cloud. Pratinjau akan mengunduhnya.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Pratinjau memerlukan rustyfiles 1.3.3 atau yang lebih baru, dan itu tidak ditemukan."
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Pratinjau memerlukan rustyfiles 1.3.3 atau yang lebih baru, dan itu tidak ditemukan.",
+ "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "Satu bingkai dari urutan bernomor: tetap ada, atau urutannya akan bolong."
 }

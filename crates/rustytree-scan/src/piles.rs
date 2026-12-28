@@ -64,6 +64,11 @@ impl Numbered {
         }
     }
 
+    /// The files of each set that are there, by number. (All names, also a further one of a file that counts elsewhere.)
+    pub fn whole<'a>(&'a self, tree: &'a Tree) -> impl Iterator<Item = Vec<(i64, NodeId)>> + 'a {
+        self.sets.iter().map(|s| s.files.iter().copied().filter(|f| !tree.is_gone(f.1)).collect())
+    }
+
     /// What is there of them now, and passes the filter `totals` were made with.
     pub fn piles(&self, tree: &Tree, totals: &Totals) -> Piles {
         let list: Vec<Pile> = self.sets.par_iter().filter_map(|s| s.pile(tree, totals)).collect();

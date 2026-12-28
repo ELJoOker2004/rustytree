@@ -175,5 +175,6 @@
  "Preview (Space)": "Podgląd (Spacja)",
  "There is no preview in a window with administrator rights.": "W oknie z uprawnieniami administratora nie ma podglądu.",
  "This file is only in the cloud. A preview would download it.": "Ten plik jest tylko w chmurze. Podgląd by go pobrał.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Podgląd wymaga rustyfiles 1.3.3 lub nowszego, a nie znaleziono go."
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Podgląd wymaga rustyfiles 1.3.3 lub nowszego, a nie znaleziono go.",
+ "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "Klatka numerowanej sekwencji: zostaje, bo inaczej w sekwencji byłaby dziura."
 }

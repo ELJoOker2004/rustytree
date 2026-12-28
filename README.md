@@ -21,7 +21,7 @@ rustyfiles already has Disk usage, with a list, a treemap and a duplicate finder
 - **Numbered files as one.** Pictures such as `storm_0001.jpg` to `storm_0240.jpg` are one row and one tile, drawn as a stack. The row opens to the single files, and numbers that are missing are said ("238 of 240"). The photos of a camera stay single. A switch in the settings turns it off.
 - **Colours** by size (green to red), by file type or by depth.
 - **Lists** of the largest files and of the file types.
-- **Copies.** Finds files with the same content, by the whole content and not by name. Nothing is marked for you, and one copy of each file always stays.
+- **Copies.** Finds files with the same content, by the whole content and not by name. Nothing is marked for you, and one copy of each file always stays. The frames of an image sequence are never copies of each other: only a whole sequence can be one.
 - **Older versions.** Lists what was saved again under a higher number (`film_v1`, `film_v2`, `film_v3`: files, whole folders and numbered pictures), the newest first. You choose whether the newest one, two or three stay. Where something does not fit together, for example a newest version that looks unfinished, it says what and marks nothing there by itself. RustyTree does not know whether an older file is still used by some project: that is for you to say.
 - **It notices changes.** A small scan is made anew by itself; for a larger one a line says that it is old.
 - **Careful deleting.** Only to the Recycle Bin, and only after asking. It first checks that the bin has room for the item. On network drives, memory sticks and anything else it cannot be sure about, it refuses and tells you why. Windows' own folders are never offered.
@@ -128,6 +128,10 @@ If something looks wrong, please open an issue and say which Windows you have.
   "Keep the newest" and "Keep the oldest" always leave one of your own, also when Windows or a program has one more.
   They never mark what is part of a program (libraries such as `.dll`, `.exe` and `.pyd`, and all in folders such as `AppData`, `node_modules`,
   `site-packages`, `steamapps` or one whose name starts with a dot): every program needs its own. Whoever knows better can mark those by hand.
+- The frames of a numbered sequence (`shot.0001.exr` and on, three images or more) belong together: no button marks one of them, and none can be
+  marked by hand in the list of the duplicates. A whole sequence is listed as one copy when another one has the same numbers and, frame by frame,
+  the same content, and it goes whole. Of a picture that is a frame and lies somewhere else on its own too, only the one on its own can go.
+  Numbered files that are no images (simulation caches such as `.vdb`) are not seen as a sequence.
 - Older versions are found by their names (the tab "Clean up", then "Older versions"): the same name with `v`, `ver`, `version` or `rev` and another number, in the
   same folder. What is inside the folders of versions is compared too. Something has to be checked first when files inside have another
   number, when the names in one version are not those of the others, when the newest one is empty, much smaller or has gaps, when an older one was

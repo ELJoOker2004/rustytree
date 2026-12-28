@@ -175,5 +175,6 @@
  "Preview (Space)": "មើលជាមុន (Space)",
  "There is no preview in a window with administrator rights.": "មិនមានការមើលជាមុនក្នុងបង្អួចដែលមានសិទ្ធិអ្នកគ្រប់គ្រងទេ។",
  "This file is only in the cloud. A preview would download it.": "ឯកសារនេះមានតែនៅលើពពកប៉ុណ្ណោះ។ ការមើលជាមុននឹងទាញយកវា។",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "ការមើលជាមុនត្រូវការ rustyfiles 1.3.3 ឬថ្មីជាងនេះ ហើយរកមិនឃើញទេ។"
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "ការមើលជាមុនត្រូវការ rustyfiles 1.3.3 ឬថ្មីជាងនេះ ហើយរកមិនឃើញទេ។",
+ "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "ស៊ុមមួយនៃលំដាប់មានលេខ៖ វានៅដដែល បើមិនដូច្នេះទេ លំដាប់នឹងមានចន្លោះ។"
 }

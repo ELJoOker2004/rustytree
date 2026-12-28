@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::Instant;
 
-use rustytree_scan::dupes::{self, Copy, Found, Group, Running};
+use rustytree_scan::dupes::{self, Copy, Found, Frame, Group, Running};
 use rustytree_scan::{NodeId, Tree};
 
 use crate::recycle::{self, Checked, No};
@@ -70,18 +70,23 @@ impl Default for Copies {
     }
 }
 
-/// Whether this one may be marked: nobody needs it where it is, and another copy stays unmarked.
-fn may_mark(g: &Group, marks: &HashSet<NodeId>, c: &Copy) -> bool {
-    !c.kept && g.files.iter().any(|o| o.node != c.node && !marks.contains(&o.node))
+/// Whether it is marked. (A frame stays, also where the mark is that of its whole sequence.)
+fn has_mark(marks: &HashSet<NodeId>, c: &Copy) -> bool {
+    !c.in_run && marks.contains(&c.node)
 }
 
-/// The copies to go when one of the user's own stays: the newest or the oldest, or one with other names, which would free nothing. A
-/// copy that Windows or a program needs does not count as that one: it lies where it can be cleaned away without a word. And what is part
+/// Whether this one may be marked: nobody needs it where it is, and another copy stays unmarked.
+fn may_mark(g: &Group, marks: &HashSet<NodeId>, c: &Copy) -> bool {
+    !c.stays() && g.files.iter().any(|o| o.node != c.node && !has_mark(marks, o))
+}
+
+/// The copies to go when one of the user's own stays: the newest or the oldest, or one with other names, which would free nothing, or a
+/// frame of a sequence. A copy that Windows or a program needs does not count as that one: it lies where it can be cleaned away without a word. And what is part
 /// of a program does not go this way at all: every program needs its own.
 fn all_but_one(g: &Group, newest: bool) -> Vec<NodeId> {
     let going: Vec<&Copy> = g.files.iter().filter(|c| c.frees() && !c.part).collect();
     let stays = match newest {
-        _ if g.files.iter().any(|c| c.has_names() && !c.part) => None,
+        _ if g.files.iter().any(|c| c.is_first_to_stay() && !c.part) => None,
         // (of two written at once the first)
         true => going.iter().rev().max_by_key(|c| c.written),
         false => going.iter().min_by_key(|c| c.written),
@@ -117,8 +122,8 @@ impl Copies {
     /// Lists only the groups with a file that `passes`.
     pub fn sift(&mut self, passes: impl Fn(NodeId) -> bool) {
         let State::Done(f) = &self.state else { return };
-        self.listed = f.groups.iter().map(|g| g.files.iter().any(|c| passes(c.node))).collect();
-        let left: HashSet<NodeId> = self.groups().flat_map(|(_, g)| &g.files).map(|c| c.node).collect();
+        self.listed = f.groups.iter().map(|g| g.files.iter().any(|c| c.nodes().any(&passes))).collect();
+        let left: HashSet<NodeId> = self.groups().flat_map(|(_, g)| &g.files).filter(|c| !c.stays()).map(|c| c.node).collect();
         self.marks.retain(|n| left.contains(n));
         self.lay();
     }
@@ -136,25 +141,22 @@ impl Copies {
         if let State::Done(f) = &self.state { Some(f) } else { None }
     }
 
-    pub fn is_marked(&self, n: NodeId) -> bool {
-        self.marks.contains(&n)
+    pub fn is_marked(&self, c: &Copy) -> bool {
+        has_mark(&self.marks, c)
     }
 
     /// [`toggle`](Self::toggle) to a state.
     pub fn set(&mut self, group: usize, file: usize, on: bool) -> bool {
         let Some(c) = self.found().and_then(|f| f.groups.get(group)?.files.get(file)) else { return true };
-        c.kept || self.is_marked(c.node) == on || self.toggle(group, file)
+        c.stays() || self.is_marked(c) == on || self.toggle(group, file)
     }
 
     /// Marks a file or takes its mark off. False when it is the last copy, which stays.
     pub fn toggle(&mut self, group: usize, file: usize) -> bool {
         let Some(g) = self.found().and_then(|f| f.groups.get(group)) else { return true };
         let Some(c) = g.files.get(file) else { return true };
-        let (n, may) = (c.node, may_mark(g, &self.marks, c));
-        if self.marks.remove(&n) {
-            return true;
-        }
-        may && self.marks.insert(n)
+        let (n, may, on) = (c.node, may_mark(g, &self.marks, c), has_mark(&self.marks, c));
+        if on { self.marks.remove(&n) } else { may && self.marks.insert(n) }
     }
 
     /// Marks all but one of every group, and says how many parts of programs were left out.
@@ -171,17 +173,17 @@ impl Copies {
     pub fn marked(&self) -> (u64, u64) {
         let mut all = (0, 0);
         for (_, g) in self.groups() {
-            for c in g.files.iter().filter(|c| self.is_marked(c.node)) {
-                all.0 += 1;
+            for c in g.files.iter().filter(|c| self.is_marked(c)) {
+                all.0 += c.count();
                 all.1 += if c.frees() { g.size } else { 0 };
             }
         }
         all
     }
 
-    /// The groups with something marked, and what it is.
+    /// The groups with something marked, and the files of it: of a sequence all.
     pub fn to_move(&self) -> Vec<(Group, HashSet<NodeId>)> {
-        let of = |g: &Group| g.files.iter().map(|c| c.node).filter(|n| self.is_marked(*n)).collect::<HashSet<_>>();
+        let of = |g: &Group| g.files.iter().filter(|c| self.is_marked(c)).flat_map(Copy::nodes).collect::<HashSet<_>>();
         self.groups().map(|(_, g)| (g.clone(), of(g))).filter(|x| !x.1.is_empty()).collect()
     }
 
@@ -189,7 +191,7 @@ impl Copies {
     pub fn drop_gone(&mut self, tree: &Tree) {
         let gone = |n: NodeId| std::iter::successors(Some(n), |&n| tree.parent(n)).any(|n| tree.is_gone(n));
         if let State::Done(f) = &mut self.state {
-            f.groups.iter_mut().for_each(|g| g.files.retain(|c| !gone(c.node)));
+            f.groups.iter_mut().for_each(|g| g.files.retain(|c| !c.nodes().any(gone)));
             // (what is listed stays so)
             let mut listed = std::mem::take(&mut self.listed).into_iter();
             f.groups.retain(|g| {
@@ -204,6 +206,15 @@ impl Copies {
             self.lay();
         }
     }
+}
+
+/// What a copy is called: a sequence `storm_[0001–0240].jpg`.
+pub fn name_of(tree: &Tree, c: &Copy) -> String {
+    if c.frames.is_empty() {
+        return tree.name(c.node).into_owned();
+    }
+    let names: Vec<_> = c.nodes().map(|n| tree.name(n)).collect();
+    rustytree_scan::frames::members(&names[0], &names.iter().map(|n| n.as_ref()).collect::<Vec<_>>()).map_or_else(|| names[0].to_string(), |s| s.label())
 }
 
 /// What came of moving the marked files.
@@ -221,35 +232,61 @@ fn is_for_all(no: &No) -> bool {
     matches!(no, No::Off | No::Admin | No::NoPlaces | No::NoBin | No::BinOff | No::BinUnknown | No::BinFull { .. })
 }
 
-/// Moves the marked files, one after another. `same`: is it still the file that was read? `send` moves one.
+/// Moves the marked files, one after another. `same`: is it still the file that was read? `send` moves one. A sequence goes whole: it is
+/// looked at whole before its first frame goes, a stop waits for its last one, and one that fails ends it.
+#[cfg(test)]
 fn move_with(list: &[(Group, HashSet<NodeId>)], m: &Moving, same: impl Fn(u64, &Copy) -> bool, send: impl Fn(u64, &Copy) -> Result<(), No>) -> Moved {
+    move_by(list, m, |_| Ok(()), same, send)
+}
+
+/// [`move_with`], and `fits`: can all frames of this sequence go?
+fn move_by(list: &[(Group, HashSet<NodeId>)], m: &Moving, fits: impl Fn(&Copy) -> Result<(), (NodeId, No)>, same: impl Fn(u64, &Copy) -> bool, send: impl Fn(u64, &Copy) -> Result<(), No>) -> Moved {
     let mut out = Moved::default();
     for (g, marked) in list {
-        let (going, stay): (Vec<&Copy>, Vec<&Copy>) = g.files.iter().partition(|c| marked.contains(&c.node));
+        let (going, stay): (Vec<&Copy>, Vec<&Copy>) = g.files.iter().partition(|c| !c.stays() && marked.contains(&c.node));
         for c in going {
             if m.stop.load(Relaxed) {
                 return out;
             }
             // (before every single one: what stays is looked at anew each time)
             // (and it has to be another file: one file seen on two ways has one id, and would go as its own copy)
-            let r = if !stay.iter().any(|s| s.id != c.id && same(g.size, s)) {
-                Err(No::Last)
+            let may = if !stay.iter().any(|s| s.is_other_than(c) && same(g.size, s)) {
+                Err((c.node, No::Last))
             } else if !same(g.size, c) {
-                Err(No::Changed)
+                Err((c.node, No::Changed))
+            } else if !c.frames.is_empty() {
+                fits(c)
             } else {
-                send(g.size, c)
+                Ok(())
             };
-            m.done.fetch_add(1, Relaxed);
-            if matches!(r, Ok(()) | Err(No::Unsure)) {
-                out.gone.push(c.node);
+            if let Err((n, no)) = may {
+                m.done.fetch_add(c.count(), Relaxed);
+                let end = is_for_all(&no);
+                out.left.push((n, no));
+                if end {
+                    return out;
+                }
+                continue;
             }
-            match r {
-                Ok(()) => out.freed += if c.frees() { g.size } else { 0 },
-                Err(no) => {
-                    let end = is_for_all(&no);
-                    out.left.push((c.node, no));
-                    if end {
-                        return out;
+            let one = |f: &Frame| (f.size, Copy { node: f.node, id: f.id, written: f.written, frames: Arc::default(), ..c.clone() });
+            let files: Vec<(u64, Copy)> = if c.frames.is_empty() { vec![(g.size, c.clone())] } else { c.frames.iter().map(one).collect() };
+            for (i, (size, f)) in files.iter().enumerate() {
+                let r = send(*size, f);
+                m.done.fetch_add(1, Relaxed);
+                if matches!(r, Ok(()) | Err(No::Unsure)) {
+                    out.gone.push(f.node);
+                }
+                match r {
+                    Ok(()) => out.freed += if c.frees() { *size } else { 0 },
+                    Err(no) => {
+                        let end = is_for_all(&no);
+                        out.left.push((f.node, no));
+                        if end {
+                            return out;
+                        }
+                        // (the frames after it stay with it)
+                        m.done.fetch_add((files.len() - 1 - i) as u64, Relaxed);
+                        break;
                     }
                 }
             }
@@ -260,7 +297,12 @@ fn move_with(list: &[(Group, HashSet<NodeId>)], m: &Moving, same: impl Fn(u64, &
 
 /// Moves the marked files to the Recycle Bin. Not on the interface thread.
 pub fn move_marked(tree: &Tree, list: &[(Group, HashSet<NodeId>)], m: &Moving) -> Moved {
-    move_with(list, m, |size, c| dupes::is_unchanged(tree, size, c), |size, c| {
+    // (a bin with room for a part of a sequence only would take that part: it is asked for all of them first)
+    let fits = |c: &Copy| {
+        let all: Vec<_> = c.frames.iter().map(|f| (tree.path(f.node), tree.file_id(f.node), false)).collect();
+        recycle::check_all(&all).map(|_| ()).map_err(|(i, no)| (c.frames.get(i).map_or(c.node, |f| f.node), no))
+    };
+    move_by(list, m, fits, |size, c| dupes::is_unchanged(tree, size, c), |size, c| {
         // (the scan's own id, as for a single file: where it has none nothing is deleted)
         let now = recycle::check(&tree.path(c.node), tree.file_id(c.node), false)?;
         if (now.id, now.size) != (c.id, size) { Err(No::Changed) } else { recycle::recycle(&now) }
@@ -320,7 +362,7 @@ mod tests {
     use std::fs;
 
     fn copy(node: NodeId, written: u64) -> Copy {
-        Copy { node, id: FileId { volume: 1, file: node as u64 }, written, names: 1, kept: false, part: false }
+        Copy { node, id: FileId { volume: 1, file: node as u64 }, written, names: 1, kept: false, part: false, in_run: false, frames: Arc::default() }
     }
 
     fn with(groups: Vec<Group>) -> Copies {
@@ -415,13 +457,60 @@ mod tests {
         for (newest, all) in [(true, [1, 3, 4, 6, 7, 13]), (false, [2, 3, 4, 6, 7, 14])] {
             c.mark_all(newest);
             assert_eq!(sorted(&c), all);
-            assert!(c.found().unwrap().groups.iter().all(|g| g.files.iter().any(|x| !x.kept && !c.is_marked(x.node))));
+            assert!(c.found().unwrap().groups.iter().all(|g| g.files.iter().any(|x| !x.kept && !c.is_marked(x))));
             assert_eq!(c.marked(), (6, 3 * 30 + 2 * 20 + 10));
         }
         // the one that Windows needs cannot be marked by hand either, the one with other names can
         c.clear();
         assert!(!c.toggle(3, 1) && c.toggle(3, 0));
         assert_eq!(c.marked(), (1, 0));
+    }
+
+    /// A sequence of three frames whose first one is `node`.
+    fn run(node: NodeId, written: u64) -> Copy {
+        Copy { frames: (node..node + 3).map(|n| Frame { node: n, id: copy(n, 0).id, written, size: 10 }).collect(), ..copy(node, written) }
+    }
+
+    #[test]
+    fn a_sequence_is_marked_and_moved_whole() {
+        let mut c = with(vec![Group { size: 30, files: vec![run(1, 5), run(4, 9)] }]);
+        c.mark_all(true);
+        assert_eq!((sorted(&c), c.marked()), (vec![1], (3, 30)));
+        assert!(!c.toggle(0, 1));
+        let list = c.to_move();
+        assert_eq!(list[0].1, HashSet::from([1, 2, 3]));
+        let go = |m: &Moving, same: &dyn Fn(&Copy) -> bool, bad: NodeId| move_with(&list, m, |_, c| same(c), |size, c| {
+            assert_eq!(size, 10);
+            m.stop();
+            if c.node == bad { Err(No::Failed(5)) } else { Ok(()) }
+        });
+        // (a stop in the middle leaves no half of it)
+        let m = Moving::of(3);
+        let r = go(&m, &|_| true, 0);
+        assert_eq!((r.gone, r.freed, m.done()), (vec![1, 2, 3], 30, 3));
+        // not one frame goes when it or the one that stays has changed; and none after one that failed
+        assert_eq!([4, 1].map(|n| go(&Moving::of(3), &|c| c.node != n, 0)).map(|r| (r.gone.len(), r.left)), [(0, vec![(1, No::Last)]), (0, vec![(1, No::Changed)])]);
+        let m = Moving::of(3);
+        let r = go(&m, &|_| true, 2);
+        assert_eq!((r.gone, r.left, m.done()), (vec![1], vec![(2, No::Failed(5))], 3));
+        // two that share a file are no copies of each other
+        let mut half = run(4, 9);
+        half.frames = half.frames.iter().cloned().map(|f| if f.node == 5 { Frame { id: copy(2, 0).id, ..f } } else { f }).collect();
+        let list = [(Group { size: 30, files: vec![run(1, 5), half] }, HashSet::from([1, 2, 3]))];
+        assert!(move_with(&list, &Moving::of(3), |_, _| true, |_, _| Ok(())).gone.is_empty());
+    }
+
+    #[test]
+    fn no_button_and_no_hand_marks_a_frame_of_a_sequence() {
+        // the first frame of the sequences 1 to 3 and 4 to 6 lies there alone too (7 and 8)
+        let frame = |n| Copy { in_run: true, ..copy(n, 5) };
+        let mut c = with(vec![Group { size: 30, files: vec![run(1, 5), run(4, 9)] }, Group { size: 10, files: vec![frame(1), frame(4), copy(7, 1), copy(8, 9)] }]);
+        for (newest, all) in [(true, [1, 7, 8]), (false, [4, 7, 8])] {
+            c.mark_all(newest);
+            assert_eq!((sorted(&c), c.marked()), (all.to_vec(), (5, 50)));
+            assert_eq!(c.to_move()[1].1, HashSet::from([7, 8]));
+        }
+        assert!(!c.toggle(1, 0) && c.set(1, 0, true) && !c.is_marked(&frame(1)));
     }
 
     #[test]
@@ -604,7 +693,7 @@ mod tests {
         let list = c.to_move();
         assert_eq!(list[0].1.len(), 2);
         // the one that stays was changed: not one goes
-        let stay = list[0].0.files.iter().find(|x| !c.is_marked(x.node)).unwrap();
+        let stay = list[0].0.files.iter().find(|x| !c.is_marked(x)).unwrap();
         fs::write(tree.path(stay.node), "another text by now").unwrap();
         let m = move_marked(&tree, &list, &Moving::default());
         assert!(m.gone.is_empty() && m.left.len() == 2 && m.left.iter().all(|l| l.1 == No::Last), "{m:?}");

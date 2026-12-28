@@ -173,6 +173,12 @@ impl FrameSet {
         if n < 0 { format!("-{digits}") } else { digits }
     }
 
+    /// What the whole of it is called: `storm_[0001–0240].jpg`.
+    pub fn label(&self) -> String {
+        let (a, b) = self.range();
+        format!("{}[{}–{}].{}", self.head, self.number_text(a), self.number_text(b), self.ext)
+    }
+
     /// The first and the last frame number.
     pub fn range(&self) -> (i64, i64) {
         self.frames.first().zip(self.frames.last()).map_or((0, 0), |(a, b)| (a.number, b.number))

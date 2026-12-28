@@ -175,5 +175,6 @@
  "Preview (Space)": "תצוגה מקדימה (רווח)",
  "There is no preview in a window with administrator rights.": "אין תצוגה מקדימה בחלון עם הרשאות מנהל.",
  "This file is only in the cloud. A preview would download it.": "הקובץ הזה נמצא רק בענן. תצוגה מקדימה תוריד אותו.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "התצוגה המקדימה דורשת rustyfiles 1.3.3 ומעלה, והוא לא נמצא."
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "התצוגה המקדימה דורשת rustyfiles 1.3.3 ומעלה, והוא לא נמצא.",
+ "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "פריים מרצף ממוספר: הוא נשאר, אחרת יהיה חסר ברצף."
 }

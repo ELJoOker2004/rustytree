@@ -6,9 +6,13 @@
 //!
 //! What is read is told apart by SHA-256, Windows' own. Two names of one file (hard links) are one file and no copies. A file whose contents
 //! lie in the cloud is passed over before it is opened, so nothing is downloaded. What cannot be read, or is no longer what the scan
-//! saw, is counted and left out. The idea and the steps are those of rustyfiles' `crates/rf-win/src/duplicates.rs` (MIT, (c) 2026 Özer Güzel).
+//! saw, is counted and left out.
+//!
+//! The frames of a numbered sequence ([`frames`](crate::frames)) are no copies of each other: a shot that begins with a still picture has
+//! many that are the same, and it needs every one. So only a whole sequence can be a copy, of another one with the same numbers and the
+//! same content frame by frame. A frame that lies somewhere else on its own too is the one that stays. The idea and the steps are those of rustyfiles' `crates/rf-win/src/duplicates.rs` (MIT, (c) 2026 Özer Güzel).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -17,6 +21,7 @@ use std::sync::{Arc, Mutex};
 
 use rayon::prelude::*;
 
+use crate::piles::Numbered;
 use crate::sys;
 use crate::tree::{FileId, NodeId, Totals, Tree};
 
@@ -66,7 +71,16 @@ impl Progress {
     }
 }
 
-/// One file of a group.
+/// One frame of a sequence, as it was read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frame {
+    pub node: NodeId,
+    pub id: FileId,
+    pub written: u64,
+    pub size: u64,
+}
+
+/// One file of a group, or one whole sequence, which its first frame stands for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Copy {
     pub node: NodeId,
@@ -79,21 +93,45 @@ pub struct Copy {
     pub kept: bool,
     /// Part of a program, which needs its own ([`parts`](crate::parts)): it goes only when it is marked by hand.
     pub part: bool,
+    /// A frame of a sequence, which would have a gap without it: it stays.
+    pub in_run: bool,
+    /// All frames of a whole sequence, by number; empty for a file.
+    pub frames: Arc<[Frame]>,
 }
 
 impl Copy {
-    /// One of the user's own with other names: it frees nothing, so it is the one to stay.
-    pub fn has_names(&self) -> bool {
-        self.names > 1 && !self.kept
+    /// It has to stay where it is.
+    pub fn stays(&self) -> bool {
+        self.kept || self.in_run
+    }
+
+    /// One of the user's own that is the one to stay: with other names it frees nothing, and a sequence needs its frame.
+    pub fn is_first_to_stay(&self) -> bool {
+        self.in_run || self.names > 1 && !self.kept
     }
 
     /// Whether the space is free once this one is gone.
     pub fn frees(&self) -> bool {
-        self.names < 2 && !self.kept
+        self.names < 2 && !self.stays()
+    }
+
+    /// Its file, or the files of the sequence.
+    pub fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.frames.is_empty().then_some(self.node).into_iter().chain(self.frames.iter().map(|f| f.node))
+    }
+
+    /// How many files go with it.
+    pub fn count(&self) -> u64 {
+        self.frames.len().max(1) as u64
+    }
+
+    /// Whether it is another one than `o` in every file.
+    pub fn is_other_than(&self, o: &Copy) -> bool {
+        self.id != o.id && self.frames.iter().zip(o.frames.iter()).all(|(a, b)| a.id != b.id)
     }
 }
 
-/// Files with the same content: two or more, in the order of their paths.
+/// Files with the same content, or whole sequences (then `size` is that of all their frames): two or more, in the order of their paths.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
     pub size: u64,
@@ -104,7 +142,7 @@ impl Group {
     /// What is free when only one copy of the user's own stays, beside those that have to be where they are.
     pub fn wasted(&self) -> u64 {
         let n = self.files.iter().filter(|c| c.frees()).count();
-        self.size * if self.files.iter().any(Copy::has_names) { n as u64 } else { n.saturating_sub(1) as u64 }
+        self.size * if self.files.iter().any(Copy::is_first_to_stay) { n as u64 } else { n.saturating_sub(1) as u64 }
     }
 }
 
@@ -120,10 +158,13 @@ pub struct Found {
 
 /// Whether a file is still the one the search read. No contents are read.
 pub fn is_unchanged(tree: &Tree, size: u64, c: &Copy) -> bool {
-    let p = tree.path(c.node);
-    let ok = |a: u32| a & (sys::CLOUD_ATTRS | sys::FILE_ATTRIBUTE_DIRECTORY) == 0;
-    sys::look(&p).is_some_and(|l| ok(l.attrs) && l.size == size && l.written == c.written)
-        && sys::open_file(&p, false).and_then(|f| sys::known(&f)).is_some_and(|k| (k.id, k.size, k.written) == (c.id, size, c.written))
+    let same = |node: NodeId, id: FileId, size: u64, written: u64| {
+        let p = tree.path(node);
+        let ok = |a: u32| a & (sys::CLOUD_ATTRS | sys::FILE_ATTRIBUTE_DIRECTORY) == 0;
+        sys::look(&p).is_some_and(|l| ok(l.attrs) && l.size == size && l.written == written)
+            && sys::open_file(&p, false).and_then(|f| sys::known(&f)).is_some_and(|k| (k.id, k.size, k.written) == (id, size, written))
+    };
+    if c.frames.is_empty() { same(c.node, c.id, size, c.written) } else { c.frames.iter().all(|f| same(f.node, f.id, f.size, f.written)) }
 }
 
 /// Whether it lies in a Recycle Bin. What waits there to be emptied is no copy: it must not pass for the one that stays.
@@ -165,6 +206,8 @@ struct Search<'a> {
     cancel: &'a AtomicBool,
     progress: &'a Progress,
     skipped: AtomicU32,
+    /// The frames of all sequences.
+    in_run: HashSet<NodeId>,
 }
 
 impl Search<'_> {
@@ -204,7 +247,8 @@ impl Search<'_> {
             f.seek(SeekFrom::End(-(EDGE as i64))).ok()?;
             self.read(&mut f, &mut h, EDGE)?;
         }
-        Some(Seen { copy: Copy { node, id: k.id, written: k.written, names: k.names, kept, part: crate::parts::is_part(&p) }, size, print: h.end()? })
+        let (part, in_run) = (crate::parts::is_part(&p), self.in_run.contains(&node));
+        Some(Seen { copy: Copy { node, id: k.id, written: k.written, names: k.names, kept, part, in_run, frames: Arc::default() }, size, print: h.end()? })
     }
 
     /// The whole content's print of a file that is still the one whose edges were read, before this and after it.
@@ -234,31 +278,110 @@ fn groups(mut all: Vec<Seen>) -> Vec<Vec<Seen>> {
     all.sort_by_key(|s| (s.size, s.print, s.copy.id.volume, s.copy.id.file, s.copy.node));
     // (only a file that has several names: a drive that knows no ids may say the same number for all)
     all.dedup_by(|b, a| a.copy.names > 1 && b.copy.id == a.copy.id);
-    all.chunk_by(|a, b| (a.size, a.print) == (b.size, b.print)).filter(|g| g.len() > 1 && g.iter().any(|s| !s.copy.kept)).map(<[_]>::to_vec).collect()
+    all.chunk_by(|a, b| (a.size, a.print) == (b.size, b.print)).filter(|g| g.len() > 1 && g.iter().any(|s| !s.copy.stays())).map(<[_]>::to_vec).collect()
+}
+
+/// A sequence whose numbers and sizes another one has too.
+#[derive(Clone)]
+struct Run {
+    files: Vec<NodeId>,
+    kept: bool,
+}
+
+/// The sequences below `folder` that may be copies, by their looks: the same numbers, and the same size of each frame. No file is touched.
+fn runs(tree: &Tree, folder: NodeId, min: u64, sets: &[Vec<(i64, NodeId)>], keep: impl Fn(&Path) -> bool) -> Vec<Vec<Run>> {
+    let none = Totals::default();
+    let size = |n: NodeId| tree.total(n, &none).size;
+    let is_here = |n: NodeId| std::iter::successors(Some(n), |&n| tree.parent(n)).any(|n| n == folder);
+    let mut by_looks: HashMap<Vec<(i64, u64)>, Vec<Run>> = HashMap::new();
+    // (a further name of a file weighs nothing here, so a sequence with one is like no other and is left out)
+    for s in sets.iter().filter(|s| s.first().is_some_and(|f| is_here(f.1)) && !s.iter().any(|f| tree.is_extra_name(f.1))) {
+        let looks: Vec<(i64, u64)> = s.iter().map(|&(n, f)| (n, size(f))).collect();
+        if s.len() > 1 && looks.iter().map(|l| l.1).sum::<u64>() >= min.max(1) {
+            by_looks.entry(looks).or_default().push(Run { files: s.iter().map(|f| f.1).collect(), kept: false });
+        }
+    }
+    let mut out: Vec<Vec<Run>> = by_looks.into_values().filter(|g| g.len() > 1).filter_map(|g| {
+        let first = |r: &Run| tree.path(r.files[0]);
+        let mut g: Vec<Run> = g.into_iter().filter(|r| !is_in_a_bin(&first(r))).collect();
+        g.iter_mut().for_each(|r| r.kept = r.files.iter().any(|&f| keep(&tree.path(f))));
+        (g.len() > 1 && g.iter().any(|r| !r.kept)).then_some(g)
+    }).collect();
+    out.sort_by_key(|g| g[0].files[0]);
+    out
+}
+
+/// Those of them whose frames have the same prints, one by one. One with a frame that could not be read is like no other.
+fn alike(all: Vec<Vec<Run>>, print: impl Fn(NodeId) -> Option<Print>) -> Vec<Vec<Run>> {
+    all.into_iter().flat_map(|g| {
+        let mut same: Vec<(Vec<Print>, Vec<Run>)> = Vec::new();
+        for r in g {
+            let Some(p) = r.files.iter().map(|&f| print(f)).collect::<Option<Vec<_>>>() else { continue };
+            match same.iter_mut().find(|s| s.0 == p) {
+                Some(s) => s.1.push(r),
+                None => same.push((p, vec![r])),
+            }
+        }
+        same.into_iter().map(|s| s.1).filter(|g| g.len() > 1 && g.iter().any(|r| !r.kept))
+    }).collect()
 }
 
 /// Searches the files below `folder`. `keep` says of a path that the file has to stay where it is: groups of such files alone are left out
 /// before anything of them is read.
 pub fn find(tree: &Tree, folder: NodeId, min: u64, keep: impl Fn(&Path) -> bool + Sync, cancel: &AtomicBool, progress: &Progress) -> Found {
-    let s = Search { tree, cancel, progress, skipped: AtomicU32::new(0) };
+    let mut numbered = Numbered::default();
+    numbered.read(tree);
+    let sets: Vec<Vec<(i64, NodeId)>> = numbered.whole(tree).collect();
+    let s = Search { tree, cancel, progress, skipped: AtomicU32::new(0), in_run: sets.iter().flatten().map(|f| f.1).collect() };
     progress.begin(Step::Sizes, 0, 0);
-    let todo: Vec<(NodeId, u64, bool)> = same_size(tree, folder, min).into_par_iter().flat_map_iter(|g| {
+    let mut todo: Vec<(NodeId, u64, bool)> = same_size(tree, folder, min).into_par_iter().flat_map_iter(|g| {
         let paths = g.into_iter().map(|(id, size)| (id, size, tree.path(id))).filter(|f| !is_in_a_bin(&f.2));
         let g: Vec<_> = paths.map(|(id, size, p)| (id, size, cancel.load(Relaxed) || keep(&p))).collect();
-        if g.len() < 2 || g.iter().all(|f| f.2) { Vec::new() } else { g }
+        // (the frames of sequences alone are nothing to compare here)
+        if g.len() < 2 || g.iter().all(|f| f.2 || s.in_run.contains(&f.0)) { Vec::new() } else { g }
     }).collect();
+    let mut runs = if cancel.load(Relaxed) { Vec::new() } else { runs(tree, folder, min, &sets, &keep) };
+    let size = |id: NodeId| tree.total(id, &Totals::default()).size;
+    let there: HashSet<NodeId> = todo.iter().map(|f| f.0).collect();
+    todo.extend(runs.iter().flatten().flat_map(|r| r.files.iter().map(|&f| (f, size(f), r.kept))).filter(|f| !there.contains(&f.0)));
     progress.begin(Step::Edges, todo.len(), todo.iter().map(|f| f.1.min(2 * EDGE)).sum());
     let seen = s.step(&todo, |&(id, size, kept)| s.edges(id, size, kept));
+    let mut read: HashMap<NodeId, Seen> = if runs.is_empty() { HashMap::new() } else { seen.iter().map(|s| (s.copy.node, s.clone())).collect() };
+    runs = alike(runs, |n| read.get(&n).map(|s| s.print));
     let (mut done, open): (Vec<_>, Vec<_>) = groups(seen).into_iter().partition(|g| g[0].size <= 2 * EDGE);
-    let open: Vec<Seen> = open.into_iter().flatten().collect();
+    let mut open: Vec<Seen> = open.into_iter().flatten().collect();
+    let there: HashSet<NodeId> = open.iter().map(|s| s.copy.node).collect();
+    open.extend(runs.iter().flatten().flat_map(|r| &r.files).filter(|n| !there.contains(n)).filter_map(|n| read.get(n)).filter(|s| s.size > 2 * EDGE).cloned());
     progress.begin(Step::Whole, open.len(), open.iter().map(|f| f.size).sum());
-    done.extend(groups(s.step(&open, |f| Some(Seen { print: s.whole(f)?, ..f.clone() }))));
+    let whole = s.step(&open, |f| Some(Seen { print: s.whole(f)?, ..f.clone() }));
+    // (of a large file only what was read whole counts from here on)
+    open.iter().for_each(|s| _ = read.remove(&s.copy.node));
+    if !runs.is_empty() {
+        read.extend(whole.iter().map(|s| (s.copy.node, s.clone())));
+    }
+    runs = alike(runs, |n| read.get(&n).map(|s| s.print));
+    done.extend(groups(whole));
     let mut found: Vec<Group> = done.into_iter().map(|g| {
         let size = g[0].size;
         let mut files: Vec<Copy> = g.into_iter().map(|s| s.copy).collect();
         files.sort_by_cached_key(|c| tree.path(c.node));
         Group { size, files }
     }).collect();
+    found.extend(runs.into_iter().filter_map(|g| {
+        let one = |r: &Run| {
+            let all: Vec<&Seen> = r.files.iter().filter_map(|n| read.get(n)).collect();
+            let frames = all.iter().map(|s| Frame { node: s.copy.node, id: s.copy.id, written: s.copy.written, size: s.size }).collect();
+            let (written, names) = (all.iter().map(|s| s.copy.written).max()?, all.iter().map(|s| s.copy.names).max()?);
+            Some(Copy { written, names, kept: r.kept, in_run: false, frames, ..all.first()?.copy.clone() })
+        };
+        let mut files: Vec<Copy> = g.iter().filter_map(one).collect();
+        let size = files.first()?.frames.iter().map(|f| f.size).sum();
+        files.sort_by_cached_key(|c| tree.path(c.node));
+        // (frames that are one file under two names are no copies)
+        let mut ids = HashSet::new();
+        files.retain(|c| c.names < 2 || c.frames.iter().filter(|f| !ids.insert((f.id.volume, f.id.file))).count() == 0);
+        (files.len() > 1).then_some(Group { size, files })
+    }));
     found.sort_by_key(|g| (std::cmp::Reverse((g.wasted(), g.size)), g.files[0].node));
     Found { groups: found, skipped: s.skipped.into_inner(), cancelled: cancel.load(Relaxed) }
 }
@@ -382,6 +505,64 @@ mod tests {
         assert!(search(&t, t.find(&d.0.join("sub")).unwrap(), 1, |_| false).groups.is_empty());
     }
 
+    /// The still beginning of two shots: frames 1 to 4 are the same in both, and the rest is not.
+    #[test]
+    fn frames_of_a_sequence_are_no_copies_of_each_other() {
+        let d = Temp::new("still");
+        for shot in ["day/shot", "night/shot"] {
+            for i in 1..=8 {
+                d.file(&format!("{shot}.{i:04}.png"), if i < 5 { "a still picture  ".to_string() } else { format!("{shot:10} {i:06}") }.as_bytes());
+            }
+        }
+        let f = search(&d.scan(), 0, 1, |_| false);
+        assert!(f.groups.is_empty(), "{:?}", f.groups);
+    }
+
+    #[test]
+    fn a_whole_sequence_is_one_copy_and_one_with_a_frame_less_is_none() {
+        let d = Temp::new("whole");
+        // (small frames, and large ones that are read whole; the first three are the same picture)
+        let frame = |i: usize| if i < 4 { vec![1; 90] } else if i < 6 { vec![i as u8; 100] } else { noise(200_000 + i) };
+        for folder in ["a", "b", "short", "other", "moved"] {
+            for i in 1..=7 {
+                let mut bytes = frame(i);
+                if folder == "other" && i == 7 {
+                    bytes[100_000] ^= 1;
+                }
+                if folder != "short" || i != 7 {
+                    d.file(&format!("{folder}/shot.{:04}.exr", if folder == "moved" { i + 100 } else { i }), &bytes);
+                }
+            }
+        }
+        let t = d.scan();
+        // (also where the smallest size asked for is more than one frame has)
+        for min in [1, 300_000] {
+            let f = search(&t, 0, min, |_| false);
+            assert_eq!(names(&t, &f), [["shot.0001.exr"; 2]], "{min}");
+            let g = &f.groups[0];
+            let folders: Vec<String> = g.files.iter().map(|c| t.name(t.parent(c.node).unwrap()).into_owned()).collect();
+            assert_eq!((folders, g.size, g.wasted()), (vec!["a".to_string(), "b".into()], 400_483, 400_483));
+            assert!(g.files.iter().all(|c| c.count() == 7 && c.nodes().count() == 7 && !c.stays() && is_unchanged(&t, g.size, c)));
+        }
+        // one frame of it changed since
+        let f = search(&t, 0, 1, |_| false);
+        fs::write(d.0.join("b/shot.0004.exr"), vec![9; 100]).unwrap();
+        assert_eq!(f.groups[0].files.iter().map(|c| is_unchanged(&t, f.groups[0].size, c)).collect::<Vec<_>>(), [true, false]);
+        assert!(search(&d.scan(), 0, 1, |_| false).groups.is_empty());
+    }
+
+    #[test]
+    fn a_frame_that_lies_somewhere_alone_too_is_the_one_that_stays() {
+        let d = Temp::new("loose");
+        (1..=5).for_each(|i| _ = d.file(&format!("shot/a.{i:04}.png"), if i < 3 { b"the first picture" } else { b"and the other ones" }));
+        d.file("poster.png", b"the first picture");
+        let t = d.scan();
+        let f = search(&t, 0, 1, |_| false);
+        assert_eq!(names(&t, &f), [["poster.png", "a.0001.png", "a.0002.png"]]);
+        let g = &f.groups[0];
+        assert_eq!((g.files.iter().map(Copy::stays).collect::<Vec<_>>(), g.wasted()), (vec![false, true, true], 17));
+    }
+
     #[test]
     fn two_names_of_one_file_are_no_copies() {
         let d = Temp::new("names");
@@ -463,7 +644,7 @@ mod tests {
 
     #[test]
     fn what_frees_the_most_comes_first_and_a_stop_ends_it() {
-        let c = |names, kept| Copy { node: 1, id: FileId { volume: 1, file: 1 }, written: 0, names, kept, part: false };
+        let c = |names, kept| Copy { node: 1, id: FileId { volume: 1, file: 1 }, written: 0, names, kept, part: false, in_run: false, frames: Arc::default() };
         let g = |size, files: &[Copy]| Group { size, files: files.to_vec() }.wasted();
         assert_eq!([g(10, &[c(1, false), c(1, false), c(1, false)]), g(10, &[c(2, false), c(1, false), c(1, false)]), g(10, &[c(2, false), c(2, false)]), g(10, &[c(1, true), c(1, false)])], [20, 20, 0, 0]);
         let d = Temp::new("stop");

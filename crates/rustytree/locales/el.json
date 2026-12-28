@@ -175,5 +175,6 @@
  "Preview (Space)": "Προεπισκόπηση (Διάστημα)",
  "There is no preview in a window with administrator rights.": "Δεν υπάρχει προεπισκόπηση σε παράθυρο με δικαιώματα διαχειριστή.",
  "This file is only in the cloud. A preview would download it.": "Αυτό το αρχείο βρίσκεται μόνο στο cloud. Η προεπισκόπηση θα το κατέβαζε.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Η προεπισκόπηση χρειάζεται rustyfiles 1.3.3 ή νεότερο, αλλά δεν βρέθηκε."
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Η προεπισκόπηση χρειάζεται rustyfiles 1.3.3 ή νεότερο, αλλά δεν βρέθηκε.",
+ "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "Καρέ αριθμημένης ακολουθίας: μένει, αλλιώς η ακολουθία θα είχε κενό."
 }
