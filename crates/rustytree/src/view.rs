@@ -2118,11 +2118,12 @@ impl View {
         let ramp = |row: Div, from: String, to: String, colors: Vec<Hsla>| row.child(h_flex().gap(px(4.)).child(div().pr(px(4.)).child(from)).children(colors.into_iter().map(|c| div().w(px(24.)).h(px(9.)).rounded(px(3.)).bg(c))).child(div().pl(px(4.)).child(to)));
         let row = match self.settings.paint {
             Paint::Kind => row.children(Kind::ALL.map(|k| h_flex().gap(px(6.)).child(dot(self.settings.color(k))).child(kind_name(k)))),
-            Paint::Size => ramp(row, say("Small").into(), format!("{} ({})", say("Large"), text::size(self.model.root.largest)), (0..5).map(|i| paint::heat(i as f32 / 4.)).collect()),
+            Paint::Size => ramp(row, say("Small").into(), format!("{} ({})", say("Large"), text::size(self.model.root.largest)), (0..5).map(|i| paint::heat_on(l, i as f32 / 4.)).collect()),
             Paint::Level => ramp(row, "1".into(), "9+".into(), (0..9).map(|i| paint::level(l, i)).collect()),
         };
         let framed = self.tree.as_ref().is_some_and(|tree| self.model.tiles.iter().any(|t| paint::is_framed(t, tree, &self.model, &self.settings)));
-        row.when(framed, |d| d.child(h_flex().gap(px(6.)).child(div().size(px(11.)).flex_shrink_0().rounded(px(3.)).border_2().border_color(paint::frame_color(l)))
+        let (wide, line, inside) = paint::framed_square(l);
+        row.when(framed, |d| d.child(h_flex().gap(px(6.)).child(div().size(px(11.)).flex_shrink_0().rounded(px(3.)).map(|d| if wide > 1. { d.border_2() } else { d.border_1() }).border_color(line).bg(inside))
             .child(framed_words())))
     }
 

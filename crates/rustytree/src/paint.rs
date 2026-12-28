@@ -32,8 +32,24 @@ fn is_stack(t: &Tile, m: &Model) -> bool {
     t.what == What::Leaf && t.rect.w > 30. && t.rect.h > 30. && m.totals.pile(t.node).is_some()
 }
 
-pub fn frame_color(look: &Look) -> Hsla {
-    hsla(0., 0., if look.dark { 1. } else { 0. }, 0.85)
+/// The line around a tile of colour `c`, and how wide. On the light ground black lines look heavy: there a fine one, a little darker than the
+/// tile, is the frame, and all others are lighter than their tile.
+fn edge(look: &Look, t: &Tile, c: Hsla, framed: bool, hair: f32) -> (f32, Hsla) {
+    let (black, white) = (hsla(0., 0., 0., 1.), hsla(0., 0., 1., 1.));
+    match () {
+        _ if framed && look.dark => (2., white.opacity(0.85)),
+        _ if framed => (1., mix(c, black, 0.22)),
+        _ if t.rect.w < 9. || t.rect.h < 9. => (0., c),
+        _ if look.dark => (hair, mix(c, white, 0.17)),
+        _ if matches!(t.what, What::Folder { .. }) => (hair, mix(c, black, 0.1)),
+        _ => (hair, mix(c, white, 0.25)),
+    }
+}
+
+/// The square that stands for a framed tile in the legend: how wide its line is, the line, and what is in it.
+pub fn framed_square(look: &Look) -> (f32, Hsla, Hsla) {
+    let inside = mix(ground(look), hsla(0., 0., 0., 1.), 0.2);
+    if look.dark { (2., hsla(0., 0., 1., 0.85), hsla(0., 0., 0., 0.)) } else { (1., mix(inside, hsla(0., 0., 0., 1.), 0.5), inside) }
 }
 
 /// `a` with `t` of `b` in it.
@@ -47,6 +63,11 @@ pub fn heat(t: f32) -> Hsla {
     let at = t.clamp(0., 1.) * 4.;
     let i = (at as usize).min(3);
     mix(gpui::rgb(HEAT[i]).into(), gpui::rgb(HEAT[i + 1]).into(), at - i as f32)
+}
+
+/// The same on the ground of the look: a little lighter on the light one.
+pub fn heat_on(look: &Look, t: f32) -> Hsla {
+    if look.dark { heat(t) } else { mix(heat(t), hsla(0., 0., 1., 1.), 0.08) }
 }
 
 pub fn level(look: &Look, depth: u8) -> Hsla {
@@ -140,13 +161,14 @@ impl Map {
             What::Rest { .. } if s.paint == Paint::Size => mix(ground(look), heat(0.), 0.6),
             What::Rest { .. } => mix(ground(look), white, 0.14),
             _ if s.paint == Paint::Level => level(look, t.depth),
+            What::Folder { .. } if !look.dark => mix(ground(look), white, 0.035 + 0.012 * t.depth.min(6) as f32),
             What::Folder { .. } => mix(ground(look), white, 0.05 + 0.022 * t.depth.min(6) as f32),
             What::Leaf => {
                 // (a folder too small to open is as strong as the largest file in it)
                 let by = strength(self.model.totals.pile(t.node).map_or_else(|| self.tree.total(t.node, &self.model.totals).largest, |p| p.total.size), largest);
                 match s.paint {
-                    Paint::Size => heat(by.powf(1.7)),
-                    _ => mix(ground(look), s.color(self.kind(t.node)), if s.mark { 0.5 + 0.5 * by } else { 0.9 }),
+                    Paint::Size => heat_on(look, by.powf(1.7)),
+                    _ => mix(ground(look), s.color(self.kind(t.node)), match () { _ if !s.mark => 0.9, _ if look.dark => 0.5 + 0.5 * by, _ => 0.62 + 0.33 * by }),
                 }
             }
         }
@@ -166,7 +188,6 @@ impl Map {
         // (the tiles' edges are on whole pixels from here on)
         let area = Bounds::new(window.pixel_snap_point(area.origin), area.size);
         let hair = 1. / window.scale_factor();
-        let light = hsla(0., 0., if self.look.dark { 1. } else { 0. }, 1.);
         let largest = m.root.largest;
         let pen = Pen { font: &self.font, size: px(12. * self.look.text) };
         let high = 16. * self.look.text;
@@ -185,11 +206,7 @@ impl Map {
                     }
                     let round = s.round.min(r.w * 0.13).min(r.h * 0.13);
                     let c = self.color(&t, largest.unwrap_or(m.root.largest));
-                    let (edge, line) = match largest {
-                        Some(_) if is_framed(&t, &self.tree, m, s) => (2., frame_color(&self.look)),
-                        Some(_) if r.w >= 9. && r.h >= 9. => (hair, mix(c, light, 0.17)),
-                        _ => (0., c),
-                    };
+                    let (edge, line) = if largest.is_some() { edge(&self.look, &t, c, is_framed(&t, &self.tree, m, s), hair) } else { (0., c) };
                     window.paint_quad(quad(bounds(area.origin, r), px(round), c.opacity(seen), px(edge), line.opacity(seen), BorderStyle::Solid));
                 }
             };
@@ -203,19 +220,21 @@ impl Map {
                 let (rect, seen) = place(i, t);
                 let round = s.round.min(rect.w * 0.13).min(rect.h * 0.13);
                 // (a fine edge on every tile that has room for one; on the smallest it would be a net over the map)
-                let (edge, line) = match () {
-                    _ if is_framed(t, &self.tree, m, s) => (2., frame_color(&self.look)),
-                    _ if t.rect.w >= 9. && t.rect.h >= 9. => (hair, mix(c, light, 0.17)),
-                    _ => (0., c),
+                let (edge, line) = edge(&self.look, t, c, is_framed(t, &self.tree, m, s), hair);
+                // (the sheets below are darker on the dark ground, and lighter on the light one)
+                let (away, behind, between, lines) = if self.look.dark {
+                    (hsla(0., 0., 0., 1.), 0.35, 0.18, mix(c, hsla(0., 0., 1., 1.), 0.45))
+                } else {
+                    (hsla(0., 0., 1., 1.), 0.45, 0.25, mix(line, c, 0.35))
                 };
-                let back = if is_stack(t, m) { mix(c, hsla(0., 0., 0., 1.), 0.35) } else { c };
+                let back = if is_stack(t, m) { mix(c, away, behind) } else { c };
                 window.paint_quad(quad(bounds(area.origin, &rect), px(round), back.opacity(seen), px(edge), line.opacity(seen), BorderStyle::Solid));
                 if is_stack(t, m) {
                     // (sheets over one another, the front one with the words on it)
                     let from = if edge > hair { edge } else { 0. };
-                    for (out, shade) in [(STACK / 2., 0.18), (STACK, 0.)] {
+                    for (out, shade) in [(STACK / 2., between), (STACK, 0.)] {
                         let sheet = Rect::new(rect.x + from, rect.y + from, rect.w - 2. * from - out, rect.h - 2. * from - out);
-                        window.paint_quad(quad(bounds(area.origin, &sheet), px(round), mix(c, hsla(0., 0., 0., 1.), shade).opacity(seen), px(hair), mix(c, hsla(0., 0., 1., 1.), 0.45).opacity(seen), BorderStyle::Solid));
+                        window.paint_quad(quad(bounds(area.origin, &sheet), px(round), mix(c, away, shade).opacity(seen), px(hair), lines.opacity(seen), BorderStyle::Solid));
                     }
                 }
             }
