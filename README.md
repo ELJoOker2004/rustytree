@@ -34,6 +34,8 @@ rustyfiles already has Disk usage, with a list, a treemap and a duplicate finder
 
 ![The filter with its list, set to videos and pictures](docs/pictures/filter.png)
 
+![Space shows the chosen file in the preview of rustyfiles (two windows, put side by side)](docs/pictures/preview.png)
+
 ![Older versions: the ones to be checked first, then what each group could free, and on the map where they lie](docs/pictures/older-versions.png)
 
 ![The settings](docs/pictures/settings.png)
