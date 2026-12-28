@@ -1,10 +1,13 @@
-Find things faster, and see long series of pictures as one.
+Find the older versions of your files, and clear them out with care.
 
-- **A filter.** Type `kind:video`, `ext:zip`, `size:>1gb` or a part of a name, or pick from the ready ones. The map, the tree and the lists show and count only what matches.
-- **Numbered files as one.** `storm_0001.jpg` to `storm_0240.jpg` are one row and one tile, drawn as a stack. The row opens to the single files, and missing numbers are said. The photos of a camera stay single. It can be turned off in the settings.
-- **Deleting stays careful.** A folder that holds more than the filter shows is not moved. A set of numbered files is asked about once, with their number, and every file is checked.
-- 17 new texts in the 49 languages; most of the new ones were translated by machine.
+- **Older versions.** The new tab "Clean up" lists what was saved again under a higher number: `film_v1`, `film_v2`, `film_v3`, also whole folders and numbered pictures. The map under the list shows where they lie.
+- **You choose what stays:** the newest one, two or three versions. Nothing is marked by itself; "Select the older ones" marks the rest.
+- **It looks before it offers.** When the newest version looks unfinished, the files inside carry another number, or an older one was changed later, the group is set apart and says why. Those are only marked by hand.
+- One version of each always stays, and everything goes to the Recycle Bin after a question, never for good.
+- 25 new texts in the 49 languages, translated by machine.
 
-**Not checked yet:** a whole set of numbered files was never really moved to the Recycle Bin, only in a test with a pretended move; a single file was. Windows 10, Windows on ARM and more are in the list in the [README](https://github.com/gad-ass/rustytree#not-checked-yet).
+**Good to know:** RustyTree goes by the names. It does not know whether an older file is still used by some project.
+
+**Not checked yet:** an older version was never really moved to the Recycle Bin. It goes the same way as a copy found under "Duplicates", and the move was tested with a pretended one. The rest is in the list in the [README](https://github.com/gad-ass/rustytree#not-checked-yet).
 
 The zips are built by this repository's own workflow from the tag. The programs are not signed, so Windows may warn before the first start.

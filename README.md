@@ -4,7 +4,7 @@
 
 ![The map leads to a file in the tree, a folder grows to the whole map and shrinks back, and the colours show size or file type](docs/pictures/anim.gif)
 
-*A real recording. The pointer is drawn in afterwards, at the places of the real clicks, and the demo folder holds files with pretended sizes. It was recorded before the filter came.*
+*A real recording. The pointer is drawn in afterwards, at the places of the real clicks, and the demo folder holds files with pretended sizes. It was recorded before the filter and the tab "Clean up" came.*
 
 ## Why
 
@@ -21,16 +21,19 @@ rustyfiles already has Disk usage, with a list, a treemap and a duplicate finder
 - **Colours** by size (green to red), by file type or by depth.
 - **Lists** of the largest files and of the file types.
 - **Copies.** Finds files with the same content, by the whole content and not by name. Nothing is marked for you, and one copy of each file always stays.
+- **Older versions.** Lists what was saved again under a higher number (`film_v1`, `film_v2`, `film_v3`: files, whole folders and numbered pictures), the newest first. You choose whether the newest one, two or three stay. Where something does not fit together, for example a newest version that looks unfinished, it says what and marks nothing there by itself. RustyTree does not know whether an older file is still used by some project: that is for you to say.
 - **It notices changes.** A small scan is made anew by itself; for a larger one a line says that it is old.
 - **Careful deleting.** Only to the Recycle Bin, and only after asking. It first checks that the bin has room for the item. On network drives, memory sticks and anything else it cannot be sure about, it refuses and tells you why. Windows' own folders are never offered.
 - **Your look.** It follows rustyfiles' theme, accent colour, font, text size and glass.
-- **49 languages**, the ones of rustyfiles, also from right to left. 89 of the 148 texts are rustyfiles' own; the other 59 were translated by machine and not checked by speakers. Corrections are welcome.
+- **49 languages**, the ones of rustyfiles, also from right to left. 89 of the 173 texts are rustyfiles' own; the other 84 were translated by machine and not checked by speakers. Corrections are welcome.
 
 ![The same folder, coloured by file type](docs/pictures/map-by-type.png)
 
 ![Two sets of numbered pictures: closed they are one row and one tile, open they show the single files](docs/pictures/numbered.png)
 
 ![The filter with its list, set to videos and pictures](docs/pictures/filter.png)
+
+![Older versions: the ones to be checked first, then what each group could free, and on the map where they lie](docs/pictures/older-versions.png)
 
 ![The settings](docs/pictures/settings.png)
 
@@ -79,6 +82,7 @@ The fast scan opens a window with administrator rights. That window only shows t
 - The menu entry in the real menu of folders: turning it on, and its going when the add-on is removed, were tried with a registry key of our own only.
 - Installing, updating and removing in a normally installed rustyfiles. It was tried in a copy with its own settings folder and a list on the disk; updating also in a portable copy. The lasting path that keeps the menu entry working right after an update was made by our test script there, not by rustyfiles.
 - Moving a whole set of numbered files to the Recycle Bin. The question before it was seen, and its parts were tested with a pretended move; a single file was really moved. How long thousands of files take is not known, and the line that says how far it is, with its Stop, was not seen on the screen.
+- Moving an older version to the Recycle Bin. It goes the same way as a copy found under "Duplicates", but it was never really moved, only in tests with a pretended move.
 - Closing the window while a file is on its way to the Recycle Bin (tried with a pretended move only).
 - Most of the 49 languages on the screen: seen were English, Polish, German, Finnish and Arabic.
 
@@ -107,10 +111,17 @@ If something looks wrong, please open an issue and say which Windows you have.
   With a filter only those shown go. A single file of the set can be moved alone.
 - What the filter takes: parts of a name (`*` and `?` too), `ext:`, `kind:`, `size:`, `date:`, and `-` in front for "not".
 - Windows, Program Files, ProgramData, the profile folders themselves and other people's files are never offered.
-- Files with the same content can be searched for (the tab "Duplicates"): first their sizes are compared, then the start and the end of
+- Files with the same content can be searched for (the tab "Clean up", then "Duplicates"): first their sizes are compared, then the start and the end of
   those of one size, then all of what is still alike. Two names of one file are no copies, and what lies only in the cloud is not
   downloaded; what lies in a Recycle Bin is no copy either. Nothing is marked for you, and one copy of each file always stays. The buttons
   "Keep the newest" and "Keep the oldest" always leave one of your own, also when Windows or a program has one more.
+- Older versions are found by their names (the tab "Clean up", then "Older versions"): the same name with `v`, `ver`, `version` or `rev` and another number, in the
+  same folder. What is inside the folders of versions is compared too. Something has to be checked first when files inside have another
+  number, when the names in one version are not those of the others, when the newest one is empty, much smaller or has gaps, when an older one was
+  changed later, when all were saved at the same time, when one number is there twice, or when a folder could not be read. Such groups stand first and are only marked by hand, and
+  the question before the move says once more what does not fit. Drawing the pointer over the boxes, or Shift,
+  marks many at once but never a newest version. One version of each always stays, and right before each move it is looked whether one is still there.
+  Windows, programs and their code are left out here, and so are folders whose name starts with a dot.
 - Right before each move it is looked whether a copy that stays is there and unchanged: by its id on the drive, its size and the time it
   was last written, not by reading it once more. A program that changes a file and sets the old time again would not be noticed.
 - Links (junctions, symbolic links) are shown, not followed, and never deleted.
@@ -124,8 +135,8 @@ If something looks wrong, please open an issue and say which Windows you have.
 
 ## Translations
 
-A language is one file, `crates/rustytree/locales/<code>.json`: the English text, then the translation. 89 of the 148 texts are
-rustyfiles' own translations. The other 59 were translated by machine and not checked by people who speak the language, so mistakes are
+A language is one file, `crates/rustytree/locales/<code>.json`: the English text, then the translation. 89 of the 173 texts are
+rustyfiles' own translations. The other 84 were translated by machine and not checked by people who speak the language, so mistakes are
 likely: correct the text in the file, keep the `{…}` marks, and `cargo test -p rustytree` says whether a text or a mark is missing.
 
 ## Building
