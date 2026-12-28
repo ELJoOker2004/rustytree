@@ -28,6 +28,7 @@ use crate::look::{self, Look};
 use crate::model::{self, Ask, Model, Row, Tab};
 use crate::older::{self, Older};
 use crate::paint::{self, Map};
+use crate::preview::{Preview, Told};
 use crate::ready;
 use crate::recycle::{self, Checked, No};
 use crate::settings::{By, COLORS, Column, Paint, Settings};
@@ -137,6 +138,10 @@ struct GoingOlder {
     doubts: Vec<String>,
 }
 
+fn away_words() -> &'static str {
+    say("This file is only in the cloud. A preview would download it.")
+}
+
 fn hwnd(window: &Window) -> isize {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
@@ -221,6 +226,9 @@ pub struct View {
     /// The numbered files found in this scan so far.
     numbered: Arc<std::sync::Mutex<Numbered>>,
     selected: Option<NodeId>,
+    /// It was chosen in the list on the right: with the preview open the arrows go through that list, not the tree.
+    in_list: bool,
+    preview: Preview,
     /// The chosen file is meant itself, not the numbered ones it stands for; the same for the one under the pointer.
     alone: bool,
     hover: Option<NodeId>,
@@ -297,6 +305,7 @@ impl View {
             }
             cx.notify();
         }).detach();
+        let (preview, mut told) = Preview::new();
         let mut v = View {
             admin: win::is_admin(),
             menu: false,
@@ -336,6 +345,8 @@ impl View {
             alone: false,
             hover_alone: false,
             selected: None,
+            in_list: false,
+            preview,
             hover: None,
             pointer: Point::default(),
             seek: None,
@@ -404,6 +415,13 @@ impl View {
                 win::trial_scale(h);
             }).detach();
         }
+        cx.spawn_in(window, async move |this, cx| {
+            while let Some(t) = futures::StreamExt::next(&mut told).await {
+                if this.update_in(cx, |v, window, cx| v.preview_told(t, window, cx)).is_err() {
+                    return;
+                }
+            }
+        }).detach();
         // rustyfiles writes its look anew when it changes: looked at now and then, off this thread
         cx.spawn_in(window, async move |this, cx| {
             loop {
@@ -883,7 +901,7 @@ impl View {
 
     fn open_menu(&mut self, node: NodeId, alone: bool, at: Point<Pixels>, in_map: bool, cx: &mut Context<Self>) {
         if self.age.takes_clicks() {
-            (self.selected, self.alone, self.over) = (Some(node), alone, Some(Over::Menu { node, alone, at, in_map }));
+            (self.selected, self.alone, self.in_list, self.over) = (Some(node), alone, false, Some(Over::Menu { node, alone, at, in_map }));
             cx.notify();
         }
     }
@@ -907,9 +925,123 @@ impl View {
         if let Some(first) = piles.around(&t, node).or_else(|| piles.of(node).filter(|_| alone).map(|_| node)) {
             self.open.insert(first);
         }
-        (self.selected, self.alone, self.seek) = (Some(node), alone, Some(node));
+        (self.selected, self.alone, self.in_list, self.seek) = (Some(node), alone, false, Some(node));
         self.ask(cx);
         cx.notify();
+    }
+
+    /// The same for a line of the list on the right.
+    fn pick(&mut self, node: NodeId, alone: bool, cx: &mut Context<Self>) {
+        if self.age.takes_clicks() {
+            self.reveal(node, alone, cx);
+            self.in_list = true;
+        }
+    }
+
+    // ---- the preview
+
+    /// Space: a look at what is chosen, in rustyfiles' preview; with one open it is closed.
+    fn look_inside(&mut self, cx: &mut Context<Self>) {
+        let Some((n, t)) = self.selected.zip(self.tree.clone()).filter(|(n, t)| !t.is_gone(*n)) else { return };
+        let path = t.path(n);
+        // (a program started from here would have this one's rights)
+        let no = if self.admin {
+            Some(say("There is no preview in a window with administrator rights.").to_string())
+        } else if recycle::odd_name(&path) {
+            Some(No::Name.why())
+        } else if t.is_cloud(n) {
+            Some(away_words().to_string())
+        } else {
+            None
+        };
+        match no {
+            Some(why) => self.over = Some(Over::Problem(why.into())),
+            None => self.preview.space(path),
+        }
+        cx.notify();
+    }
+
+    /// The open preview goes on to what is chosen now, and closes when that has none. It closes for a question too: it would lie over it,
+    /// also when it opens a moment later (Space and then Delete at once).
+    fn preview_follows(&mut self) {
+        if !matches!(self.over, None | Some(Over::Menu { .. } | Over::Filters | Over::Drives | Over::Settings)) {
+            return self.preview.end();
+        }
+        let Some(shown) = self.preview.shown() else { return };
+        let now = self.selected.zip(self.tree.as_ref()).filter(|(n, t)| !t.is_gone(*n) && !t.is_cloud(*n)).map(|(n, t)| t.path(n)).filter(|p| !recycle::odd_name(p));
+        match now {
+            Some(p) if p == shown => {}
+            Some(p) => self.preview.follow(p),
+            None => self.preview.end(),
+        }
+    }
+
+    fn preview_told(&mut self, t: Told, window: &mut Window, cx: &mut Context<Self>) {
+        // (as if pressed here: the same rows, the same question before the bin, and nothing under a question)
+        let press = |v: &mut Self, key: &str, window: &mut Window, cx: &mut Context<Self>| {
+            if v.over.is_none() {
+                window.focus(&v.focus, cx);
+                v.typing = false;
+                v.key(&KeyDownEvent { keystroke: gpui::Keystroke { key: key.into(), ..Default::default() }, is_held: false, prefer_character_input: false }, window, cx);
+            }
+        };
+        match t {
+            Told::Closed => self.preview.end(),
+            Told::Step(on) => press(self, if on { "down" } else { "up" }, window, cx),
+            Told::Delete(p) => {
+                // (only what it shows and what is chosen here: a late answer must not mean the next file)
+                let chosen = self.selected.zip(self.tree.as_ref()).map(|(n, t)| t.path(n));
+                if self.preview.shown() == Some(&p) && chosen == Some(p) {
+                    window.activate_window();
+                    press(self, "delete", window, cx);
+                }
+            }
+            Told::Open(p) => if self.preview.shown() == Some(&p) {
+                cx.background_spawn(async move { win::show(&p, false) }).detach();
+            },
+            Told::NoProgram | Told::Away => {
+                // (the arrows pass over such a file without a word)
+                let asked = self.preview.just_opened();
+                self.preview.end();
+                if self.over.is_none() && (asked || t == Told::NoProgram) {
+                    self.over = Some(Over::Problem(if t == Told::Away { away_words() } else { say("The preview needs rustyfiles 1.3.3 or later, and it was not found.") }.into()));
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// The entries of the list on the right: the line of each, and whether it is meant alone.
+    fn listed(&self) -> Vec<(usize, NodeId, bool)> {
+        match self.tab {
+            Tab::Largest => self.model.largest.iter().enumerate().map(|(i, x)| (i, x.0, false)).collect(),
+            Tab::Copies => {
+                let Some(found) = self.copies.found() else { return Vec::new() };
+                let node = |l: &Line| match *l { Line::File(g, i) => Some(found.groups.get(g)?.files.get(i)?.node), Line::Head(_) => None };
+                self.copies.lines.iter().enumerate().filter_map(|(i, l)| Some((i, node(l)?, true))).collect()
+            }
+            Tab::Older => self.older.lines.iter().enumerate().filter_map(|(i, l)| {
+                let older::Line::Version(g, v) = *l else { return None };
+                let ids = &self.older.group(g)?.versions.get(v)?.ids;
+                Some((i, *ids.first()?, ids.len() == 1))
+            }).collect(),
+            Tab::Map | Tab::Types => Vec::new(),
+        }
+    }
+
+    /// An arrow with the preview open on something of the list: its next line. False when the arrow is for the tree.
+    fn step_in_list(&mut self, on: bool, cx: &mut Context<Self>) -> bool {
+        if !self.in_list || self.preview.shown().is_none() {
+            return false;
+        }
+        let all = self.listed();
+        let Some(at) = all.iter().position(|x| Some(x.1) == self.selected) else { return false };
+        if let Some(&(line, n, alone)) = if on { all.get(at + 1) } else { at.checked_sub(1).and_then(|i| all.get(i)) } {
+            self.pick(n, alone, cx);
+            let list = match self.tab { Tab::Largest => &self.list, Tab::Copies => &self.copies_list, _ => &self.older_list };
+            list.scroll_to_item(line, ScrollStrategy::Nearest);
+        }
+        true
     }
 
     /// Shows one folder alone: the tree, the map and the lists are about it.
@@ -1032,10 +1164,11 @@ impl View {
         for (n, _) in &list {
             self.watch.iter().for_each(|w| w.is_own(&tree.path(*n)));
         }
-        let (busy, how) = (recycle::Busy::new(), moving.clone());
+        let (busy, how, preview) = (recycle::Busy::new(), moving.clone(), self.preview.let_go());
         cx.spawn(async move |this, cx| {
             let (list, r) = cx.background_spawn(async move {
                 let _busy = busy;
+                preview.wait();
                 let r = send(&list, &how);
                 (list, r)
             }).await;
@@ -1105,10 +1238,11 @@ impl View {
         let path = t.path(n);
         self.age.send();
         self.watch.iter().for_each(|w| w.is_own(&path));
-        let busy = recycle::Busy::new();
+        let (busy, preview) = (recycle::Busy::new(), self.preview.let_go());
         cx.spawn(async move |this, cx| {
             let r = cx.background_spawn(async move {
                 let _busy = busy;
+                preview.wait();
                 recycle::recycle(&what)
             }).await;
             let _ = this.update(cx, |v, cx| {
@@ -1380,10 +1514,11 @@ impl View {
         for n in list.iter().flat_map(|l| &l.1) {
             self.watch.iter().for_each(|w| w.is_own(&tree.path(*n)));
         }
-        let busy = recycle::Busy::new();
+        let (busy, preview) = (recycle::Busy::new(), self.preview.let_go());
         cx.spawn(async move |this, cx| {
             let (t, r) = cx.background_spawn(async move {
                 let _busy = busy;
+                preview.wait();
                 let r = copies::move_marked(&tree, &list, &how);
                 (tree, r)
             }).await;
@@ -1465,6 +1600,8 @@ impl View {
             "backspace" => return self.back(cx),
             "left" if k.modifiers.alt => return self.back(cx),
             "up" if k.modifiers.alt => return self.up(cx),
+            "space" if !e.is_held && !k.modifiers.modified() => return self.look_inside(cx),
+            "down" | "up" if self.step_in_list(k.key == "down", cx) => return,
             "down" | "up" => {
                 let first = (-f32::from(self.rows.0.borrow().base_handle.offset().y) / f32::from(self.px(ROW))).ceil().max(0.) as usize;
                 // (what is marked can lie in a folder that is closed: then it goes on from that folder)
@@ -1480,7 +1617,7 @@ impl View {
                 };
                 let Some(i) = around().or_else(|| model::step(&self.model.rows, at, k.key == "down", first)) else { return };
                 let Some(r) = self.model.rows.get(i) else { return };
-                (self.selected, self.alone) = (Some(r.node), !r.pile);
+                (self.selected, self.alone, self.in_list) = (Some(r.node), !r.pile, false);
                 self.rows.scroll_to_item(i, ScrollStrategy::Nearest);
             }
             "right" if row.is_some_and(|r| (r.pile || dir(self, r.node)) && !self.open.contains(&r.node)) => return row.iter().for_each(|r| self.toggle(r, cx)),
@@ -1788,7 +1925,7 @@ impl View {
                 if !v.age.takes_clicks() {
                     return;
                 }
-                (v.selected, v.alone) = (Some(r.node), !r.pile);
+                (v.selected, v.alone, v.in_list) = (Some(r.node), !r.pile, false);
                 if e.click_count() == 2 { v.enter(r.node, cx) }
                 cx.notify();
             }))
@@ -2012,9 +2149,10 @@ impl View {
                     .child(cut(div()).text_color(l.ink3).child(folder))
                     .child(div().w(size).flex_shrink_0().text_right().whitespace_nowrap().child(text::size(w)))
                     .child(div().w(date).flex_shrink_0().text_right().whitespace_nowrap().text_color(l.ink3).child(text::date(m.totals.seen(&tree, n).mtime)))
-                    .on_click(cx.listener(move |v, _, _, cx| v.reveal(n, false, cx)))
+                    .on_click(cx.listener(move |v, _, _, cx| v.pick(n, false, cx)))
                     .on_mouse_down(MouseButton::Right, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
                         v.open_menu(n, false, e.position, true, cx);
+                        v.in_list = true;
                     })))
             }).collect::<Vec<_>>()
         })).size_full().px(px(4.)).track_scroll(&self.list);
@@ -2168,9 +2306,10 @@ impl View {
             .child(cut(div()).text_color(l.ink3).child(folder.replace(char::is_control, " ")))
             .children(links.map(|s| div().flex_shrink_0().text_color(l.ink3).child(s)))
             .child(div().w(self.px(88.)).flex_shrink_0().text_right().text_color(l.ink3).child(text::date(tree.total(n, &self.model.totals).mtime)))
-            .on_click(cx.listener(move |v, _, _, cx| v.reveal(n, true, cx)))
+            .on_click(cx.listener(move |v, _, _, cx| v.pick(n, true, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
                 v.open_menu(n, true, e.position, true, cx);
+                v.in_list = true;
             })))
     }
 
@@ -2261,9 +2400,10 @@ impl View {
             .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().text_color(l.ink3).child(clean(&folder)))
             .child(div().w(self.px(88.)).flex_shrink_0().text_right().text_color(l.ink3).child(text::date(v.mtime)))
             .child(div().w(self.px(76.)).flex_shrink_0().text_right().child(text::size(v.size)))
-            .on_click(cx.listener(move |v, _, _, cx| v.reveal(n, alone, cx)))
+            .on_click(cx.listener(move |v, _, _, cx| v.pick(n, alone, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
                 v.open_menu(n, alone, e.position, true, cx);
+                v.in_list = true;
             })))
     }
 
@@ -2457,6 +2597,10 @@ impl View {
                 v.reveal(node, alone, cx);
             }))))
             .when(dir && node != self.view, |d| d.child(line("m-only", I::ScanEye, say("Show only this folder").into()).on_click(cx.listener(move |v, _, _, cx| v.enter(node, cx)))))
+            .when(!self.admin, |d| d.child(line("m-look", I::Eye, say("Preview (Space)").into()).on_click(cx.listener(|v, _, _, cx| {
+                v.over = None;
+                v.look_inside(cx);
+            }))))
             .when(!self.admin, |d| d.child(line("m-open", I::FolderOpen, say("Show in folder").into()).on_click(cx.listener(move |v, _, _, cx| {
                 v.over = None;
                 let p = p1.clone();
@@ -2504,7 +2648,7 @@ impl View {
             Over::Menu { node, alone, at, in_map } => {
                 let size = window.viewport_size();
                 let x = at.x.min(size.width - self.px(282.)).max(px(4.));
-                let y = at.y.min(size.height - self.px(200.)).max(px(4.));
+                let y = at.y.min(size.height - self.px(232.)).max(px(4.));
                 whole.child(held(div().absolute().left(x).top(y)).child(self.menu(node, alone, in_map, cx)))
             }
             Over::Check(n, alone) => {
@@ -2647,6 +2791,7 @@ impl Render for View {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let l = self.look.clone();
         self.age.paint();
+        self.preview_follows();
         self.wide = f32::from(window.viewport_size().width);
         // (the language can change)
         let name = say("Filter");

@@ -171,5 +171,9 @@
  "Not there: {items}": "Não existem: {items}",
  "All were saved at the same time": "Todos foram guardados ao mesmo tempo",
  "Windows, programs and their code are left out here.": "O Windows, os programas e o respetivo código ficam de fora aqui.",
- "Select the older ones": "Selecionar os mais antigos"
+ "Select the older ones": "Selecionar os mais antigos",
+ "Preview (Space)": "Pré-visualizar (Espaço)",
+ "There is no preview in a window with administrator rights.": "Não há pré-visualização numa janela com direitos de administrador.",
+ "This file is only in the cloud. A preview would download it.": "Este ficheiro está só na nuvem. Uma pré-visualização iria transferi-lo.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "A pré-visualização precisa do rustyfiles 1.3.3 ou mais recente, que não foi encontrado."
 }

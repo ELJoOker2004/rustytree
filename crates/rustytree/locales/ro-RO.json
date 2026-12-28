@@ -171,5 +171,9 @@
  "Not there: {items}": "Lipsesc: {items}",
  "All were saved at the same time": "Toate au fost salvate în același timp",
  "Windows, programs and their code are left out here.": "Windows, programele și codul lor sunt omise aici.",
- "Select the older ones": "Selectează-le pe cele mai vechi"
+ "Select the older ones": "Selectează-le pe cele mai vechi",
+ "Preview (Space)": "Previzualizare (Spațiu)",
+ "There is no preview in a window with administrator rights.": "Într-o fereastră cu drepturi de administrator nu există previzualizare.",
+ "This file is only in the cloud. A preview would download it.": "Acest fișier este doar în cloud. O previzualizare l-ar descărca.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Previzualizarea are nevoie de rustyfiles 1.3.3 sau mai nou, care nu a fost găsit."
 }

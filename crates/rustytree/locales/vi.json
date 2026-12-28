@@ -171,5 +171,9 @@
  "Not there: {items}": "Không có: {items}",
  "All were saved at the same time": "Tất cả được lưu cùng một lúc",
  "Windows, programs and their code are left out here.": "Windows, các chương trình và mã của chúng không được tính ở đây.",
- "Select the older ones": "Chọn các bản cũ hơn"
+ "Select the older ones": "Chọn các bản cũ hơn",
+ "Preview (Space)": "Xem trước (Space)",
+ "There is no preview in a window with administrator rights.": "Không có bản xem trước trong cửa sổ có quyền quản trị viên.",
+ "This file is only in the cloud. A preview would download it.": "Tệp này chỉ có trên đám mây. Xem trước sẽ tải tệp xuống.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Xem trước cần rustyfiles 1.3.3 trở lên, nhưng không tìm thấy."
 }

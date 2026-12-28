@@ -171,5 +171,9 @@
  "Not there: {items}": "Chybí: {items}",
  "All were saved at the same time": "Všechny byly uloženy ve stejnou dobu",
  "Windows, programs and their code are left out here.": "Windows, programy a jejich kód jsou tu vynechány.",
- "Select the older ones": "Vybrat starší"
+ "Select the older ones": "Vybrat starší",
+ "Preview (Space)": "Náhled (Mezerník)",
+ "There is no preview in a window with administrator rights.": "V okně s právy správce není náhled k dispozici.",
+ "This file is only in the cloud. A preview would download it.": "Tento soubor je jen v cloudu. Náhled by ho stáhl.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Náhled potřebuje rustyfiles 1.3.3 nebo novější, ten ale nebyl nalezen."
 }

@@ -171,5 +171,9 @@
  "Not there: {items}": "Nėra: {items}",
  "All were saved at the same time": "Visos įrašytos tuo pačiu metu",
  "Windows, programs and their code are left out here.": "„Windows“, programos ir jų kodas čia praleisti.",
- "Select the older ones": "Pasirinkti senesnius"
+ "Select the older ones": "Pasirinkti senesnius",
+ "Preview (Space)": "Peržiūra (Tarpas)",
+ "There is no preview in a window with administrator rights.": "Lange su administratoriaus teisėmis peržiūros nėra.",
+ "This file is only in the cloud. A preview would download it.": "Šis failas yra tik debesyje. Peržiūra jį atsisiųstų.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Peržiūrai reikia rustyfiles 1.3.3 arba naujesnės versijos, o ji nerasta."
 }

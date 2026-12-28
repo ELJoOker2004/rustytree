@@ -171,5 +171,9 @@
  "Not there: {items}": "Hiányzik: {items}",
  "All were saved at the same time": "Mindet ugyanakkor mentették",
  "Windows, programs and their code are left out here.": "A Windows, a programok és a kódjuk itt kimaradnak.",
- "Select the older ones": "A régebbiek kijelölése"
+ "Select the older ones": "A régebbiek kijelölése",
+ "Preview (Space)": "Előnézet (Szóköz)",
+ "There is no preview in a window with administrator rights.": "Rendszergazdai jogú ablakban nincs előnézet.",
+ "This file is only in the cloud. A preview would download it.": "Ez a fájl csak a felhőben van. Az előnézet letöltené.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Az előnézethez rustyfiles 1.3.3 vagy újabb kell, és ez nem található."
 }

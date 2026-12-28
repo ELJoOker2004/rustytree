@@ -17,6 +17,7 @@ rustyfiles already has Disk usage, with a list, a treemap and a duplicate finder
 - **Tree and map together.** The bigger the file, the bigger the tile. Click a tile and the tree opens at that file. Double-click to look at one folder alone.
 - **You watch it while it scans**, and can stop at any time. No administrator rights needed.
 - **Filter.** Type `ext:zip`, `kind:video`, `size:>1gb`, `date:<2024`, `*.rar *.zip` or a part of a name, or pick from a list of ready ones. The map, the tree and the lists then show and count only what matches. Two file types mean "or"; different conditions mean "and". A folder that holds more than the filter shows is not deleted.
+- **Look before you delete.** Space shows the chosen file in the preview of rustyfiles: pictures, films, PDFs, texts, what is inside an archive. The arrows go on to the next one in the list, Space or Esc closes it, and Delete there asks the same question as in RustyTree. It needs rustyfiles 1.3.3 or later on the computer.
 - **Numbered files as one.** Pictures such as `storm_0001.jpg` to `storm_0240.jpg` are one row and one tile, drawn as a stack. The row opens to the single files, and numbers that are missing are said ("238 of 240"). The photos of a camera stay single. A switch in the settings turns it off.
 - **Colours** by size (green to red), by file type or by depth.
 - **Lists** of the largest files and of the file types.
@@ -25,7 +26,7 @@ rustyfiles already has Disk usage, with a list, a treemap and a duplicate finder
 - **It notices changes.** A small scan is made anew by itself; for a larger one a line says that it is old.
 - **Careful deleting.** Only to the Recycle Bin, and only after asking. It first checks that the bin has room for the item. On network drives, memory sticks and anything else it cannot be sure about, it refuses and tells you why. Windows' own folders are never offered.
 - **Your look.** It follows rustyfiles' theme, accent colour, font, text size and glass.
-- **49 languages**, the ones of rustyfiles, also from right to left. 89 of the 173 texts are rustyfiles' own; the other 84 were translated by machine and not checked by speakers. Corrections are welcome.
+- **49 languages**, the ones of rustyfiles, also from right to left. 89 of the 177 texts are rustyfiles' own; the other 88 were translated by machine and not checked by speakers. Corrections are welcome.
 
 ![The same folder, coloured by file type](docs/pictures/map-by-type.png)
 
@@ -83,6 +84,7 @@ The fast scan opens a window with administrator rights. That window only shows t
 - Installing, updating and removing in a normally installed rustyfiles. It was tried in a copy with its own settings folder and a list on the disk; updating also in a portable copy. The lasting path that keeps the menu entry working right after an update was made by our test script there, not by rustyfiles.
 - Moving a whole set of numbered files to the Recycle Bin. The question before it was seen, and its parts were tested with a pretended move; a single file was really moved. How long thousands of files take is not known, and the line that says how far it is, with its Stop, was not seen on the screen.
 - Moving an older version to the Recycle Bin. It goes the same way as a copy found under "Duplicates", but it was never really moved, only in tests with a pretended move.
+- The preview on a real desktop, and with a file that really is only in the cloud. It was tried on a hidden desktop with messages sent to its own windows, with a copy of rustyfiles 1.3.5 and with a file only marked as one in the cloud.
 - Closing the window while a file is on its way to the Recycle Bin (tried with a pretended move only).
 - Most of the 49 languages on the screen: seen were English, Polish, German, Finnish and Arabic.
 
@@ -112,6 +114,11 @@ If something looks wrong, please open an issue and say which Windows you have.
 - What the filter takes: parts of a name (`*` and `?` too), `ext:`, `kind:`, `size:`, `date:`, and `-` in front for "not". `*.rar *.zip` (also
   with `;` or `,` between them) means the same as `ext:rar,zip`, and `report *.pdf` finds the PDFs with "report" in the name. rustyfiles' own search takes such a
   text as one pattern of the whole name.
+- The preview (Space, or the menu of an entry) is DirectLook of the rustyfiles on this computer, 1.3.3 or later, started for RustyTree alone
+  and ended with it. It works in the tree, on the map and in the lists of the largest files, of the copies and of the older versions; the arrows
+  follow the list it was opened from. Of numbered files it shows the first, of a folder its size and what it holds. Delete in it only
+  leads to the question of RustyTree, and the preview closes when a question opens. What is only in the cloud is not shown, because that would download it.
+  In the window with administrator rights there is no preview.
 - Windows, Program Files, ProgramData, the profile folders themselves and other people's files are never offered.
 - Files with the same content can be searched for (the tab "Clean up", then "Duplicates"): first their sizes are compared, then the start and the end of
   those of one size, then all of what is still alike. Two names of one file are no copies, and what lies only in the cloud is not
@@ -137,8 +144,8 @@ If something looks wrong, please open an issue and say which Windows you have.
 
 ## Translations
 
-A language is one file, `crates/rustytree/locales/<code>.json`: the English text, then the translation. 89 of the 173 texts are
-rustyfiles' own translations. The other 84 were translated by machine and not checked by people who speak the language, so mistakes are
+A language is one file, `crates/rustytree/locales/<code>.json`: the English text, then the translation. 89 of the 177 texts are
+rustyfiles' own translations. The other 88 were translated by machine and not checked by people who speak the language, so mistakes are
 likely: correct the text in the file, keep the `{…}` marks, and `cargo test -p rustytree` says whether a text or a mark is missing.
 
 ## Building

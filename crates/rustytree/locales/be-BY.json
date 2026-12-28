@@ -171,5 +171,9 @@
  "Not there: {items}": "Няма: {items}",
  "All were saved at the same time": "Усе захаваны ў адзін і той жа час",
  "Windows, programs and their code are left out here.": "Windows, праграмы і іх код тут прапушчаны.",
- "Select the older ones": "Вылучыць старэйшыя"
+ "Select the older ones": "Вылучыць старэйшыя",
+ "Preview (Space)": "Прагляд (Прабел)",
+ "There is no preview in a window with administrator rights.": "У акне з правамі адміністратара прагляду няма.",
+ "This file is only in the cloud. A preview would download it.": "Гэты файл ёсць толькі ў воблаку. Прагляд спампаваў бы яго.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Для прагляду патрэбны rustyfiles 1.3.3 або навейшы, але яго не знойдзена."
 }

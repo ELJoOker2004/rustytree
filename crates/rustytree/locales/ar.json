@@ -171,5 +171,9 @@
  "Not there: {items}": "غير موجود: {items}",
  "All were saved at the same time": "حُفظت كلها في الوقت نفسه",
  "Windows, programs and their code are left out here.": "لا يشمل هذا Windows والبرامج وشفرتها.",
- "Select the older ones": "تحديد الأقدم"
+ "Select the older ones": "تحديد الأقدم",
+ "Preview (Space)": "معاينة (مسافة)",
+ "There is no preview in a window with administrator rights.": "لا تتوفر المعاينة في نافذة بصلاحيات المسؤول.",
+ "This file is only in the cloud. A preview would download it.": "هذا الملف موجود في السحابة فقط. ستؤدي المعاينة إلى تنزيله.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "تحتاج المعاينة إلى rustyfiles 1.3.3 أو أحدث، ولم يُعثر عليه."
 }

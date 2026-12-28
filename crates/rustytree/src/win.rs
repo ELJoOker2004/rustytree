@@ -159,9 +159,22 @@ pub fn quoted(p: &Path) -> String {
     format!("\"{s}{}\"", if s.ends_with('\\') { "\\" } else { "" })
 }
 
-fn rustyfiles() -> Option<PathBuf> {
-    let p = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"rustyfiles\current\rustyfiles.exe");
-    p.exists().then_some(p)
+/// The folder of the portable rustyfiles that this program is an add-on of: `<root>\data\addons\rustytree\<version>\rustytree.exe`.
+pub fn portable_root() -> Option<PathBuf> {
+    portable_root_of(&std::env::current_exe().ok()?, |p| p.is_file())
+}
+
+fn portable_root_of(me: &Path, there: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    let addons = me.parent()?.parent()?.parent()?;
+    let data = addons.parent()?;
+    let root = data.parent()?;
+    (addons.ends_with("addons") && data.ends_with("data") && there(&root.join(".portable"))).then(|| root.into())
+}
+
+/// The rustyfiles this program belongs to, else the installed one. Only these two places, both this user's own: nothing is searched for.
+pub fn rustyfiles() -> Option<PathBuf> {
+    let in_folder = |root: PathBuf| Some(root.join(r"current\rustyfiles.exe")).filter(|p| p.exists());
+    portable_root().and_then(in_folder).or_else(|| in_folder(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("rustyfiles")))
 }
 
 /// What another program is given to show an entry: itself, or the nearest folder around it whose path names nothing else. Windows cuts a
@@ -416,6 +429,13 @@ mod tests {
         assert_eq!([r"\Directory", r"\Drive\shell\RustyTree", r"\Drive\shell\other"].map(|p| k.there(p)), [false, false, true]);
         // (taken out once more: nothing there is no error)
         set_menu_in(&k.0, false, "").unwrap();
+    }
+
+    #[test]
+    fn the_portable_rustyfiles_around_it_is_found() {
+        let root = |me: &str| portable_root_of(Path::new(me), |p| p == Path::new(r"E:\rusty\.portable"));
+        assert_eq!(root(r"E:\rusty\data\addons\rustytree\1.0\rustytree.exe"), Some(r"E:\rusty".into()));
+        assert_eq!([r"E:\other\data\addons\rustytree\1.0\rustytree.exe", r"E:\rusty\data\x\rustytree\1.0\rustytree.exe", r"E:\rusty\rustytree.exe"].map(root), [None, None, None]);
     }
 
     #[test]

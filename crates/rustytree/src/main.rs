@@ -9,6 +9,7 @@ mod look;
 mod model;
 mod older;
 mod paint;
+mod preview;
 mod ready;
 mod recycle;
 mod settings;

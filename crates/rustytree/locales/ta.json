@@ -171,5 +171,9 @@
  "Not there: {items}": "இல்லை: {items}",
  "All were saved at the same time": "அனைத்தும் ஒரே நேரத்தில் சேமிக்கப்பட்டன",
  "Windows, programs and their code are left out here.": "Windows, நிரல்கள் மற்றும் அவற்றின் குறியீடு இங்கே சேர்க்கப்படவில்லை.",
- "Select the older ones": "பழையவற்றைத் தேர்ந்தெடு"
+ "Select the older ones": "பழையவற்றைத் தேர்ந்தெடு",
+ "Preview (Space)": "முன்னோட்டம் (Space)",
+ "There is no preview in a window with administrator rights.": "நிர்வாகி உரிமைகள் கொண்ட சாளரத்தில் முன்னோட்டம் இல்லை.",
+ "This file is only in the cloud. A preview would download it.": "இந்தக் கோப்பு மேகக்கணியில் மட்டுமே உள்ளது. முன்னோட்டம் அதைப் பதிவிறக்கும்.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "முன்னோட்டத்திற்கு rustyfiles 1.3.3 அல்லது புதியது தேவை, அது கிடைக்கவில்லை."
 }

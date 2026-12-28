@@ -171,5 +171,9 @@
  "Not there: {items}": "Finns inte: {items}",
  "All were saved at the same time": "Alla sparades samtidigt",
  "Windows, programs and their code are left out here.": "Windows, program och deras kod är utelämnade här.",
- "Select the older ones": "Markera de äldre"
+ "Select the older ones": "Markera de äldre",
+ "Preview (Space)": "Förhandsgranska (Blanksteg)",
+ "There is no preview in a window with administrator rights.": "Det finns ingen förhandsgranskning i ett fönster med administratörsrättigheter.",
+ "This file is only in the cloud. A preview would download it.": "Den här filen finns bara i molnet. En förhandsgranskning skulle ladda ned den.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Förhandsgranskningen kräver rustyfiles 1.3.3 eller senare, och det hittades inte."
 }

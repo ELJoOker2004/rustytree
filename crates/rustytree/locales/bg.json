@@ -171,5 +171,9 @@
  "Not there: {items}": "Няма: {items}",
  "All were saved at the same time": "Всички са записани по едно и също време",
  "Windows, programs and their code are left out here.": "Windows, програмите и техният код са пропуснати тук.",
- "Select the older ones": "Избиране на по-старите"
+ "Select the older ones": "Избиране на по-старите",
+ "Preview (Space)": "Преглед (Интервал)",
+ "There is no preview in a window with administrator rights.": "В прозорец с администраторски права няма преглед.",
+ "This file is only in the cloud. A preview would download it.": "Този файл е само в облака. Прегледът би го изтеглил.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Прегледът изисква rustyfiles 1.3.3 или по-нова версия, но не беше намерен."
 }

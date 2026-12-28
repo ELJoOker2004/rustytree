@@ -171,5 +171,9 @@
  "Not there: {items}": "Puuttuu: {items}",
  "All were saved at the same time": "Kaikki on tallennettu samaan aikaan",
  "Windows, programs and their code are left out here.": "Windows, ohjelmat ja niiden koodi on jätetty tästä pois.",
- "Select the older ones": "Valitse vanhemmat"
+ "Select the older ones": "Valitse vanhemmat",
+ "Preview (Space)": "Esikatselu (Välilyönti)",
+ "There is no preview in a window with administrator rights.": "Järjestelmänvalvojan oikeuksin avatussa ikkunassa ei ole esikatselua.",
+ "This file is only in the cloud. A preview would download it.": "Tämä tiedosto on vain pilvessä. Esikatselu lataisi sen.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Esikatselu tarvitsee rustyfiles-version 1.3.3 tai uudemman, eikä sitä löytynyt."
 }

@@ -171,5 +171,9 @@
  "Not there: {items}": "Finnes ikke: {items}",
  "All were saved at the same time": "Alle ble lagret samtidig",
  "Windows, programs and their code are left out here.": "Windows, programmer og koden deres er utelatt her.",
- "Select the older ones": "Merk de eldre"
+ "Select the older ones": "Merk de eldre",
+ "Preview (Space)": "Forhåndsvisning (Mellomrom)",
+ "There is no preview in a window with administrator rights.": "Det er ingen forhåndsvisning i et vindu med administratorrettigheter.",
+ "This file is only in the cloud. A preview would download it.": "Denne filen er bare i skyen. En forhåndsvisning ville lastet den ned.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Forhåndsvisningen trenger rustyfiles 1.3.3 eller nyere, og det ble ikke funnet."
 }
