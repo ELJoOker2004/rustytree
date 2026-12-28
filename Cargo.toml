@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = ["crates/rustytree", "crates/rustytree-scan"]
+
+[workspace.package]
+version = "2612.28.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[profile.release]
+opt-level = 3
+# (CI builds the published one with CARGO_PROFILE_RELEASE_LTO=thin)
+lto = false
+codegen-units = 16
+debug = false
+
+# the tests read whole generated tables
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[patch.crates-io]
+# rf-gpui: rustyfiles' fork of the official GPUI (github.com/gelenmedya/rf-gpui, branch `rf`; what it carries is in its FORK.md).
+gpui_derive_refineable = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui-macros = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_platform = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_platform_apple = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_platform_ios = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_platform_linux = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_platform_macos = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_platform_web = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_platform_windows = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_renderer_d3d11 = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_renderer_metal = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_renderer_wgpu = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_scheduler = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_shared_string = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_util = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_http_client = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_refineable = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+gpui_sum_tree = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }
+# accesskit_windows 0.35.3 that does not panic when a window is gone (issue 4827): rf-gpui's compat folder, see its FORK.md
+accesskit_windows = { git = "https://github.com/gelenmedya/rf-gpui", rev = "99997d0a547bdcf5295c26cd5b29f4f0e21166e0" }

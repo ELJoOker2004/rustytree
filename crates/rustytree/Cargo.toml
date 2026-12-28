@@ -1,0 +1,28 @@
+[package]
+name = "rustytree"
+description = "Where the space on a drive goes: a rustyfiles add-on."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rustytree-scan = { path = "../rustytree-scan" }
+gpui = { version = "=0.3.0", default-features = false }
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["image"] }
+# rustyfiles' own controls, icons and window frame, so the window is one of its family
+rf-ui = { git = "https://github.com/gelenmedya/rustyfiles", rev = "4954e13e36f225ff53e177824320cee0c21837e3" }
+# HyperGlass, when it is the material rustyfiles uses
+rf-glass = { git = "https://github.com/gelenmedya/rustyfiles", rev = "4954e13e36f225ff53e177824320cee0c21837e3" }
+raw-window-handle = "0.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Time", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+# the Recycle Bin: Windows' engine reports to an object of ours (both are in the tree already, through GPUI)
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"] }
+windows-core = "0.62"
+
+[build-dependencies]
+embed-resource = "3"

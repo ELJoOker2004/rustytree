@@ -1,0 +1,419 @@
+//! What is asked of Windows: the drives, the menu entry, opening things. (The Recycle Bin: recycle.rs.)
+
+use std::ffi::OsStr;
+use std::io;
+use std::os::windows::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::ptr::{null, null_mut};
+
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, FILETIME, SYSTEMTIME};
+use windows_sys::Win32::Globalization::{DATE_SHORTDATE, GetDateFormatEx, GetUserDefaultUILanguage, LCIDToLocaleName};
+use windows_sys::Win32::Storage::FileSystem::{FileTimeToLocalFileTime, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
+use windows_sys::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegDeleteTreeW, RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegSetValueExW, RRF_RT_REG_SZ};
+use windows_sys::Win32::System::Time::FileTimeToSystemTime;
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, GetWindowRect, SW_SHOWNORMAL, SendMessageW, SystemParametersInfoW, WM_DPICHANGED};
+
+fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
+    s.as_ref().encode_wide().chain([0]).collect()
+}
+
+fn text(w: &[u16]) -> String {
+    String::from_utf16_lossy(&w[..w.iter().position(|&c| c == 0).unwrap_or(w.len())])
+}
+
+#[derive(Clone, Debug)]
+pub struct Drive {
+    pub root: PathBuf,
+    pub label: String,
+    pub fs: String,
+    /// On this computer and not taken out: what the file table reader works on.
+    pub fixed: bool,
+    pub network: bool,
+    pub all: u64,
+    pub free: u64,
+}
+
+/// The drives that can be read now, those of the network only when asked for: one that is away can take seconds to say so.
+pub fn drives(network: bool) -> Vec<Drive> {
+    let bits = unsafe { GetLogicalDrives() };
+    (0..26).filter(|i| bits >> i & 1 == 1).filter_map(|i| {
+        let root = format!("{}:\\", (b'A' + i as u8) as char);
+        let w = wide(&root);
+        let kind = unsafe { GetDriveTypeW(w.as_ptr()) };
+        if kind == 4 && !network {
+            return None;
+        }
+        let (mut free, mut all, mut label, mut fs) = (0, 0, [0u16; 64], [0u16; 32]);
+        let ok = unsafe { GetDiskFreeSpaceExW(w.as_ptr(), null_mut(), &mut all, &mut free) } != 0;
+        if !ok || all == 0 {
+            return None;
+        }
+        unsafe { GetVolumeInformationW(w.as_ptr(), label.as_mut_ptr(), 64, null_mut(), null_mut(), null_mut(), fs.as_mut_ptr(), 32) };
+        Some(Drive { root: root.into(), label: text(&label), fs: text(&fs), fixed: kind == 3, network: kind == 4, all, free })
+    }).collect()
+}
+
+/// Whether `path` is on a stick or card. A folder held open there keeps Windows from letting it go.
+pub fn is_on_a_stick(path: &std::path::Path) -> bool {
+    let Some(std::path::Component::Prefix(p)) = path.components().next() else { return false };
+    let mut root = p.as_os_str().to_os_string();
+    root.push("\\");
+    unsafe { GetDriveTypeW(wide(&root).as_ptr()) == 2 }
+}
+
+/// Year, month, day of a time in seconds since 1970, here.
+fn local_day(t: u32) -> SYSTEMTIME {
+    let ft = (t as u64 + 11_644_473_600) * 10_000_000;
+    let utc = FILETIME { dwLowDateTime: ft as u32, dwHighDateTime: (ft >> 32) as u32 };
+    let (mut local, mut s) = (FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 }, unsafe { std::mem::zeroed::<SYSTEMTIME>() });
+    let _ = unsafe { FileTimeToLocalFileTime(&utc, &mut local) != 0 && FileTimeToSystemTime(&local, &mut s) != 0 };
+    s
+}
+
+/// The local day of seconds since 1970, as the user's settings of Windows write a short date.
+pub fn short_date(t: u32) -> String {
+    let (day, mut buf) = (local_day(t), [0u16; 80]);
+    let n = unsafe { GetDateFormatEx(null(), DATE_SHORTDATE, &day, null(), buf.as_mut_ptr(), buf.len() as i32, null()) };
+    if n > 1 { text(&buf) } else { format!("{}-{:02}-{:02}", day.wYear, day.wMonth, day.wDay) }
+}
+
+/// Whether the user left Windows' animations on.
+pub fn animates() -> bool {
+    let mut on = 1i32;
+    let asked = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+    asked == 0 || on != 0
+}
+
+/// For trials: `RUSTYTREE_DPI=144` tells the window what Windows would tell it on a screen at 150%. The user's screen stays as it is.
+pub fn trial_scale(window: isize) {
+    let Some(dpi) = std::env::var("RUSTYTREE_DPI").ok().and_then(|v| v.parse::<usize>().ok()).filter(|d| (96..=480).contains(d)) else { return };
+    let mut r = windows_sys::Win32::Foundation::RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    unsafe {
+        GetWindowRect(window as _, &mut r);
+        SendMessageW(window as _, WM_DPICHANGED, dpi << 16 | dpi, (&raw const r) as isize);
+    }
+}
+
+/// The turn to read or write the settings, over all windows of the program. Given back when it is dropped, or when its program ends.
+pub struct Turn(windows_sys::Win32::Foundation::HANDLE);
+
+impl Turn {
+    /// `None` when another one still has it after `wait` milliseconds.
+    pub fn take(wait: u32) -> Option<Turn> {
+        use windows_sys::Win32::Foundation::{CloseHandle, WAIT_ABANDONED, WAIT_OBJECT_0};
+        use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+        let name: Vec<u16> = "Local\\RustyTree settings\0".encode_utf16().collect();
+        unsafe {
+            let h = CreateMutexW(null(), 0, name.as_ptr());
+            if h.is_null() {
+                return None;
+            }
+            if matches!(WaitForSingleObject(h, wait), WAIT_OBJECT_0 | WAIT_ABANDONED) {
+                return Some(Turn(h));
+            }
+            CloseHandle(h);
+        }
+        None
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::System::Threading::ReleaseMutex(self.0);
+            windows_sys::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+/// The language Windows is shown in, like `pl-PL`.
+pub fn ui_language() -> String {
+    let mut buf = [0u16; 85];
+    let n = unsafe { LCIDToLocaleName(GetUserDefaultUILanguage() as u32, buf.as_mut_ptr(), buf.len() as i32, 0) };
+    if n > 1 { text(&buf) } else { String::new() }
+}
+
+pub fn shell(verb: &str, file: &OsStr, args: &str) -> bool {
+    let (v, f, a) = (wide(verb), wide(file), wide(args));
+    unsafe { ShellExecuteW(null_mut(), v.as_ptr(), f.as_ptr(), a.as_ptr(), null(), SW_SHOWNORMAL) as isize > 32 }
+}
+
+/// A path as one argument: a trailing backslash would escape the quote.
+pub fn quoted(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    format!("\"{s}{}\"", if s.ends_with('\\') { "\\" } else { "" })
+}
+
+fn rustyfiles() -> Option<PathBuf> {
+    let p = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"rustyfiles\current\rustyfiles.exe");
+    p.exists().then_some(p)
+}
+
+/// What another program is given to show an entry: itself, or the nearest folder around it whose path names nothing else. Windows cuts a
+/// dot or a space at the end of a name, so `Studio Inc.` handed over would open its neighbour `Studio Inc`. The flag: is it a folder?
+fn to_show(p: &Path, dir: bool) -> (&Path, bool) {
+    let odd = crate::recycle::odd_name;
+    if !odd(p) { (p, dir) } else { (p.ancestors().find(|a| !odd(a)).unwrap_or(p), true) }
+}
+
+/// Shows the entry where it lies: in rustyfiles when it is installed, else in Explorer.
+pub fn show(p: &Path, dir: bool) {
+    // (a program started from here would have this one's rights)
+    if is_admin() {
+        return;
+    }
+    let (p, dir) = to_show(p, dir);
+    let folder = if dir { p } else { p.parent().unwrap_or(p) };
+    match rustyfiles() {
+        Some(r) => _ = std::process::Command::new(r).arg(folder).spawn(),
+        None => {
+            let Some(windows) = std::env::var_os("SystemRoot") else { return };
+            let explorer = Path::new(&windows).join("explorer.exe");
+            _ = shell("open", explorer.as_os_str(), &if dir { quoted(p) } else { format!("/select,{}", quoted(p)) });
+        }
+    }
+}
+
+/// Starts this program again as administrator, for the fast scan. Windows asks the user, and this waits for the
+/// answer: not on the interface thread. False when they say no.
+pub fn restart_as_admin(p: &Path) -> bool {
+    std::env::current_exe().is_ok_and(|me| shell("runas", me.as_os_str(), &format!("--fast {}", quoted(p))))
+}
+
+pub fn is_admin() -> bool {
+    unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
+}
+
+// The entry in the menu of folders and drives, only for this user and only when they turn it on.
+const PLACES: [&str; 2] = [r"Directory\shell\RustyTree", r"Drive\shell\RustyTree"];
+
+/// Where Windows looks for the entries of this user. `RUSTYTREE_MENU_KEY` names another key, for tests: the user's own menu stays as it is.
+fn menu_key() -> String {
+    std::env::var("RUSTYTREE_MENU_KEY").unwrap_or_else(|_| r"Software\Classes".into())
+}
+
+fn command(exe: &Path) -> String {
+    // (`%V` ends with a backslash for a drive: the dot keeps it from escaping the quote)
+    format!("\"{}\" \"%V\\.\"", exe.display())
+}
+
+/// The program an entry starts.
+fn program(command: &str) -> Option<PathBuf> {
+    Some(command.strip_prefix('"')?.split_once('"')?.0.into())
+}
+
+/// The path an entry names for the program `me`: through the add-on's `current`, where rustyfiles keeps one. It leads to the
+/// installed version, so the entry works after an update also before RustyTree was started again. Else `me` itself.
+fn steady(me: &Path, there: impl Fn(&Path) -> bool) -> PathBuf {
+    let steady = || {
+        let addon = me.parent()?.parent()?;
+        let p = addon.join("current").join(me.file_name()?);
+        (there(&addon.join("installed.json")) && there(&p)).then_some(p)
+    };
+    steady().unwrap_or_else(|| me.into())
+}
+
+/// The path of this program for the entry ([`steady`]).
+fn own_path() -> io::Result<PathBuf> {
+    Ok(steady(&std::env::current_exe()?, |p| p.exists()))
+}
+
+/// Whether the entry is to name this program from now on: what it names is gone, or is this add-on's other version (rustyfiles gives
+/// each version a folder of its own, beside its `installed.json`, and removes the old one when it can). One that names a RustyTree
+/// elsewhere is left alone.
+fn is_stale(named: Option<&Path>, me: &Path, there: impl Fn(&Path) -> bool) -> bool {
+    let Some(named) = named else { return true };
+    let addon = |p: &Path| p.parent()?.parent().map(Path::to_path_buf);
+    // (known by that file and not by the folder's name: a portable rustyfiles has its add-ons in a folder called `addons`)
+    let mine = addon(me).filter(|a| there(&a.join("installed.json")));
+    named != me && (!there(named) || mine.is_some_and(|m| addon(named).is_some_and(|a| a.as_os_str().eq_ignore_ascii_case(&m))))
+}
+
+/// Whether the entry is there; one left behind by an update is set right on the way. Not on the interface thread.
+pub fn menu_is_on(label: &str) -> bool {
+    menu_is_on_in(&menu_key(), label)
+}
+
+fn menu_is_on_in(base: &str, label: &str) -> bool {
+    let read = |p: &str| {
+        let (k, mut v, mut n) = (wide(format!("{base}\\{p}\\command")), [0u16; 2048], 4096u32);
+        (unsafe { RegGetValueW(HKEY_CURRENT_USER, k.as_ptr(), null(), RRF_RT_REG_SZ, null_mut(), v.as_mut_ptr().cast(), &mut n) } == ERROR_SUCCESS).then(|| text(&v))
+    };
+    let found = PLACES.map(read);
+    if found.iter().all(|f| f.is_none()) {
+        return false;
+    }
+    let stale = own_path().is_ok_and(|me| found.iter().flatten().any(|c| is_stale(program(c).as_deref(), &me, |p| p.exists())));
+    if stale && !is_admin() {
+        let _ = set_menu_in(base, true, label);
+    }
+    true
+}
+
+fn set(key: &str, name: Option<&str>, value: &str) -> io::Result<()> {
+    let (k, n, v) = (wide(key), name.map(wide), wide(value));
+    let mut h: HKEY = null_mut();
+    let mut e = unsafe { RegCreateKeyExW(HKEY_CURRENT_USER, k.as_ptr(), 0, null(), REG_OPTION_NON_VOLATILE, KEY_WRITE, null(), &mut h, null_mut()) };
+    if e == ERROR_SUCCESS {
+        e = unsafe { RegSetValueExW(h, n.as_ref().map_or(null(), |n| n.as_ptr()), 0, REG_SZ, v.as_ptr().cast(), v.len() as u32 * 2) };
+        unsafe { RegCloseKey(h) };
+    }
+    if e == ERROR_SUCCESS { Ok(()) } else { Err(io::Error::from_raw_os_error(e as i32)) }
+}
+
+/// Whether a key is away after it was to be deleted (2, 3: it was not there).
+fn is_away(code: u32) -> bool {
+    matches!(code, 0 | 2 | 3)
+}
+
+/// Takes away a key that has nothing in it: `Directory\shell` is often not there before the entry is.
+fn drop_empty(key: &str) {
+    let (k, mut h, mut keys, mut values) = (wide(key), null_mut(), 1, 1);
+    if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, k.as_ptr(), 0, KEY_READ, &mut h) } != ERROR_SUCCESS {
+        return;
+    }
+    let e = unsafe { RegQueryInfoKeyW(h, null_mut(), null_mut(), null(), &mut keys, null_mut(), null_mut(), &mut values, null_mut(), null_mut(), null_mut(), null_mut()) };
+    unsafe { RegCloseKey(h) };
+    if e == ERROR_SUCCESS && keys == 0 && values == 0 {
+        unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, k.as_ptr()) };
+    }
+}
+
+/// The answer to the question of the first start. "Not now" does not go near the registry.
+pub fn answer_menu(yes: bool, label: &str) -> io::Result<()> {
+    answer_menu_in(&menu_key(), yes, label)
+}
+
+fn answer_menu_in(base: &str, yes: bool, label: &str) -> io::Result<()> {
+    if yes { set_menu_in(base, true, label) } else { Ok(()) }
+}
+
+/// Puts the entry in, or takes it out. An error when any part of it did not work.
+pub fn set_menu(on: bool, label: &str) -> io::Result<()> {
+    set_menu_in(&menu_key(), on, label)
+}
+
+fn set_menu_in(base: &str, on: bool, label: &str) -> io::Result<()> {
+    let mut failed = None;
+    if on {
+        let exe = own_path()?;
+        for p in PLACES {
+            let p = &format!("{base}\\{p}");
+            set(p, None, label)?;
+            set(p, Some("Icon"), &format!("\"{}\"", exe.display()))?;
+            set(&format!("{p}\\command"), None, &command(&exe))?;
+        }
+    } else {
+        // (the second one goes also when the first does not)
+        for p in PLACES {
+            let k = wide(format!("{base}\\{p}"));
+            let e = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, k.as_ptr()) };
+            if !is_away(e) {
+                failed = Some(io::Error::from_raw_os_error(e as i32));
+            }
+            Path::new(p).ancestors().skip(1).filter(|a| !a.as_os_str().is_empty()).for_each(|a| drop_empty(&format!("{base}\\{}", a.display())));
+        }
+    }
+    failed.map_or(Ok(()), Err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_stays_one_argument() {
+        assert_eq!((quoted(Path::new("C:\\")), quoted(Path::new(r"D:\a b"))), (r#""C:\\""#.into(), r#""D:\a b""#.into()));
+        assert_eq!(command(Path::new(r"C:\x y\rustytree.exe")), r#""C:\x y\rustytree.exe" "%V\.""#);
+    }
+
+    #[test]
+    fn a_name_with_a_dot_at_its_end_never_opens_its_neighbour() {
+        let at = |p: &'static str, dir| to_show(Path::new(p), dir);
+        assert_eq!(at(r"D:\Work\Studio Inc", true), (Path::new(r"D:\Work\Studio Inc"), true));
+        assert_eq!(at(r"D:\Work\a.txt", false), (Path::new(r"D:\Work\a.txt"), false));
+        for (p, dir) in [(r"D:\Work\Studio Inc.", true), (r"D:\Work\Studio Inc ", true), (r"D:\Work\Studio Inc.\sub\a.txt", false), (r"D:\Work\note.", false)] {
+            assert_eq!(at(p, dir), (Path::new(r"D:\Work"), true), "{p}");
+        }
+        assert_eq!(at(r"D:\Studio Inc.", true), (Path::new(r"D:\"), true));
+    }
+
+    #[test]
+    fn this_computer_has_its_drive() {
+        let d = drives(false);
+        assert!(d.iter().any(|d| d.root == Path::new("C:\\") && d.all > d.free && !d.fs.is_empty()), "{d:?}");
+        let s = local_day(1_798_329_600);
+        assert_eq!((s.wYear, s.wMonth), (2026, 12));
+        assert!((26..=28).contains(&s.wDay));
+        assert!(short_date(1_798_329_600).contains("26") && !ui_language().is_empty());
+    }
+
+    /// A key of the test's own, away again when the test ends, also when it fails.
+    struct Key(String);
+    impl Key {
+        fn new(name: &str) -> Key {
+            Key(format!(r"Software\RustyTree-test-{name}-{}", std::process::id()))
+        }
+        fn there(&self, below: &str) -> bool {
+            let (k, mut h) = (wide(format!("{}{below}", self.0)), null_mut());
+            let e = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, k.as_ptr(), 0, KEY_READ, &mut h) };
+            if e == ERROR_SUCCESS {
+                unsafe { RegCloseKey(h) };
+            }
+            e == ERROR_SUCCESS
+        }
+    }
+    impl Drop for Key {
+        fn drop(&mut self) {
+            unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, wide(&self.0).as_ptr()) };
+        }
+    }
+
+    #[test]
+    fn not_now_leaves_no_trace_in_the_registry() {
+        let k = Key::new("not-now");
+        assert!(!menu_is_on_in(&k.0, "Scan"));
+        answer_menu_in(&k.0, false, "Scan").unwrap();
+        assert!(!menu_is_on_in(&k.0, "Scan") && !k.there(""));
+    }
+
+    #[test]
+    fn yes_adds_the_entry_and_taking_it_out_takes_all_of_it() {
+        let k = Key::new("yes");
+        answer_menu_in(&k.0, true, "Scan").unwrap();
+        assert!(menu_is_on_in(&k.0, "Scan") && PLACES.iter().all(|p| k.there(&format!("\\{p}\\command"))));
+        // (what another program has there stays)
+        set(&format!(r"{}\Drive\shell\other", k.0), None, "x").unwrap();
+        set_menu_in(&k.0, false, "").unwrap();
+        assert!(!menu_is_on_in(&k.0, "Scan"));
+        assert_eq!([r"\Directory", r"\Drive\shell\RustyTree", r"\Drive\shell\other"].map(|p| k.there(p)), [false, false, true]);
+        // (taken out once more: nothing there is no error)
+        set_menu_in(&k.0, false, "").unwrap();
+    }
+
+    #[test]
+    fn the_menu_entry_outlives_an_update() {
+        let at = |v: &str| PathBuf::from(format!(r"C:\Users\x\AppData\Local\rustyfiles-addons\rustytree\{v}\rustytree.exe"));
+        let (old, new, own) = (at("0.1.0"), at("0.2.0"), PathBuf::from(r"D:\tools\rustytree.exe"));
+        assert_eq!(program(&command(&old)).as_ref(), Some(&old));
+        assert_eq!(program("nonsense"), None);
+        for (named, me, there, stale) in [(&old, &new, true, true), (&old, &new, false, true), (&new, &new, true, false), (&own, &new, true, false), (&own, &new, false, true), (&new, &own, true, false)] {
+            assert_eq!(is_stale(Some(named), me, |_| there), stale, "{named:?} {me:?} {there}");
+        }
+        assert!(is_stale(None, &new, |_| true));
+        // the add-ons of a portable rustyfiles, and two programs beside each other that are no add-on
+        let at = |v: &str| PathBuf::from(format!(r"E:\rustyfiles\data\addons\rustytree\{v}\rustytree.exe"));
+        assert!(is_stale(Some(&at("0.1.0")), &at("0.1.1"), |_| true));
+        assert!(!is_stale(Some(&at("0.1.0")), &at("0.1.1"), |p| !p.ends_with("installed.json")));
+        // through `current` where there is one, and only for an add-on; an entry of an older RustyTree is brought over once
+        let (me, lasting) = (at("0.1.1"), at("current"));
+        assert_eq!(steady(&me, |_| true), lasting);
+        assert_eq!(steady(&lasting, |_| true), lasting);
+        assert_eq!(steady(&me, |p| p != lasting), me);
+        assert_eq!(steady(&me, |p| !p.ends_with("installed.json")), me);
+        assert!(is_stale(Some(&me), &lasting, |_| true) && !is_stale(Some(&lasting), &lasting, |_| true));
+        // what `--uninstall` says: refused is not gone
+        assert_eq!([0, 2, 3, 5].map(is_away), [true, true, true, false]);
+    }
+}

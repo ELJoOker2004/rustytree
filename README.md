@@ -1,0 +1,133 @@
+# RustyTree
+
+**See what takes up the space on a drive: a folder tree beside a map of tiles.** An add-on for [rustyfiles](https://github.com/gelenmedya/rustyfiles), in its look. It also runs on its own.
+
+![The map leads to a file in the tree, a folder grows to the whole map and shrinks back, and the colours show size or file type](docs/pictures/anim.gif)
+
+*A real recording. The pointer is drawn in afterwards, at the places of the real clicks, and the demo folder holds files with pretended sizes.*
+
+## Why
+
+I kept a separate program just to find out what had filled my drive. I wanted that in the look of the file manager I use, with the tree and the map side by side, and with a delete that says no when the Recycle Bin would not keep the file.
+
+rustyfiles already has Disk usage, with a list, a treemap and a duplicate finder. If that is enough for you, you do not need this. RustyTree is a window of its own with the whole folder tree, a deeper map, and more ways to colour it.
+
+## What it does
+
+- **Tree and map together.** The bigger the file, the bigger the tile. Click a tile and the tree opens at that file. Double-click to look at one folder alone.
+- **You watch it while it scans**, and can stop at any time. No administrator rights needed.
+- **Colours** by size (green to red), by file type or by depth.
+- **Lists** of the largest files and of the file types.
+- **Copies.** Finds files with the same content, by the whole content and not by name. Nothing is marked for you, and one copy of each file always stays.
+- **It notices changes.** A small scan is made anew by itself; for a larger one a line says that it is old.
+- **Careful deleting.** Only to the Recycle Bin, and only after asking. It first checks that the bin has room for the item. On network drives, memory sticks and anything else it cannot be sure about, it refuses and tells you why. Windows' own folders are never offered.
+- **Your look.** It follows rustyfiles' theme, accent colour, font, text size and glass.
+- **49 languages**, the ones of rustyfiles, also from right to left. 86 of the 131 texts are rustyfiles' own; the other 45 were translated by machine and not checked by speakers. Corrections are welcome.
+
+![The same folder, coloured by file type](docs/pictures/map-by-type.png)
+
+![The settings](docs/pictures/settings.png)
+
+## Install
+
+**From rustyfiles:** Settings → Add-ons → RustyTree → Install. *(Once it is in the list.)*
+
+**Updates** come through rustyfiles: a new version shows in the same list, with an Update button. It also works while RustyTree is open; the open window stays the old version until you close it. The version you have is at the bottom of RustyTree's settings.
+
+![A new version in the add-on list of rustyfiles](docs/pictures/update.png)
+
+**On its own:** download the zip from the release, unpack it and run `rustytree.exe`.
+
+## How it compares
+
+From the makers' own pages, read on 27 December 2026. "Not stated" means I did not find it there, not that it is missing. Speed is not compared here.
+
+| | RustyTree | [WizTree](https://diskanalyzer.com/about) 4.35 | [TreeSize Free](https://www.jam-software.com/treesize/features.shtml) 4.8.1 | [WinDirStat](https://github.com/windirstat/windirstat/blob/release/v2.9.3/README.md) 2.9.3 | [SpaceSniffer](https://www.uderzo.it/main_products/space_sniffer/features.html) 2.2.0.27 |
+|---|---|---|---|---|---|
+| Treemap | yes | yes | yes | yes, and other charts | yes |
+| Shows the result while scanning | yes | not stated | not stated | not stated | yes |
+| Notices changes on the drive | yes, not on memory sticks | [deleted files](https://diskanalyzer.com/download) | not stated | yes | yes |
+| Fast NTFS scan (administrator) | yes, if you choose it | [yes](https://diskanalyzer.com/faq) | yes | yes | not stated |
+| Finds duplicates | yes, by content | yes | not stated | yes | not stated |
+| Search or filters | no | yes | yes | yes | yes |
+| Saves the result to a file | no | yes | yes | yes | yes |
+| Languages | 49, partly by machine | [29](https://diskanalyzer.com/download) | [more than 20](https://manuals.jam-software.com/treesize_free/EN/tips__annotations.html) | many | not stated |
+| Open source | MIT | not stated | not stated | GPL v3 or later | no |
+| Use at work | free | [paid licence](https://diskanalyzer.com/donate) | [private use, says its page](https://www.jam-software.com/treesize_free); the licence that comes with it allows work too | free | [free](https://www.uderzo.it/main_products/space_sniffer/donate.html) |
+
+**Pick another one** if you need search, filters or export. WizTree is built around the fast scan of whole drives. WinDirStat is open source too and does far more.
+
+## What it changes on your computer
+
+- Its settings, in `%APPDATA%\rustytree\settings.json`. They stay when you remove the add-on; delete the folder if you do not want them.
+- "Scan with RustyTree" in the menu of folders and drives, only if you turn it on. Removing the add-on removes it; `rustytree.exe --uninstall` does the same. In an installed rustyfiles from 1.3.5-beta.2 on, the entry leads to the installed version by itself. In a portable or older one it works again after an update once you have opened RustyTree.
+- Nothing else, and it sends nothing over the network.
+
+The fast scan opens a window with administrator rights. That window only shows things: it cannot delete, open or save.
+
+## Not checked yet
+
+- Windows 10, and Windows on ARM.
+- Deleting on a real memory stick or network drive (it should refuse).
+- The fast scan of a whole real drive.
+- The menu entry in the real menu of folders: turning it on, and its going when the add-on is removed, were tried with a registry key of our own only.
+- Installing, updating and removing in a normally installed rustyfiles. It was tried in a copy with its own settings folder and a list on the disk; updating also in a portable copy. The lasting path that keeps the menu entry working right after an update was made by our test script there, not by rustyfiles.
+- Closing the window while a file is on its way to the Recycle Bin (tried with a pretended move only).
+- Most of the 49 languages on the screen: seen were English, Polish, German, Finnish and Arabic.
+
+**Good to know:** RustyTree moves things to the Recycle Bin but does not put them back. That is done in Windows, from the bin itself.
+
+**Known limit:** closed during the scan of a busy hard disk, the window goes at once, but the program can stay in the Task Manager for some seconds (up to 16 in our trials), probably until Windows has its answer from the disk.
+
+If something looks wrong, please open an issue and say which Windows you have.
+
+## In detail
+
+- The scan shows itself while it runs and can be stopped at any time. It needs no administrator rights.
+- A drive with NTFS can be read faster, from its file table: that takes administrator rights, and Windows asks for them only when you
+  choose it (the shield beside the drive).
+- Tiles are coloured by size (green to red, as at first), by file type or by depth; files of 1% of the scan or more have a frame.
+- The window with administrator rights only shows things: it deletes, opens and saves nothing. Where every program has those rights (User
+  Account Control turned off, or Windows' built-in Administrator account) this is so in every window.
+- A file or folder can be moved to the Recycle Bin, after a question. Before it, and again before the move, RustyTree looks whether the bin
+  of that drive is on and has room, and whether the item is still the one that was scanned. It refuses, and says why, on network drives and
+  memory sticks, on drives that are not NTFS, for what the bin has no room for (Windows can have a
+  smaller limit for Downloads or Documents; then that one counts), for what is only in the cloud, and when the item or anything
+  in it has a path too long for the bin or a name Windows could take for another. Afterwards it looks whether the bin has that very item; when
+  that cannot be seen it says so.
+- Windows, Program Files, ProgramData, the profile folders themselves and other people's files are never offered.
+- Files with the same content can be searched for (the tab "Duplicates"): first their sizes are compared, then the start and the end of
+  those of one size, then all of what is still alike. Two names of one file are no copies, and what lies only in the cloud is not
+  downloaded; what lies in a Recycle Bin is no copy either. Nothing is marked for you, and one copy of each file always stays. The buttons
+  "Keep the newest" and "Keep the oldest" always leave one of your own, also when Windows or a program has one more.
+- Right before each move it is looked whether a copy that stays is there and unchanged: by its id on the drive, its size and the time it
+  was last written, not by reading it once more. A program that changes a file and sets the old time again would not be noticed.
+- Links (junctions, symbolic links) are shown, not followed, and never deleted.
+- The bin is Windows' own: what Windows does with it later, and what another program changes during the move, is not in RustyTree's hands.
+- What changes in the folder meanwhile is noticed. A small scan (under two seconds) is made anew by itself, with the same folder and
+  choice on the screen, but never while a question is open; of a larger one a line below says that it is old, and a click scans again.
+  Memory sticks are not watched, so that they can be ejected, and some network drives do not report changes: there it is F5.
+- It sends nothing over the network.
+- The window speaks the 49 languages of rustyfiles: the one rustyfiles is set to, else the one of Windows, or one chosen in the settings.
+  Arabic, Hebrew and Persian are laid out from right to left.
+
+## Translations
+
+A language is one file, `crates/rustytree/locales/<code>.json`: the English text, then the translation. 86 of the 131 texts are
+rustyfiles' own translations. The other 45 were translated by machine and not checked by people who speak the language, so mistakes are
+likely: correct the text in the file, keep the `{…}` marks, and `cargo test -p rustytree` says whether a text or a mark is missing.
+
+## Building
+
+    cargo build --release -p rustytree
+    cargo test
+
+The usual tests leave your Recycle Bin alone. `cargo test -- --ignored` runs six more that put small files of their own into it.
+
+A program for others is built by CI, or with `clean-paths.ps1 cargo build --release -p rustytree`: otherwise it names the folders of the
+computer it was built on.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Parts come from rustyfiles; the file says which. The libraries in the program and their licences are in
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which `python notices.py` writes anew when a library has changed.

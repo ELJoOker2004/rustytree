@@ -1,0 +1,435 @@
+//! The files with the same content that a search found: which of them are marked to go, and moving those to the Recycle Bin. Nothing is
+//! marked to begin with, and one copy of every file stays: the last one cannot be marked, and before each move it is looked whether a
+//! copy that stays is still there as it was read.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::time::Instant;
+
+use rustytree_scan::dupes::{self, Copy, Found, Group, Running};
+use rustytree_scan::{NodeId, Tree};
+
+use crate::recycle::{self, No};
+
+pub enum State {
+    /// Not searched yet, or stopped before anything was found.
+    Before,
+    Searching(Running, Instant),
+    Done(Found),
+}
+
+/// A line of the list: a group's heading, or one of its files.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Line {
+    Head(usize),
+    File(usize, usize),
+}
+
+/// Files on their way to the bin.
+#[derive(Default)]
+pub struct Moving {
+    stop: AtomicBool,
+    done: AtomicU64,
+    pub all: u64,
+}
+
+impl Moving {
+    pub fn of(all: u64) -> Moving {
+        Moving { all, ..Default::default() }
+    }
+
+    pub fn stop(&self) {
+        self.stop.store(true, Relaxed);
+    }
+
+    pub fn done(&self) -> u64 {
+        self.done.load(Relaxed)
+    }
+}
+
+pub struct Copies {
+    pub state: State,
+    /// The folder searched.
+    pub folder: NodeId,
+    marks: HashSet<NodeId>,
+    pub lines: Vec<Line>,
+    /// What came of the last action.
+    pub note: Option<String>,
+    /// Copies of this search went to the bin.
+    pub moved: bool,
+    pub moving: Option<Arc<Moving>>,
+}
+
+impl Default for Copies {
+    fn default() -> Self {
+        Copies { state: State::Before, folder: 0, marks: HashSet::new(), lines: Vec::new(), note: None, moved: false, moving: None }
+    }
+}
+
+/// Whether this one may be marked: nobody needs it where it is, and another copy stays unmarked.
+fn may_mark(g: &Group, marks: &HashSet<NodeId>, c: &Copy) -> bool {
+    !c.kept && g.files.iter().any(|o| o.node != c.node && !marks.contains(&o.node))
+}
+
+/// The copies to go when one of the user's own stays: the newest or the oldest, or one with other names, which would free nothing. A
+/// copy that Windows or a program needs does not count as that one: it lies where it can be cleaned away without a word.
+fn all_but_one(g: &Group, newest: bool) -> Vec<NodeId> {
+    let going: Vec<&Copy> = g.files.iter().filter(|c| c.frees()).collect();
+    let stays = match newest {
+        _ if g.files.iter().any(Copy::has_names) => None,
+        // (of two written at once the first)
+        true => going.iter().rev().max_by_key(|c| c.written),
+        false => going.iter().min_by_key(|c| c.written),
+    };
+    let stays = stays.map(|c| c.node);
+    going.iter().map(|c| c.node).filter(|&n| Some(n) != stays).collect()
+}
+
+impl Copies {
+    /// Forgets the search; copies on their way to the bin go on.
+    pub fn reset(&mut self) {
+        *self = Copies { moving: self.moving.take(), ..Default::default() };
+    }
+
+    pub fn search(&mut self, tree: Arc<Tree>, folder: NodeId, min: u64) {
+        *self = Copies { state: State::Searching(Running::start(tree, folder, min, |p| recycle::kept(p).is_some()), Instant::now()), folder, ..Default::default() };
+    }
+
+    /// Takes what the search found when it has ended. True when none is running.
+    pub fn look(&mut self) -> bool {
+        let State::Searching(r, _) = &self.state else { return true };
+        let Some(f) = r.take() else { return false };
+        self.take(f);
+        true
+    }
+
+    fn take(&mut self, f: Found) {
+        self.state = if f.cancelled && f.groups.is_empty() { State::Before } else { State::Done(f) };
+        self.lay();
+    }
+
+    fn lay(&mut self) {
+        let State::Done(f) = &self.state else { return self.lines.clear() };
+        self.lines = f.groups.iter().enumerate().flat_map(|(g, x)| std::iter::once(Line::Head(g)).chain((0..x.files.len()).map(move |i| Line::File(g, i)))).collect();
+    }
+
+    pub fn found(&self) -> Option<&Found> {
+        if let State::Done(f) = &self.state { Some(f) } else { None }
+    }
+
+    pub fn is_marked(&self, n: NodeId) -> bool {
+        self.marks.contains(&n)
+    }
+
+    /// Marks a file or takes its mark off. False when it is the last copy, which stays.
+    pub fn toggle(&mut self, group: usize, file: usize) -> bool {
+        let Some(g) = self.found().and_then(|f| f.groups.get(group)) else { return true };
+        let Some(c) = g.files.get(file) else { return true };
+        let (n, may) = (c.node, may_mark(g, &self.marks, c));
+        if self.marks.remove(&n) {
+            return true;
+        }
+        may && self.marks.insert(n)
+    }
+
+    pub fn mark_all(&mut self, newest: bool) {
+        self.marks = self.found().map(|f| f.groups.iter().flat_map(|g| all_but_one(g, newest)).collect()).unwrap_or_default();
+    }
+
+    pub fn clear(&mut self) {
+        self.marks.clear();
+    }
+
+    /// The marked files, and what is free without them.
+    pub fn marked(&self) -> (u64, u64) {
+        let mut all = (0, 0);
+        for g in self.found().map_or(&[][..], |f| &f.groups) {
+            for c in g.files.iter().filter(|c| self.is_marked(c.node)) {
+                all.0 += 1;
+                all.1 += if c.frees() { g.size } else { 0 };
+            }
+        }
+        all
+    }
+
+    /// The groups with something marked, and what it is.
+    pub fn to_move(&self) -> Vec<(Group, HashSet<NodeId>)> {
+        let of = |g: &Group| g.files.iter().map(|c| c.node).filter(|n| self.is_marked(*n)).collect::<HashSet<_>>();
+        self.found().into_iter().flat_map(|f| &f.groups).map(|g| (g.clone(), of(g))).filter(|x| !x.1.is_empty()).collect()
+    }
+
+    /// Leaves out the files that were deleted meanwhile, here or elsewhere in the window; a file without copies is none to list.
+    pub fn drop_gone(&mut self, tree: &Tree) {
+        let gone = |n: NodeId| std::iter::successors(Some(n), |&n| tree.parent(n)).any(|n| tree.is_gone(n));
+        if let State::Done(f) = &mut self.state {
+            f.groups.iter_mut().for_each(|g| g.files.retain(|c| !gone(c.node)));
+            f.groups.retain(|g| g.files.len() > 1);
+            let left: HashSet<NodeId> = f.groups.iter().flat_map(|g| &g.files).map(|c| c.node).collect();
+            self.marks.retain(|n| left.contains(n));
+            self.lay();
+        }
+    }
+}
+
+/// What came of moving the marked files.
+#[derive(Debug, Default)]
+pub struct Moved {
+    /// No longer in their places.
+    pub gone: Vec<NodeId>,
+    pub freed: u64,
+    /// Those that are, or that the bin was not seen to have, and why.
+    pub left: Vec<(NodeId, No)>,
+}
+
+/// The next file would fare no better.
+fn is_for_all(no: &No) -> bool {
+    matches!(no, No::Off | No::Admin | No::NoPlaces | No::NoBin | No::BinOff | No::BinUnknown | No::BinFull { .. })
+}
+
+/// Moves the marked files, one after another. `same`: is it still the file that was read? `send` moves one.
+fn move_with(list: &[(Group, HashSet<NodeId>)], m: &Moving, same: impl Fn(u64, &Copy) -> bool, send: impl Fn(u64, &Copy) -> Result<(), No>) -> Moved {
+    let mut out = Moved::default();
+    for (g, marked) in list {
+        let (going, stay): (Vec<&Copy>, Vec<&Copy>) = g.files.iter().partition(|c| marked.contains(&c.node));
+        for c in going {
+            if m.stop.load(Relaxed) {
+                return out;
+            }
+            // (before every single one: what stays is looked at anew each time)
+            // (and it has to be another file: one file seen on two ways has one id, and would go as its own copy)
+            let r = if !stay.iter().any(|s| s.id != c.id && same(g.size, s)) {
+                Err(No::Last)
+            } else if !same(g.size, c) {
+                Err(No::Changed)
+            } else {
+                send(g.size, c)
+            };
+            m.done.fetch_add(1, Relaxed);
+            if matches!(r, Ok(()) | Err(No::Unsure)) {
+                out.gone.push(c.node);
+            }
+            match r {
+                Ok(()) => out.freed += if c.frees() { g.size } else { 0 },
+                Err(no) => {
+                    let end = is_for_all(&no);
+                    out.left.push((c.node, no));
+                    if end {
+                        return out;
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Moves the marked files to the Recycle Bin. Not on the interface thread.
+pub fn move_marked(tree: &Tree, list: &[(Group, HashSet<NodeId>)], m: &Moving) -> Moved {
+    move_with(list, m, |size, c| dupes::is_unchanged(tree, size, c), |size, c| {
+        // (the scan's own id, as for a single file: where it has none nothing is deleted)
+        let now = recycle::check(&tree.path(c.node), tree.file_id(c.node), false)?;
+        if (now.id, now.size) != (c.id, size) { Err(No::Changed) } else { recycle::recycle(&now) }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustytree_scan::{FileId, Options, Scan};
+    use std::cell::RefCell;
+    use std::fs;
+
+    fn copy(node: NodeId, written: u64) -> Copy {
+        Copy { node, id: FileId { volume: 1, file: node as u64 }, written, names: 1, kept: false }
+    }
+
+    fn with(groups: Vec<Group>) -> Copies {
+        let mut c = Copies::default();
+        c.take(Found { groups, ..Default::default() });
+        c
+    }
+
+    fn sorted(c: &Copies) -> Vec<NodeId> {
+        let mut m: Vec<_> = c.marks.iter().copied().collect();
+        m.sort_unstable();
+        m
+    }
+
+    #[test]
+    fn nothing_is_marked_at_first_and_the_last_copy_never_is() {
+        let mut c = with(vec![Group { size: 10, files: vec![copy(1, 5), copy(2, 9), copy(3, 5)] }]);
+        assert!(c.marks.is_empty() && c.marked() == (0, 0) && c.to_move().is_empty());
+        assert_eq!(c.lines, [Line::Head(0), Line::File(0, 0), Line::File(0, 1), Line::File(0, 2)]);
+        assert!(c.toggle(0, 0) && c.toggle(0, 1));
+        assert!(!c.toggle(0, 2));
+        assert_eq!((sorted(&c), c.marked()), (vec![1, 2], (2, 20)));
+        // one is let go: then the third can be marked
+        assert!(c.toggle(0, 0) && c.toggle(0, 2));
+        assert_eq!(sorted(&c), [2, 3]);
+        c.clear();
+        assert!(c.marks.is_empty());
+    }
+
+    #[test]
+    fn marking_all_leaves_one_of_each() {
+        let (linked, kept) = (Copy { names: 2, ..copy(5, 1) }, Copy { kept: true, ..copy(8, 1) });
+        let groups = vec![
+            Group { size: 30, files: vec![copy(1, 5), copy(2, 9), copy(3, 5), copy(4, 9)] },
+            // a file with other names stays: it frees nothing
+            Group { size: 20, files: vec![linked.clone(), copy(6, 7), copy(7, 8)] },
+            Group { size: 10, files: vec![kept.clone(), copy(9, 7)] },
+            Group { size: 10, files: vec![Copy { node: 10, ..linked }, Copy { node: 11, ..kept.clone() }] },
+            // the one that Windows needs is not the user's: one of the user's two stays too, and an only one always (the third group)
+            Group { size: 10, files: vec![Copy { node: 12, ..kept }, copy(13, 5), copy(14, 9)] },
+        ];
+        let mut c = with(groups);
+        for (newest, all) in [(true, [1, 3, 4, 6, 7, 13]), (false, [2, 3, 4, 6, 7, 14])] {
+            c.mark_all(newest);
+            assert_eq!(sorted(&c), all);
+            assert!(c.found().unwrap().groups.iter().all(|g| g.files.iter().any(|x| !x.kept && !c.is_marked(x.node))));
+            assert_eq!(c.marked(), (6, 3 * 30 + 2 * 20 + 10));
+        }
+        // the one that Windows needs cannot be marked by hand either, the one with other names can
+        c.clear();
+        assert!(!c.toggle(3, 1) && c.toggle(3, 0));
+        assert_eq!(c.marked(), (1, 0));
+    }
+
+    #[test]
+    fn a_copy_that_stays_is_looked_at_before_every_move() {
+        let list = [(Group { size: 10, files: vec![copy(1, 0), copy(2, 0), copy(3, 0)] }, HashSet::from([1, 2]))];
+        let sent = RefCell::new(Vec::new());
+        let run = |same: &dyn Fn(&Copy) -> bool| {
+            let m = move_with(&list, &Moving::default(), |_, c| same(c), |_, c| {
+                sent.borrow_mut().push(c.node);
+                Ok(())
+            });
+            assert_eq!(m.gone, sent.take());
+            m
+        };
+        assert_eq!(run(&|_| true).gone, [1, 2]);
+        // the copy to stay is not what it was: nothing goes
+        let m = run(&|c| c.node != 3);
+        assert!(m.gone.is_empty() && m.left == [(1, No::Last), (2, No::Last)]);
+        // it changes after the first was moved
+        let m = run(&|c| c.node != 3 || sent.borrow().is_empty());
+        assert!(m.gone == [1] && m.left == [(2, No::Last)] && m.freed == 10);
+        // one of those to go changed: only that one is left
+        let m = run(&|c| c.node != 1);
+        assert!(m.gone == [2] && m.left == [(1, No::Changed)] && m.freed == 10);
+    }
+
+    #[test]
+    fn one_file_seen_on_two_ways_is_no_copy_of_itself() {
+        let twice = Copy { id: copy(1, 0).id, ..copy(2, 0) };
+        let go = |files: Vec<Copy>| move_with(&[(Group { size: 10, files }, HashSet::from([1]))], &Moving::default(), |_, _| true, |_, _| Ok(()));
+        let m = go(vec![copy(1, 0), twice.clone()]);
+        assert!(m.gone.is_empty() && m.left == [(1, No::Last)]);
+        // with a real copy beside them it can go
+        assert_eq!(go(vec![copy(1, 0), twice, copy(3, 0)]).gone, [1]);
+    }
+
+    /// The folder of one copy is exchanged for a junction to the folder of the other: from then on both paths lead to one file.
+    #[test]
+    fn a_folder_that_became_a_link_to_the_other_copy_takes_nothing_along() {
+        let d = std::env::temp_dir().join(format!("rustytree-app-junction-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let (a, b) = (d.join("a"), d.join("b"));
+        for f in [&a, &b] {
+            fs::create_dir_all(f).unwrap();
+            fs::write(f.join("x.txt"), "the same in both").unwrap();
+        }
+        let tree = Scan::start(&d, Options::default()).wait().unwrap().0;
+        let found = dupes::find(&tree, 0, 1, |_| false, &AtomicBool::new(false), &dupes::Progress::default());
+        assert_eq!(found.groups[0].files.len(), 2);
+        fs::rename(&b, d.join("b aside")).unwrap();
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&b).arg(&a).output().unwrap();
+        assert!(made.status.success() && b.join("x.txt").exists());
+        let node = |p: &std::path::Path| tree.find(&p.join("x.txt")).unwrap();
+        for (goes, no) in [(node(&a), No::Last), (node(&b), No::Changed)] {
+            let m = move_marked(&tree, &[(found.groups[0].clone(), HashSet::from([goes]))], &Moving::default());
+            assert!(m.gone.is_empty() && m.left == [(goes, no)], "{m:?}");
+        }
+        assert_eq!(fs::read_to_string(a.join("x.txt")).unwrap(), "the same in both");
+        // (the link alone: what it leads to is removed after it)
+        fs::remove_dir(&b).unwrap();
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_bin_that_takes_nothing_ends_it_and_so_does_a_stop() {
+        let list = [(Group { size: 10, files: (1..6).map(|n| copy(n, 0)).collect() }, HashSet::from([1, 2, 3, 4]))];
+        let go = |no: No| move_with(&list, &Moving::default(), |_, _| true, |_, c| if c.node == 2 { Err(no.clone()) } else { Ok(()) });
+        assert_eq!(go(No::Failed(-5)).gone, [1, 3, 4]);
+        let m = go(No::BinFull { size: 1, room: 0 });
+        assert_eq!((m.gone.len(), m.left.len()), (1, 1));
+        let stopped = Moving::default();
+        stopped.stop();
+        assert!(move_with(&list, &stopped, |_, _| true, |_, _| Ok(())).gone.is_empty());
+    }
+
+    /// The window is closed while files go to the bin, with a move that only pretends: the program ends after the file that is on its
+    /// way, whole, and does not begin the next.
+    #[test]
+    fn a_window_closed_in_the_middle_waits_for_one_file_only() {
+        use std::sync::atomic::AtomicUsize;
+        let moving = Arc::new(Moving::of(4));
+        let (begun, whole) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let busy = recycle::Busy::new();
+        let work = std::thread::spawn({
+            let (m, begun, whole) = (moving.clone(), begun.clone(), whole.clone());
+            move || {
+                let _busy = busy;
+                let list = [(Group { size: 10, files: (1..6).map(|n| copy(n, 0)).collect() }, HashSet::from([1, 2, 3, 4]))];
+                move_with(&list, &m, |_, _| true, |_, _| {
+                    begun.fetch_add(1, Relaxed);
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    whole.fetch_add(1, Relaxed);
+                    Ok(())
+                })
+            }
+        });
+        while begun.load(Relaxed) == 0 {
+            std::thread::yield_now();
+        }
+        moving.stop();
+        assert_eq!(whole.load(Relaxed), 0);
+        recycle::wait_until_done();
+        assert_eq!((begun.load(Relaxed), whole.load(Relaxed)), (1, 1));
+        assert_eq!(work.join().unwrap().gone.len(), 1);
+    }
+
+    /// Everything but the move itself, on real files: what is found, what is still the same, and what the window lists afterwards.
+    #[test]
+    fn real_copies_from_the_search_to_what_is_left_of_them() {
+        let d = std::env::temp_dir().join(format!("rustytree-app-copies-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("b")).unwrap();
+        let all = ["a.txt", "b/a.txt", "b/c.txt"].map(|p| d.join(p));
+        all.iter().for_each(|p| fs::write(p, "the same in all three").unwrap());
+        let tree = Scan::start(&d, Options::default()).wait().unwrap().0;
+        let mut c = Copies::default();
+        c.search(tree.clone(), 0, 1);
+        let from = Instant::now();
+        while !c.look() {
+            assert!(from.elapsed().as_secs() < 20, "it never ends");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert_eq!(c.found().unwrap().groups[0].files.len(), 3);
+        c.mark_all(false);
+        let list = c.to_move();
+        assert_eq!(list[0].1.len(), 2);
+        // the one that stays was changed: not one goes
+        let stay = list[0].0.files.iter().find(|x| !c.is_marked(x.node)).unwrap();
+        fs::write(tree.path(stay.node), "another text by now").unwrap();
+        let m = move_marked(&tree, &list, &Moving::default());
+        assert!(m.gone.is_empty() && m.left.len() == 2 && m.left.iter().all(|l| l.1 == No::Last), "{m:?}");
+        assert!(all.iter().all(|p| p.exists()));
+        // a folder deleted elsewhere in the window takes its files off the list, and a file alone is no copy
+        tree.forget(tree.find(&d.join("b")).unwrap());
+        c.drop_gone(&tree);
+        assert!(c.found().unwrap().groups.is_empty() && c.lines.is_empty() && c.marked() == (0, 0));
+        fs::remove_dir_all(&d).unwrap();
+    }
+}

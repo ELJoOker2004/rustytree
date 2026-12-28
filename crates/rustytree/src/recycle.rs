@@ -1,0 +1,1305 @@
+//! Moving something to the Recycle Bin, and only there. Whenever it is not certain that Windows will keep it in the bin, that it is
+//! what the scan saw, or that nobody needs it to start the computer, nothing is touched and the reason is said.
+//!
+//! WHY NOT JUST ASK WINDOWS: its engine deletes for good what the bin does not take, and answers its own question with "yes" once the
+//! confirmation is ours. `FOF_WANTNUKEWARNING` changes nothing about that (measured in rustyfiles, its issue 3806: a 100 GB file was
+//! gone without a word). So, after rustyfiles' `crates/rf-win/src/{fileops,organize}.rs` (MIT, (c) 2026 Özer Güzel): the bin's settings
+//! are read and the size compared BEFORE the engine sees anything, and the engine is ended when it announces a delete for good.
+
+use std::ffi::OsString;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::path::{Component, Path, PathBuf};
+use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, LazyLock, Mutex};
+
+use rustytree_scan::FileId;
+use windows::Win32::Foundation::ERROR_CANCELLED;
+use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize};
+use windows::Win32::UI::Shell::{
+    FILEOPERATION_FLAGS, FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOFX_ADDUNDORECORD, FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation, IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
+    SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+};
+use windows_core::{HRESULT, PCWSTR, Ref, implement};
+use windows_sys::core::GUID;
+use windows_sys::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Storage::FileSystem::*;
+use windows_sys::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_DWORD, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW};
+use windows_sys::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_LocalAppDataLow, FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_Public, FOLDERID_RoamingAppData, FOLDERID_UserProfiles, FOLDERID_Windows, SHGetKnownFolderPath, SHQUERYRBINFO, SHQueryRecycleBinW};
+
+use crate::lang::say;
+use crate::text;
+
+/// The one switch of deleting. Off: no menu line, no key, and [`recycle`] refuses; all the rest of the program stays as it is.
+pub const DELETING: bool = true;
+
+static BUSY: AtomicUsize = AtomicUsize::new(0);
+
+/// Held while something is on its way to the bin, or the settings are written: the program does not end in the middle of that.
+pub struct Busy(());
+
+impl Busy {
+    pub fn new() -> Busy {
+        BUSY.fetch_add(1, SeqCst);
+        Busy(())
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        BUSY.fetch_sub(1, SeqCst);
+    }
+}
+
+/// Ends the program after this time, or later, once nobody is [`Busy`] any more.
+pub fn end_after(time: std::time::Duration) {
+    std::thread::spawn(move || {
+        std::thread::sleep(time);
+        wait_until_done();
+        std::process::exit(0);
+    });
+}
+
+/// Returns when nobody is [`Busy`] any more.
+pub fn wait_until_done() {
+    while BUSY.load(SeqCst) > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// Why something is not moved. Nothing was touched, except for [`No::Unsure`] and [`No::Partly`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum No {
+    /// Deleting is off in this version.
+    Off,
+    /// This window has administrator rights: it only looks.
+    Admin,
+    /// The name means something else to Windows' shell than to the disk.
+    Name,
+    LongPath,
+    /// Windows, a program or the account needs it.
+    Vital,
+    /// Windows did not say where the accounts and its own folders are, so it is not known what is needed.
+    NoPlaces,
+    /// Another item lies there now.
+    Changed,
+    /// The same item, but not of the size the question showed: to be asked again, with these numbers.
+    Grown(Box<Checked>),
+    /// A junction or a symbolic link. What it leads to is not asked about, so it stays.
+    Link,
+    /// The scan does not know the file's id, so it cannot be told from another one of the same name.
+    Unknown,
+    /// No drive with a Recycle Bin: a network drive, a memory stick.
+    NoBin,
+    BinOff,
+    TooLarge { size: u64, room: u64 },
+    BinFull { size: u64, room: u64 },
+    /// Windows has a smaller limit of its own for the folder it lies in (Downloads, Documents).
+    OwnLimit { size: u64, room: u64 },
+    /// What the bin takes could not be found out.
+    BinUnknown,
+    /// Something in it could not be read, so its size is not known.
+    Unreadable,
+    /// It lies in the cloud: the bin of this computer cannot hold it.
+    Cloud,
+    /// Windows was about to delete it for good and was stopped.
+    ForGood,
+    /// Windows was about to take something along that nobody asked for.
+    Other,
+    /// Windows could not do it: the item is where it was.
+    Failed(i32),
+    /// It is gone, and it could not be seen that the bin has it.
+    Unsure,
+    /// It is still there, but not all of it as it was.
+    Partly,
+    /// No other copy of it is there any more as it was read.
+    Last,
+}
+
+impl No {
+    pub fn words(&self) -> String {
+        match self {
+            No::Off | No::Unsure | No::Partly => self.why(),
+            _ => format!("{}\n{}", self.why(), say("Nothing was deleted.")),
+        }
+    }
+
+    /// The reason alone.
+    pub fn why(&self) -> String {
+        match self {
+            No::Off => say("Nothing was deleted.").to_string(),
+            No::Admin => say("This window has administrator rights and only shows things.").into(),
+            No::Name => say("Windows could take its name, or a name in its path or inside it, for another one.").into(),
+            No::LongPath => say("Its path, or a path inside it, is too long for the Recycle Bin.").into(),
+            No::Link => say("This is a link, and RustyTree does not delete links.").into(),
+            No::Vital => say("Windows, a program or your account needs this, so it stays.").into(),
+            No::NoPlaces | No::Unknown | No::BinUnknown | No::Unreadable => say("It could not be checked whether this can be deleted safely.").into(),
+            No::Grown(_) | No::Changed => say("It has changed since the scan. Scan again.").into(),
+            No::NoBin => say("This drive has no Recycle Bin").into(),
+            No::BinOff => say("The Recycle Bin is off or too small for this file").into(),
+            No::TooLarge { size, room } | No::OwnLimit { size, room } => format!("{} ({} > {})", say("The Recycle Bin is off or too small for this file"), text::size(*size), text::size(*room)),
+            No::BinFull { size, room } => format!("{} ({} > {})", say("The Recycle Bin is too full. Empty it first."), text::size(*size), text::size(*room)),
+            No::Cloud => say("Some of it is only in the cloud.").into(),
+            No::ForGood | No::Other => say("Windows was about to delete more than asked, or for good, so it was stopped.").into(),
+            No::Failed(code) => format!("{}: {}", say("Could not be sent to the Recycle Bin"), reason(*code)),
+            No::Unsure | No::Partly => say("It could not be confirmed that all of it was moved. Look in the Recycle Bin and scan again (F5).").into(),
+            No::Last => say("One copy of each file stays: the last one can't be ticked.").into(),
+        }
+    }
+}
+
+/// What lies at a path now, checked: it can go to the bin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checked {
+    /// As the disk names it, with links, `subst` drives and short names on the way resolved.
+    pub path: PathBuf,
+    pub id: FileId,
+    pub dir: bool,
+    /// Every name counts here, also a further one of the same file.
+    pub size: u64,
+    pub files: u64,
+    /// What it takes in the bin, in whole clusters.
+    room: u64,
+}
+
+/// What a failure's number means. The engine has numbers of its own, for which Windows has no words.
+fn reason(code: i32) -> String {
+    match code as u32 {
+        // COPYENGINE_E_SHARING_VIOLATION_SRC and _DEST, and the same said plainly
+        0x8027_0027 | 0x8027_0028 | 0x8007_0020 => say("It can't be deleted because it is open in another program.").into(),
+        // COPYENGINE_E_REQUIRES_ELEVATION, _ACCESS_DENIED_SRC and _DEST
+        0x8027_0002 | 0x8027_0021 | 0x8027_0022 | 0x8007_0005 => say("Access denied").into(),
+        _ => Some(windows_core::Error::from_hresult(HRESULT(code)).message()).filter(|m| !m.trim().is_empty()).unwrap_or_else(|| format!("{} 0x{code:08X}.", say("Error"))),
+    }
+}
+
+fn wide(p: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
+    p.as_ref().encode_wide().chain([0]).collect()
+}
+
+/// The path that Windows takes letter by letter.
+fn literal(p: &Path) -> PathBuf {
+    let s = p.as_os_str();
+    if s.to_string_lossy().starts_with(r"\\") {
+        return p.into();
+    }
+    let mut out = OsString::from(r"\\?\");
+    out.push(s);
+    out.into()
+}
+
+// ---- names
+
+/// Whether the shell could read a name on the way as another one: it cuts dots and spaces at the end, takes `*` and `?` for a pattern,
+/// and `nul` for a device. Such names come from Linux or from programs that go around the shell.
+pub fn odd_name(p: &Path) -> bool {
+    p.components().any(|c| {
+        let Component::Normal(n) = c else { return matches!(c, Component::ParentDir | Component::CurDir) };
+        // (half a character: no text at all)
+        let Some(n) = n.to_str() else { return true };
+        let stem = n.split('.').next().unwrap_or(n).trim_end().to_lowercase();
+        let device = ["con", "prn", "aux", "nul", "conin$", "conout$"].contains(&stem.as_str())
+            || ["com", "lpt"].iter().any(|d| stem.strip_prefix(d).is_some_and(|r| r.chars().count() == 1 && r.chars().all(|c| c.is_ascii_digit() || "¹²³".contains(c))));
+        device || n.ends_with(['.', ' ']) || n.chars().any(|c| c < ' ' || "*?<>|\":/\\".contains(c))
+    })
+}
+
+// ---- what is needed
+
+fn low(p: &Path) -> String {
+    let s = p.to_string_lossy().to_lowercase();
+    s.strip_prefix(r"\\?\").unwrap_or(&s).trim_end_matches('\\').to_string()
+}
+
+/// Is `a` the folder `b`, or in it?
+fn within(a: &str, b: &str) -> bool {
+    a.strip_prefix(b).is_some_and(|r| r.is_empty() || r.starts_with('\\'))
+}
+
+/// The places nothing is deleted from. All in lower case, without a backslash at the end, and each also as the disk names it (`C:\Users`
+/// can be a link to another drive).
+#[derive(Debug, Default)]
+struct Places {
+    /// With all that is in them.
+    whole: Vec<String>,
+    /// Themselves only: what lies in them is the user's.
+    only: Vec<String>,
+    /// The folder of the accounts, the user's own, and the one for everybody.
+    users: Vec<String>,
+    me: Vec<String>,
+    public: Vec<String>,
+}
+
+/// Where one of Windows' own folders is, in lower case.
+fn known_folder(id: &GUID) -> Option<String> {
+    let mut p: *mut u16 = null_mut();
+    let ok = unsafe { SHGetKnownFolderPath(id, 0, null_mut(), &mut p) } == 0;
+    let s = (ok && !p.is_null()).then(|| {
+        let n = (0..).take_while(|&i| unsafe { *p.add(i) } != 0).count();
+        low(Path::new(&OsString::from_wide(unsafe { std::slice::from_raw_parts(p, n) })))
+    });
+    unsafe { CoTaskMemFree(Some(p as _)) };
+    s
+}
+
+/// A folder's path, and how the disk names it when that is another one.
+fn both_names(p: String) -> impl Iterator<Item = String> {
+    let real = see(Path::new(&p)).ok().map(|s| low(&s.path)).filter(|r| *r != p);
+    [Some(p), real].into_iter().flatten()
+}
+
+/// The folders that are all this program's own: installed by rustyfiles, but not when it is run from Downloads.
+fn own_folders(me: &[String]) -> Vec<String> {
+    me.iter().filter(|p| p.contains(r"\rustyfiles-addons\")).filter_map(|p| Some(p.rsplit_once('\\')?.0.to_string())).collect()
+}
+
+impl Places {
+    fn read() -> Places {
+        let env = |k: &str| std::env::var_os(k).map(|v| low(Path::new(&v)));
+        let list = |a: &[&GUID], b: &[&str]| a.iter().filter_map(|id| known_folder(id)).chain(b.iter().filter_map(|k| env(k))).filter(|s| s.len() > 2).collect::<Vec<_>>();
+        let me = std::env::current_exe().ok().map(|p| low(&p));
+        // (started through the add-on's `current`, a link, its own path is not where its files are: the real one counts as well)
+        let me: Vec<String> = me.into_iter().flat_map(both_names).collect();
+        let own = own_folders(&me);
+        let both = |l: Vec<String>| l.into_iter().flat_map(both_names).collect::<Vec<_>>();
+        let one = |id, var: &str| both(known_folder(id).or_else(|| env(var)).into_iter().collect());
+        Places {
+            whole: both(list(&[&FOLDERID_Windows, &FOLDERID_ProgramFilesX64, &FOLDERID_ProgramFilesX86, &FOLDERID_ProgramData], &["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"]).into_iter().chain(own).collect()),
+            only: both(list(&[&FOLDERID_Profile, &FOLDERID_RoamingAppData, &FOLDERID_LocalAppData, &FOLDERID_LocalAppDataLow, &FOLDERID_Public], &["USERPROFILE", "APPDATA", "LOCALAPPDATA"])
+                .into_iter().chain(me).collect()),
+            users: both(known_folder(&FOLDERID_UserProfiles).into_iter().collect()),
+            me: one(&FOLDERID_Profile, "USERPROFILE"),
+            public: one(&FOLDERID_Public, "PUBLIC"),
+        }
+    }
+
+    /// Whether enough is known to say what is not needed.
+    fn known(&self) -> bool {
+        !self.users.is_empty() && !self.whole.is_empty()
+    }
+
+    fn keep(&self, p: &Path) -> bool {
+        let p = low(p);
+        if p.len() <= 2 {
+            return true;
+        }
+        if self.whole.iter().any(|w| within(&p, w) || within(w, &p)) || self.only.iter().any(|o| within(o, &p)) {
+            return true;
+        }
+        // what Windows keeps for itself at the top of a drive
+        let top = p.get(3..).and_then(|r| r.split('\\').next()).unwrap_or("");
+        let system = self.whole.first().and_then(|w| w.get(..2)).is_some_and(|d| p.starts_with(d));
+        if ["$recycle.bin", "system volume information", "config.msi", "pagefile.sys", "swapfile.sys", "hiberfil.sys"].contains(&top)
+            || system && (["recovery", "boot", "efi", "$winreagent", "documents and settings", "bootmgr", "bootnxt"].contains(&top) || top.starts_with("dumpstack.log"))
+        {
+            return true;
+        }
+        self.users.iter().any(|users| {
+            if within(users, &p) {
+                return true;
+            }
+            let Some(rest) = p.strip_prefix(users.as_str()).and_then(|r| r.strip_prefix('\\')) else { return false };
+            // every account's folder itself, all of another's, and the user's own part of the registry
+            let Some((_, inside)) = rest.split_once('\\') else { return true };
+            let mine = self.me.iter().any(|m| within(&p, m));
+            !(mine || self.public.iter().any(|m| within(&p, m))) || mine && inside.starts_with("ntuser.")
+        })
+    }
+}
+
+/// Why nothing at this path is deleted, whatever it is: Windows, the programs or the account need it, or something in it. (The first
+/// call asks Windows for its folders; the later ones read no disk.)
+pub fn kept(p: &Path) -> Option<No> {
+    static PLACES: LazyLock<Places> = LazyLock::new(Places::read);
+    if !PLACES.known() {
+        return Some(No::NoPlaces);
+    }
+    PLACES.keep(p).then_some(No::Vital)
+}
+
+// ---- the bin
+
+/// What a drive's Recycle Bin takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Bin {
+    off: bool,
+    max: u64,
+    used: u64,
+}
+
+impl Bin {
+    fn takes(&self, size: u64) -> Result<(), No> {
+        if self.off {
+            return Err(No::BinOff);
+        }
+        // (a little less than its limit: how Windows counts at the very edge is not known, and there it deletes for good)
+        let max = self.max - self.max / 20;
+        if size > max {
+            return Err(No::TooLarge { size, room: max });
+        }
+        let room = max.saturating_sub(self.used);
+        if size > room { Err(No::BinFull { size, room }) } else { Ok(()) }
+    }
+}
+
+/// The bin's limit where nobody set one: a tenth of the first 40 GB and a twentieth of the rest.
+fn usual_limit(drive: u64) -> u64 {
+    let first = drive.min(40 << 30);
+    first / 10 + (drive - first) / 20
+}
+
+/// The limit that counts: the drive's own setting, or the usual one, and never more than a policy leaves.
+fn limit(set: Option<u64>, policy: Option<u64>, drive: u64) -> u64 {
+    set.unwrap_or(usual_limit(drive)).min(policy.unwrap_or(u64::MAX))
+}
+
+/// A number in the registry: `Ok(None)` when it is not there, `Err` when it could not be read.
+fn number(root: HKEY, key: &str, name: &str) -> Result<Option<u32>, No> {
+    let (k, n, mut v, mut len) = (wide(key), wide(name), 0u32, 4u32);
+    match unsafe { RegGetValueW(root, k.as_ptr(), n.as_ptr(), RRF_RT_REG_DWORD, null_mut(), (&raw mut v).cast(), &mut len) } {
+        ERROR_SUCCESS => Ok(Some(v)),
+        // (3: the key is not there either)
+        ERROR_FILE_NOT_FOUND | 3 => Ok(None),
+        _ => Err(No::BinUnknown),
+    }
+}
+
+const BITBUCKET: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket";
+
+/// What Windows' settings say of the bin for one of its own folders, such as Downloads: beside the drive's setting there can be one for
+/// the folder. Whether Windows heeds it while the folder is on this computer is not known, so the smaller limit counts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Own {
+    folder: String,
+    off: bool,
+    max: Option<u64>,
+}
+
+/// Whether the settings for the folders around `p` let it go to the bin. (How much of the limit is used up is not known: the bin's size
+/// is known for the whole drive only.)
+fn own_takes(own: &[Own], p: &Path, size: u64) -> Result<(), No> {
+    let p = low(p);
+    for o in own.iter().filter(|o| within(&p, &o.folder)) {
+        if o.off {
+            return Err(No::BinOff);
+        }
+        if let Some(room) = o.max.map(|m| m - m / 20).filter(|&m| size > m) {
+            return Err(No::OwnLimit { size, room });
+        }
+    }
+    Ok(())
+}
+
+/// `{374DE290-123F-4565-9164-39C4925E467B}`.
+fn guid(s: &str) -> Option<GUID> {
+    let hex: String = s.strip_prefix('{')?.strip_suffix('}')?.split('-').collect();
+    (hex.len() == 32).then(|| u128::from_str_radix(&hex, 16).ok().map(GUID::from_u128))?
+}
+
+/// Reads those settings. Nothing is written.
+fn read_own() -> Result<Vec<Own>, No> {
+    let key = format!(r"{BITBUCKET}\KnownFolder");
+    let (k, mut h): (_, HKEY) = (wide(&key), null_mut());
+    match unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, k.as_ptr(), 0, KEY_READ, &mut h) } {
+        ERROR_SUCCESS => {}
+        ERROR_FILE_NOT_FOUND | 3 => return Ok(Vec::new()),
+        _ => return Err(No::BinUnknown),
+    }
+    let mut names = Vec::new();
+    let end = loop {
+        let (mut name, mut n) = ([0u16; 256], 256u32);
+        match unsafe { RegEnumKeyExW(h, names.len() as u32, name.as_mut_ptr(), &mut n, null(), null_mut(), null_mut(), null_mut()) } {
+            ERROR_SUCCESS => names.push(String::from_utf16_lossy(&name[..n as usize])),
+            e => break e,
+        }
+    };
+    unsafe { RegCloseKey(h) };
+    if end != ERROR_NO_MORE_ITEMS {
+        return Err(No::BinUnknown);
+    }
+    let mut own = Vec::new();
+    for n in names {
+        // (one this computer does not have lies around nothing)
+        let Some(folder) = guid(&n).and_then(|g| known_folder(&g)) else { continue };
+        let of = format!(r"{key}\{n}");
+        let off = number(HKEY_CURRENT_USER, &of, "NukeOnDelete")?.is_some_and(|v| v != 0);
+        let max = number(HKEY_CURRENT_USER, &of, "MaxCapacity")?.map(|mb| (mb as u64) << 20);
+        own.extend(both_names(folder).map(|folder| Own { folder, off, max }));
+    }
+    Ok(own)
+}
+
+/// Reads what the bin of a drive (`C:\`) is set to and holds. Nothing is written.
+fn read_bin(root: &str) -> Result<Bin, No> {
+    let r = wide(root);
+    if unsafe { GetDriveTypeW(r.as_ptr()) } != 3 {
+        return Err(No::NoBin);
+    }
+    let mut all = 0;
+    if unsafe { GetDiskFreeSpaceExW(r.as_ptr(), null_mut(), &mut all, null_mut()) } == 0 || all == 0 {
+        return Err(No::BinUnknown);
+    }
+    const POLICY: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+    let mut policy = None;
+    for h in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        if number(h, POLICY, "NoRecycleFiles")?.is_some_and(|v| v != 0) {
+            return Ok(Bin { off: true, max: 0, used: 0 });
+        }
+        if let Some(percent) = number(h, POLICY, "RecycleBinSize")? {
+            let most = all / 100 * percent.min(100) as u64;
+            policy = Some(policy.map_or(most, |p: u64| p.min(most)));
+        }
+    }
+    let mut name = [0u16; 64];
+    if unsafe { GetVolumeNameForVolumeMountPointW(r.as_ptr(), name.as_mut_ptr(), 64) } == 0 {
+        return Err(No::BinUnknown);
+    }
+    let name = String::from_utf16_lossy(&name);
+    let id = name.split_once('{').and_then(|(_, r)| r.split_once('}')).ok_or(No::BinUnknown)?.0;
+    let key = format!(r"{BITBUCKET}\Volume\{{{id}}}");
+    if number(HKEY_CURRENT_USER, &key, "NukeOnDelete")?.is_some_and(|v| v != 0) {
+        return Ok(Bin { off: true, max: 0, used: 0 });
+    }
+    let max = limit(number(HKEY_CURRENT_USER, &key, "MaxCapacity")?.map(|mb| (mb as u64) << 20), policy, all);
+    let mut q = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, i64Size: 0, i64NumItems: 0 };
+    if unsafe { SHQueryRecycleBinW(r.as_ptr(), &mut q) } != 0 {
+        return Err(No::BinUnknown);
+    }
+    Ok(Bin { off: false, max, used: u64::try_from(q.i64Size).map_err(|_| No::BinUnknown)? })
+}
+
+// ---- what lies there
+
+struct Seen {
+    id: FileId,
+    dir: bool,
+    size: u64,
+    attrs: u32,
+    /// Another name for something elsewhere (a junction, a symbolic link). Other marks, such as OneDrive's, are on folders like any other.
+    link: bool,
+    path: PathBuf,
+}
+
+/// Looks at what a path names now: the entry itself, not where a link leads.
+fn see(p: &Path) -> Result<Seen, No> {
+    struct Close(HANDLE);
+    impl Drop for Close {
+        fn drop(&mut self) {
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+    let w = wide(literal(p));
+    let h = unsafe { CreateFileW(w.as_ptr(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, null(), OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, null_mut()) };
+    if h == INVALID_HANDLE_VALUE {
+        return Err(match std::io::Error::last_os_error().kind() {
+            std::io::ErrorKind::NotFound => No::Changed,
+            _ => No::Unreadable,
+        });
+    }
+    let h = Close(h);
+    let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    let mut name = vec![0u16; 32768];
+    let n = unsafe { GetFinalPathNameByHandleW(h.0, name.as_mut_ptr(), name.len() as u32, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS) } as usize;
+    if unsafe { GetFileInformationByHandle(h.0, &mut i) } == 0 || n == 0 || n >= name.len() {
+        return Err(No::Unreadable);
+    }
+    let mut tag = FILE_ATTRIBUTE_TAG_INFO { FileAttributes: 0, ReparseTag: 0 };
+    let marked = i.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0;
+    if marked && unsafe { GetFileInformationByHandleEx(h.0, FileAttributeTagInfo, (&raw mut tag).cast(), size_of::<FILE_ATTRIBUTE_TAG_INFO>() as u32) } == 0 {
+        return Err(No::Unreadable);
+    }
+    let full = OsString::from_wide(&name[..n]);
+    let text = full.to_str().ok_or(No::Name)?;
+    // (what is left of a network path keeps its prefix and has no drive letter)
+    let path = PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text));
+    Ok(Seen {
+        id: FileId { volume: i.dwVolumeSerialNumber, file: (i.nFileIndexHigh as u64) << 32 | i.nFileIndexLow as u64 },
+        dir: i.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0,
+        size: (i.nFileSizeHigh as u64) << 32 | i.nFileSizeLow as u64,
+        attrs: i.dwFileAttributes,
+        link: marked && rustytree_scan::is_link_tag(tag.ReparseTag),
+        path,
+    })
+}
+
+const IN_THE_CLOUD: u32 = FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
+
+/// The longest path the shell works with.
+const LONGEST: usize = 259;
+
+/// `X:\$Recycle.Bin\`, the longest account number, and `\$RXXXXXX`: what stands in the bin before the ending of a name.
+const IN_THE_BIN: usize = 80;
+
+/// Counts what lies in a folder now: (files, bytes, bytes in whole clusters). Links are not followed. Anything unreadable is an error,
+/// and so is what the shell could not keep: for a path too long, here or in the bin, it asks "delete for good?", and the answer it is
+/// given is yes.
+fn measure(folder: &Path, cluster: u64) -> Result<(u64, u64, u64), No> {
+    use std::os::windows::fs::MetadataExt;
+    let long = |p: &Path| p.as_os_str().encode_wide().count();
+    let base = literal(folder);
+    // (the ending is kept in the bin)
+    let bin = IN_THE_BIN + folder.extension().map_or(0, |e| e.encode_wide().count() + 1);
+    let (from, here) = (long(&base), long(folder).max(bin));
+    let (mut files, mut size, mut room) = (0u64, 0u64, 0u64);
+    let mut open = vec![base];
+    while let Some(d) = open.pop() {
+        for e in std::fs::read_dir(&d).map_err(|_| No::Unreadable)? {
+            let e = e.map_err(|_| No::Unreadable)?;
+            if odd_name(Path::new(&e.file_name())) {
+                return Err(No::Name);
+            }
+            let path = e.path();
+            if here + long(&path) - from > LONGEST {
+                return Err(No::LongPath);
+            }
+            // (out of the listing: no file is opened)
+            let m = e.metadata().map_err(|_| No::Unreadable)?;
+            if m.file_attributes() & IN_THE_CLOUD != 0 {
+                return Err(No::Cloud);
+            }
+            if m.is_dir() {
+                open.push(path);
+            } else {
+                files += 1;
+                size = size.saturating_add(m.len());
+                room = room.saturating_add(m.len().checked_next_multiple_of(cluster).unwrap_or(u64::MAX));
+            }
+        }
+    }
+    Ok((files, size, room))
+}
+
+/// [`measure`] for whatever it is.
+fn count(seen: &Seen) -> Result<(u64, u64, u64), No> {
+    let (mut per, mut bytes) = (0, 0);
+    let root = wide(seen.path.ancestors().last().unwrap_or(&seen.path));
+    let ok = unsafe { GetDiskFreeSpaceW(root.as_ptr(), &mut per, &mut bytes, null_mut(), null_mut()) } != 0;
+    let cluster = if ok { (per as u64 * bytes as u64).max(1) } else { 4096 };
+    match (seen.dir, seen.link) {
+        // (a folder that is a link goes alone, what it points at stays)
+        (true, true) => Ok((0, 0, 0)),
+        (true, false) => measure(&seen.path, cluster),
+        _ => Ok((1, seen.size, seen.size.checked_next_multiple_of(cluster).unwrap_or(u64::MAX))),
+    }
+}
+
+/// Whether the entry the scan saw at `p` can go to the Recycle Bin now. Reads only. Not on the interface thread.
+pub fn check(p: &Path, known: Option<FileId>, dir: bool) -> Result<Checked, No> {
+    if odd_name(p) {
+        return Err(No::Name);
+    }
+    if let Some(no) = kept(p) {
+        return Err(no);
+    }
+    let seen = see(p)?;
+    // (the path on the disk can be another one: a junction or a `subst` drive on the way, a short name)
+    if odd_name(&seen.path) {
+        return Err(No::Name);
+    }
+    if let Some(no) = kept(&seen.path) {
+        return Err(no);
+    }
+    let known = known.ok_or(No::Unknown)?;
+    if seen.id != known {
+        return Err(No::Changed);
+    }
+    // (also a folder that was made into one since: it keeps its id)
+    if seen.link {
+        return Err(No::Link);
+    }
+    if seen.dir != dir {
+        return Err(No::Changed);
+    }
+    if seen.path.as_os_str().encode_wide().count() > LONGEST {
+        return Err(No::LongPath);
+    }
+    let text = seen.path.to_string_lossy();
+    let root = match text.as_bytes() {
+        [d, b':', b'\\', _, ..] if d.is_ascii_alphabetic() => &text[..3],
+        _ => return Err(No::NoBin),
+    };
+    // a drive hung into a folder has a bin of its own, and no letter to ask by
+    let (w, mut vol) = (wide(&seen.path), [0u16; 261]);
+    let ok = unsafe { GetVolumePathNameW(w.as_ptr(), vol.as_mut_ptr(), vol.len() as u32) } != 0;
+    if !ok || !String::from_utf16_lossy(&vol[..vol.iter().position(|&c| c == 0).unwrap_or(0)]).eq_ignore_ascii_case(root) {
+        return Err(No::NoBin);
+    }
+    let bin = read_bin(root)?;
+    bin.takes(0)?;
+    let own = read_own()?;
+    own_takes(&own, &seen.path, 0)?;
+    if seen.attrs & IN_THE_CLOUD != 0 {
+        return Err(No::Cloud);
+    }
+    let (files, size, room) = count(&seen)?;
+    bin.takes(room)?;
+    own_takes(&own, &seen.path, room)?;
+    Ok(Checked { path: seen.path, id: seen.id, dir, size, files, room })
+}
+
+/// Moves it to the Recycle Bin when it is still what the question showed. Not on the interface thread.
+pub fn recycle(asked: &Checked) -> Result<(), No> {
+    recycle_if(DELETING, crate::win::is_admin(), asked)
+}
+
+fn recycle_if(on: bool, admin: bool, asked: &Checked) -> Result<(), No> {
+    if !on {
+        return Err(No::Off);
+    }
+    if admin {
+        return Err(No::Admin);
+    }
+    let now = check(&asked.path, Some(asked.id), asked.dir)?;
+    if now != *asked {
+        return Err(No::Grown(Box::new(now)));
+    }
+    send(asked)
+}
+
+// ---- the engine
+
+/// What Windows' engine says to its sink before a delete: this goes to the bin (`TSF_DELETE_RECYCLE_IF_POSSIBLE`).
+const WILL_BE_RECYCLED: u32 = 0x80;
+
+/// No questions, none answered with "yes, for good" that is not ended by the sink, nothing that merely belongs to it (Windows takes
+/// `page_files` for a part of `page.htm`, and moves it without a word to the sink: only the flag keeps it out, seen in the tests), and an end at the first failure instead of going on without that item.
+const HOW: u32 = FOF_ALLOWUNDO.0 | FOF_NOCONFIRMATION.0 | FOF_NOERRORUI.0 | FOF_SILENT.0 | FOF_NO_CONNECTED_ELEMENTS.0 | FOFX_RECYCLEONDELETE.0 | FOFX_ADDUNDORECORD.0 | FOFX_EARLYFAILURE.0;
+
+#[derive(Debug, Default)]
+struct Heard {
+    for_good: bool,
+    other: bool,
+    /// Another item came to lie there since the check.
+    changed: bool,
+    failed: Option<i32>,
+    /// Something was moved.
+    moved: bool,
+    /// What the engine gave for each item. (Several numbers are no error and no "done" either: ignored, not handled.)
+    codes: Vec<i32>,
+    /// The very item that was asked for was seen in the bin.
+    kept: bool,
+}
+
+/// How the place looks afterwards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum After {
+    /// The item is there with all that was in it.
+    Whole,
+    /// The item is there, and it cannot be said that nothing is missing.
+    Touched,
+    /// It is not there. (Something new may be: a program makes its folder again at once.)
+    Gone,
+}
+
+impl Heard {
+    /// Whether the engine may go on with a delete it announces. After one no there is no yes.
+    fn allows(&mut self, flags: u32, asked_for: bool, same: bool) -> bool {
+        self.for_good |= flags & WILL_BE_RECYCLED == 0;
+        self.other |= !asked_for;
+        self.changed |= !same;
+        !(self.for_good || self.other || self.changed)
+    }
+
+    /// What it came to.
+    fn verdict(&self, after: After, code: i32) -> Result<(), No> {
+        match after {
+            After::Gone if self.kept => Ok(()),
+            After::Gone => Err(if self.changed && !self.moved { No::Changed } else { No::Unsure }),
+            After::Touched => Err(No::Partly),
+            After::Whole if self.moved => Err(No::Partly),
+            After::Whole if self.other => Err(No::Other),
+            After::Whole if self.for_good => Err(No::ForGood),
+            After::Whole => Err(No::Failed(self.failed.unwrap_or(if code < 0 { code } else { 0x8000_4005u32 as i32 }))),
+        }
+    }
+}
+
+fn look_after(asked: &Checked) -> After {
+    match see(&asked.path) {
+        Ok(s) if s.id == asked.id => match count(&s) {
+            Ok(c) if c == (asked.files, asked.size, asked.room) => After::Whole,
+            _ => After::Touched,
+        },
+        Ok(_) | Err(No::Changed) => After::Gone,
+        Err(_) => After::Touched,
+    }
+}
+
+fn is_same(p: &Path, asked: &Checked) -> bool {
+    see(p).is_ok_and(|s| (s.id, s.dir, s.link) == (asked.id, asked.dir, false))
+}
+
+/// Is it in the Recycle Bin of its drive, and the same item? (On one NTFS drive a move keeps the id.)
+fn is_in_the_bin(p: &Path, asked: &Checked) -> bool {
+    low(p).get(3..).is_some_and(|r| r.starts_with(r"$recycle.bin\")) && is_same(p, asked)
+}
+
+fn path_of(i: &Ref<IShellItem>) -> Option<PathBuf> {
+    let p = unsafe { i.as_ref()?.GetDisplayName(SIGDN_FILESYSPATH) }.ok()?;
+    let s = unsafe { p.to_string() }.ok();
+    unsafe { CoTaskMemFree(Some(p.0 as _)) };
+    s.map(PathBuf::from)
+}
+
+#[implement(IFileOperationProgressSink)]
+struct Sink(Arc<Mutex<Heard>>, Checked);
+
+impl Sink_Impl {
+    fn heard(&self) -> std::sync::MutexGuard<'_, Heard> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+#[allow(non_snake_case)]
+impl IFileOperationProgressSink_Impl for Sink_Impl {
+    fn StartOperations(&self) -> windows_core::Result<()> { Ok(()) }
+    fn FinishOperations(&self, _: HRESULT) -> windows_core::Result<()> { Ok(()) }
+    fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> windows_core::Result<()> { Ok(()) }
+    fn PostRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> windows_core::Result<()> { Ok(()) }
+    fn PreMoveItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR) -> windows_core::Result<()> { Ok(()) }
+    fn PostMoveItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> windows_core::Result<()> { Ok(()) }
+    fn PreCopyItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR) -> windows_core::Result<()> { Ok(()) }
+    fn PostCopyItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> windows_core::Result<()> { Ok(()) }
+    fn PreDeleteItem(&self, flags: u32, item: Ref<IShellItem>) -> windows_core::Result<()> {
+        let (at, asked) = (path_of(&item), low(&self.1.path));
+        let asked_for = at.as_ref().is_some_and(|p| within(&low(p), &asked));
+        // (looked at here, a moment before the move: counting a large folder takes long, and it could have been exchanged)
+        let same = at.as_ref().is_none_or(|p| low(p) != asked || is_same(p, &self.1));
+        // CANCELLED, not a plain failure: after one the engine tries the same item again, announced as recycled, and deletes it for
+        // good (measured in rustyfiles, issue 3806)
+        if self.heard().allows(flags, asked_for, same) { Ok(()) } else { Err(ERROR_CANCELLED.to_hresult().into()) }
+    }
+    fn PostDeleteItem(&self, _: u32, _: Ref<IShellItem>, hr: HRESULT, kept: Ref<IShellItem>) -> windows_core::Result<()> {
+        let at = path_of(&kept);
+        let kept = hr.is_ok() && at.as_ref().is_some_and(|p| is_in_the_bin(p, &self.1));
+        let mut h = self.heard();
+        if hr.is_err() {
+            h.failed.get_or_insert(hr.0);
+        }
+        // (done, or a place in the bin named; what is missing without either is found by counting anew)
+        h.moved |= hr.0 == 0 || hr.is_ok() && at.is_some();
+        h.codes.push(hr.0);
+        h.kept |= kept;
+        Ok(())
+    }
+    fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> windows_core::Result<()> { Ok(()) }
+    fn PostNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR, _: &PCWSTR, _: u32, _: HRESULT, _: Ref<IShellItem>) -> windows_core::Result<()> { Ok(()) }
+    fn UpdateProgress(&self, _: u32, _: u32) -> windows_core::Result<()> { Ok(()) }
+    fn ResetTimer(&self) -> windows_core::Result<()> { Ok(()) }
+    fn PauseTimer(&self) -> windows_core::Result<()> { Ok(()) }
+    fn ResumeTimer(&self) -> windows_core::Result<()> { Ok(()) }
+}
+
+/// Hands a checked item to Windows' engine and looks what came of it.
+fn send(asked: &Checked) -> Result<(), No> {
+    if !is_same(&asked.path, asked) {
+        return Err(No::Changed);
+    }
+    let (heard, code) = engine(asked, HOW);
+    heard.verdict(look_after(asked), code)
+}
+
+/// The engine, on a thread of its own (the shell wants one it can set up its way): what it said, and its error or 0.
+fn engine(asked: &Checked, how: u32) -> (Heard, i32) {
+    let heard = Arc::new(Mutex::new(Heard::default()));
+    let (h, asked) = (heard.clone(), asked.clone());
+    let ran = std::thread::spawn(move || {
+        let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+        let r = (|| -> windows_core::Result<()> {
+            unsafe {
+                let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+                op.SetOperationFlags(FILEOPERATION_FLAGS(how))?;
+                let w = wide(&asked.path);
+                let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None)?;
+                let sink: IFileOperationProgressSink = Sink(h, asked).into();
+                op.DeleteItem(&item, &sink)?;
+                op.PerformOperations()
+            }
+        })();
+        if com.is_ok() {
+            unsafe { CoUninitialize() };
+        }
+        r.err().map_or(0, |e| e.code().0)
+    }).join();
+    let h = std::mem::take(&mut *heard.lock().unwrap_or_else(|e| e.into_inner()));
+    (h, ran.unwrap_or(0x8000_4005u32 as i32))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustytree_scan::{Options, Scan};
+    use std::fs;
+
+    /// A folder of the tests' own, beside the build.
+    struct Temp(PathBuf);
+    impl Temp {
+        fn new(tag: &str) -> Temp {
+            let t = std::path::absolute(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/bin-tests")).unwrap().join(format!("{tag}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(literal(&t));
+            fs::create_dir_all(&t).unwrap();
+            Temp(t)
+        }
+        fn file(&self, name: &str, text: &str) -> PathBuf {
+            let p = self.0.join(name);
+            fs::write(literal(&p), text).unwrap();
+            p
+        }
+        /// What a scan knows of an entry: its id, and whether it is a folder.
+        fn scanned(&self, p: &Path) -> (Option<FileId>, bool) {
+            let t = Scan::start(&self.0, Options::default()).wait().unwrap().0;
+            let n = t.find(p).unwrap_or_else(|| panic!("{p:?} is not in the tree"));
+            (t.file_id(n), t.is_dir(n))
+        }
+    }
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(literal(&self.0));
+        }
+    }
+
+    /// Whether this computer has a bin to try (a build server may have none).
+    fn no_bin_here(no: &No) -> bool {
+        let none = matches!(no, No::NoBin | No::BinOff | No::BinUnknown | No::BinFull { .. });
+        if none {
+            eprintln!("no bin to try here: {no:?}");
+        }
+        none
+    }
+
+    #[test]
+    fn the_bin_takes_only_what_it_can_keep() {
+        const GB: u64 = 1 << 30;
+        let bin = Bin { off: false, max: 100 * GB, used: 0 };
+        assert_eq!(bin.takes(90 * GB), Ok(()));
+        // (the report: 93.8 GB, a bin of about 95 GB, deleted for good)
+        assert!(matches!(Bin { max: 95 * GB, ..bin }.takes(93 * GB), Err(No::TooLarge { .. })));
+        assert!(matches!(bin.takes(100 * GB), Err(No::TooLarge { .. })));
+        assert!(matches!(Bin { used: 80 * GB, ..bin }.takes(20 * GB), Err(No::BinFull { .. })));
+        assert_eq!(Bin { off: true, ..bin }.takes(1), Err(No::BinOff));
+        assert!(Bin { max: 0, ..bin }.takes(1).is_err());
+        assert_eq!((usual_limit(40 * GB), usual_limit(1040 * GB)), (4 * GB, 54 * GB));
+        // an old setting of the drive does not lift what a policy says, nor the other way round
+        assert_eq!((limit(Some(50 * GB), Some(20 * GB), 1000 * GB), limit(Some(5 * GB), Some(20 * GB), 1000 * GB)), (20 * GB, 5 * GB));
+        assert_eq!((limit(None, Some(GB), 40 * GB), limit(None, None, 40 * GB)), (GB, 4 * GB));
+    }
+
+    #[test]
+    fn a_folder_s_own_smaller_limit_counts() {
+        const MB: u64 = 1 << 20;
+        let own = |folder: &str, off, max| Own { folder: folder.into(), off, max };
+        let l = [own(r"c:\users\anna\downloads", false, Some(204 * MB)), own(r"c:\users\anna\music", true, None), own(r"c:\users\anna\videos", false, None)];
+        let at = |p: &str, size| own_takes(&l, Path::new(p), size);
+        assert!(matches!(at(r"C:\Users\Anna\Downloads\a.iso", 300 * MB), Err(No::OwnLimit { .. })));
+        assert_eq!((at(r"C:\Users\Anna\Downloads\a.iso", 100 * MB), at(r"C:\Users\Anna\Downloads2\a.iso", 300 * MB)), (Ok(()), Ok(())));
+        assert_eq!((at(r"C:\Users\Anna\Music\a.mp3", 0), at(r"C:\Users\Anna\Videos\a.mp4", 300 * MB)), (Err(No::BinOff), Ok(())));
+        // the key's names: Downloads
+        let g = guid("{374DE290-123F-4565-9164-39C4925E467B}").unwrap();
+        assert_eq!((g.data1, g.data2, g.data4[7]), (0x374D_E290, 0x123F, 0x7B));
+        assert!(guid("374DE290").is_none() && guid("{x}").is_none() && known_folder(&g).is_some());
+        assert!(read_own().is_ok());
+    }
+
+    #[test]
+    fn a_name_the_shell_reads_differently_is_refused() {
+        for p in [r"C:\x\foo.", r"C:\x\foo ", r"C:\x\a.\b.txt", r"C:\x\*", r"C:\x\a?b", r"C:\x\nul", r"C:\x\NUL.txt", r"C:\x\com1.log", r"C:\x\aux .c", r"C:\x\LPT³", r"C:\x\..\y"] {
+            assert!(odd_name(Path::new(p)), "{p}");
+        }
+        for p in [r"C:\x\foo", r"C:\x\.git", r"C:\x\ a", r"C:\x\nullable.txt", r"C:\x\com10", r"C:\x\Zażółć.txt", r"C:\x\console", r"C:\x\[1]~$a"] {
+            assert!(!odd_name(Path::new(p)), "{p}");
+        }
+    }
+
+    #[test]
+    fn beside_a_twin_with_a_dot_nothing_is_deleted() {
+        let t = Temp::new("twins");
+        let (dot, plain) = (t.file("foo.", "with a dot"), t.file("foo", "without"));
+        let (id, dir) = t.scanned(&dot);
+        assert!(id.is_some());
+        assert_eq!(check(&dot, id, dir), Err(No::Name));
+        assert!(literal(&dot).exists() && literal(&plain).exists());
+    }
+
+    /// Two folders a dot apart. The shell takes the first for the second: each is scanned as itself, and only the plain one can go.
+    #[test]
+    fn a_folder_with_a_dot_at_its_end_is_not_taken_for_its_neighbour() {
+        let t = Temp::new("studio");
+        let (dot, plain) = (t.0.join("Studio Inc."), t.0.join("Studio Inc"));
+        for (d, text) in [(&dot, "of the one with a dot"), (&plain, "the neighbour's")] {
+            fs::create_dir(literal(d)).unwrap();
+            fs::write(literal(&d.join("a.txt")), text).unwrap();
+        }
+        let tree = Scan::start(&t.0, Options::default()).wait().unwrap().0;
+        let all = tree.totals();
+        let size = |p: &Path| tree.total(tree.find(p).unwrap(), &all).size;
+        assert_eq!((size(&dot), size(&plain)), (21, 15));
+        // the folder, and a file in it, are refused by their name
+        for (p, dir) in [(dot.clone(), true), (dot.join("a.txt"), false)] {
+            let id = tree.file_id(tree.find(&p).unwrap());
+            assert!(id.is_some());
+            assert_eq!(check(&p, id, dir), Err(No::Name), "{p:?}");
+        }
+        // the neighbour is itself, with its own size
+        match check(&plain, tree.file_id(tree.find(&plain).unwrap()), true) {
+            Err(no) if no_bin_here(&no) => {}
+            r => assert_eq!(r.map(|c| (c.size, c.path.file_name().map(|n| n.to_owned()))), Ok((15, Some("Studio Inc".into())))),
+        }
+        // and the id of the one with a dot does not pass for the neighbour
+        assert!(matches!(check(&plain, tree.file_id(tree.find(&dot).unwrap()), true), Err(No::Changed)));
+        // scanned alone it is that one too
+        assert_eq!(Scan::start(&dot, Options::default()).wait().unwrap().0.totals().root().size, 21);
+        assert_eq!(fs::read_to_string(literal(&dot.join("a.txt"))).unwrap(), "of the one with a dot");
+    }
+
+    fn places() -> Places {
+        let v = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
+        Places {
+            whole: v(&[r"c:\windows", r"c:\program files", r"c:\program files (x86)", r"c:\programdata"]),
+            only: v(&[r"c:\users\anna", r"c:\users\anna\appdata\roaming", r"c:\users\anna\appdata\local", r"d:\tools\rustytree\rustytree.exe"]),
+            users: v(&[r"c:\users", r"e:\accounts"]),
+            me: v(&[r"c:\users\anna", r"e:\accounts\anna"]),
+            public: v(&[r"c:\users\public"]),
+        }
+    }
+
+    #[test]
+    fn what_windows_and_the_account_need_stays() {
+        let l = places();
+        for p in [
+            r"C:\", "C:", r"D:\", r"C:\Windows", r"c:\windows\System32", r"\\?\C:\Windows\System32\drivers\etc\hosts", r"C:\Program Files", r"C:\Program Files\Common Files", r"C:\Program Files (x86)\x\y.dll",
+            r"C:\ProgramData\Microsoft", r"C:\Users", r"C:\Users\Anna\", r"C:\Users\Anna\AppData", r"C:\Users\Anna\AppData\Local", r"C:\Users\anna\NTUSER.DAT", r"C:\Users\Tom", r"C:\Users\Tom\Desktop\a.txt", r"C:\Users\Public",
+            r"D:\Tools", r"D:\Tools\RustyTree", r"D:\Tools\RustyTree\rustytree.exe", r"D:\$RECYCLE.BIN\S-1-5", r"D:\System Volume Information", r"C:\Recovery", r"C:\pagefile.sys", r"C:\Boot\BCD",
+            // the accounts' folder is a link to another drive, and that one is scanned
+            r"E:\Accounts", r"E:\Accounts\Tom\Desktop\a.txt", r"E:\Accounts\Anna",
+        ] {
+            assert!(l.keep(Path::new(p)), "{p}");
+        }
+        for p in [
+            r"C:\Windows.old", r"C:\Windows Kits", r"C:\Users\Anna\Downloads", r"C:\Users\Anna\AppData\Local\Temp\x", r"C:\Users\Public\Documents\a.txt", r"D:\Games", r"D:\Boot", r"D:\Tools\other", r"D:\Users\x", r"C:\Program Files Backup", r"E:\Accounts\Anna\Downloads\a.iso",
+        ] {
+            assert!(!l.keep(Path::new(p)), "{p}");
+        }
+        // (not knowing is no yes)
+        assert!(l.known() && !Places { users: Vec::new(), ..places() }.known());
+    }
+
+    #[test]
+    fn started_through_a_link_the_real_folder_is_its_own_too() {
+        // (a junction needs no rights; the link is `current`, as rustyfiles makes it)
+        let t = Temp::new("steady");
+        let dir = t.0.join(r"rustyfiles-addons\rustytree");
+        fs::create_dir_all(dir.join("0.2.0")).unwrap();
+        fs::write(dir.join(r"0.2.0\rustytree.exe"), "x").unwrap();
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(dir.join("current")).arg(dir.join("0.2.0")).output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+        let own = own_folders(&both_names(low(&dir.join(r"current\rustytree.exe"))).collect::<Vec<_>>());
+        assert_eq!(own, [low(&dir.join("current")), low(&see(&dir.join("0.2.0")).unwrap().path)]);
+        assert!(own_folders(&[r"c:\users\x\downloads\rustytree.exe".into()]).is_empty());
+    }
+
+    #[test]
+    fn this_computer_s_own_folders_are_known() {
+        let env = |k: &str| PathBuf::from(std::env::var_os(k).unwrap());
+        let me = std::env::current_exe().unwrap();
+        for p in [env("SystemRoot").join("System32"), env("ProgramFiles"), env("ProgramData"), env("USERPROFILE"), env("LOCALAPPDATA"), me.clone(), me.parent().unwrap().into()] {
+            assert_eq!(kept(&p), Some(No::Vital), "{p:?}");
+            assert_eq!(check(&p, None, true), Err(No::Vital), "{p:?}");
+        }
+        // the same folder by its short name, or by a drive's literal path, is no way around it
+        if let Ok(s) = see(Path::new(r"C:\PROGRA~1")) {
+            assert!(kept(&s.path).is_some(), "{:?}", s.path);
+        }
+    }
+
+    #[test]
+    fn another_item_in_its_place_is_noticed() {
+        let t = Temp::new("changed");
+        let f = t.file("a.txt", "the scanned one");
+        let d = t.0.join("folder");
+        fs::create_dir(&d).unwrap();
+        fs::write(d.join("in.txt"), "1").unwrap();
+        let (fid, did) = (t.scanned(&f).0, t.scanned(&d).0);
+        let before = match check(&f, fid, false) {
+            Err(no) if no_bin_here(&no) => return,
+            r => r.unwrap(),
+        };
+        assert_eq!((before.size, before.files), (15, 1));
+        let folder = check(&d, did, true).unwrap();
+        assert_eq!((folder.size, folder.files), (1, 1));
+        // a folder's file where the scan saw a folder, another file of the same name, one that is gone, one that is not known
+        assert_eq!(check(&f, fid, true), Err(No::Changed));
+        let aside = t.0.join("aside");
+        fs::rename(&f, &aside).unwrap();
+        assert_eq!(check(&f, fid, false), Err(No::Changed));
+        t.file("a.txt", "the scanned one");
+        assert_eq!(check(&f, fid, false), Err(No::Changed));
+        assert_eq!(check(&f, None, false), Err(No::Unknown));
+        // it grew after the question
+        fs::write(d.join("more.txt"), "22").unwrap();
+        match recycle_if(true, false, &folder) {
+            Err(No::Grown(now)) => assert_eq!((now.size, now.files, now.id), (3, 2, folder.id)),
+            r => panic!("{r:?}"),
+        }
+        // the switch and the administrator's window come before all else (and this holds whichever way the switch stands)
+        assert_eq!((recycle_if(false, false, &folder), recycle_if(true, true, &folder)), (Err(No::Off), Err(No::Admin)));
+        assert!(d.exists() && f.exists() && aside.exists());
+    }
+
+    /// The case of the report: a file larger than the bin. It is sparse, takes no room, and never reaches Windows' engine.
+    #[test]
+    fn a_file_larger_than_the_bin_stays() {
+        let t = Temp::new("large");
+        let f = t.file("large.vhdx", "");
+        let flagged = std::process::Command::new("fsutil").args(["sparse", "setflag"]).arg(&f).output().is_ok_and(|o| o.status.success());
+        // (without the flag the length would be set aside for real)
+        if !flagged {
+            return eprintln!("no sparse files here, nothing tried");
+        }
+        fs::File::options().write(true).open(&f).unwrap().set_len(8 << 40).unwrap();
+        let id = t.scanned(&f).0;
+        match check(&f, id, false) {
+            Err(no) if no_bin_here(&no) => {}
+            r => assert!(matches!(r, Err(No::TooLarge { .. })), "{r:?}"),
+        }
+        assert!(f.exists());
+    }
+
+    #[test]
+    fn the_engine_is_ended_when_it_goes_beyond_the_question() {
+        let mut h = Heard::default();
+        assert!(h.allows(0x80 | 2, true, true));
+        assert!(!h.allows(2, true, true));
+        // (and for all that comes after it, also when that is announced as recycled)
+        assert!(!h.allows(0x80, true, true));
+        assert_eq!(h.verdict(After::Whole, 0), Err(No::ForGood));
+        let mut h = Heard::default();
+        assert!(!h.allows(0x80, false, true) && h.verdict(After::Whole, 0) == Err(No::Other));
+        assert!(!Heard::default().allows(0x80, true, false));
+    }
+
+    #[test]
+    fn nothing_was_deleted_is_said_only_when_it_is_so() {
+        let kept = Heard { kept: true, moved: true, ..Default::default() };
+        // (also when a new item lies at its place by now)
+        assert_eq!(kept.verdict(After::Gone, 0), Ok(()));
+        assert_eq!(kept.verdict(After::Touched, 0), Err(No::Partly));
+        let (none, moved) = (Heard::default(), Heard { moved: true, ..Default::default() });
+        assert_eq!((none.verdict(After::Gone, 0), moved.verdict(After::Gone, 0)), (Err(No::Unsure), Err(No::Unsure)));
+        assert_eq!((none.verdict(After::Whole, -5), moved.verdict(After::Whole, -5)), (Err(No::Failed(-5)), Err(No::Partly)));
+        assert_eq!(Heard { for_good: true, ..Default::default() }.verdict(After::Touched, 0), Err(No::Partly));
+        // (the engine's own numbers have no words in Windows: 0x80270028 is what it gave for a folder with an open file)
+        let of = |c: u32| reason(c as i32);
+        assert!(of(0x8027_0028).contains("program") && of(0x8027_00FF).contains("0x802700FF") && !of(0x8007_0070).starts_with("error"));
+        for (no, sure) in [(No::Failed(-5), true), (No::ForGood, true), (No::Other, true), (No::Partly, false), (No::Unsure, false)] {
+            assert_eq!(no.words().contains("Nothing was deleted"), sure, "{no:?}");
+        }
+    }
+
+    /// A folder with a short path and, deep in it, one the shell cannot name; and what only the bin's longer path makes too long.
+    #[test]
+    fn a_folder_with_too_long_or_odd_names_in_it_is_refused() {
+        let t = Temp::new("long");
+        let made = |name: &str, inside: &str| {
+            let p = t.0.join(name);
+            let f = literal(&p.join(inside));
+            fs::create_dir_all(f.parent().unwrap()).unwrap();
+            fs::write(f, "x").unwrap();
+            p
+        };
+        let deep = made("deep", &format!(r"{0}\{0}\{0}\x.txt", "n".repeat(90)));
+        let (dot, device, fine) = (made("dot", r"sub\foo."), made("device", r"sub\nul"), made("fine", r"sub\x.txt"));
+        assert_eq!(measure(&deep, 4096), Err(No::LongPath));
+        assert_eq!((measure(&dot, 4096), measure(&device, 4096)), (Err(No::Name), Err(No::Name)));
+        assert_eq!(measure(&fine, 4096), Ok((1, 1, 4096)));
+        // 185 more after a folder of 3 letters are within 259 there, not behind the bin's 80; the ending of the folder's name counts too
+        let edge = |name: &str, n: usize| {
+            let p = Path::new(r"C:\").join(name);
+            IN_THE_BIN + p.extension().map_or(0, |e| e.len() + 1) + n
+        };
+        assert!(edge("abc", 185) > LONGEST && edge("abc", 175) <= LONGEST && edge("a.backup1", 175) > LONGEST);
+        for (p, no) in [(&deep, No::LongPath), (&dot, No::Name)] {
+            match check(p, t.scanned(p).0, true) {
+                Err(e) if no_bin_here(&e) => {}
+                r => assert_eq!(r, Err(no)),
+            }
+            assert!(p.exists());
+        }
+    }
+
+    #[test]
+    fn an_item_exchanged_before_the_move_stays() {
+        let t = Temp::new("exchanged");
+        let f = t.file("a.txt", "one");
+        let c = match check(&f, t.scanned(&f).0, false) {
+            Err(no) if no_bin_here(&no) => return,
+            r => r.unwrap(),
+        };
+        fs::rename(&f, t.0.join("aside")).unwrap();
+        t.file("a.txt", "two");
+        assert_eq!(send(&c), Err(No::Changed));
+        // and when that happens after the last look here: Windows' engine is ended by the sink
+        let (h, code) = engine(&c, HOW);
+        eprintln!("exchanged: {h:?} {code:#x}");
+        assert!(h.changed && !h.moved && !h.kept);
+        assert_eq!(fs::read_to_string(&f).unwrap(), "two");
+    }
+
+    #[test]
+    fn a_folder_exchanged_for_a_link_stays_and_so_does_what_it_leads_to() {
+        let t = Temp::new("link");
+        let (d, other) = (t.0.join("folder"), t.0.join("other"));
+        for f in [&d, &other] {
+            fs::create_dir(f).unwrap();
+            fs::write(f.join("in.txt"), "1").unwrap();
+        }
+        let (did, fid) = (t.scanned(&d).0, t.scanned(&d.join("in.txt")).0);
+        let before = match check(&d, did, true) {
+            Err(no) if no_bin_here(&no) => return,
+            r => r.unwrap(),
+        };
+        fs::rename(&d, t.0.join("aside")).unwrap();
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&d).arg(&other).output().unwrap();
+        assert!(made.status.success());
+        // the folder itself, and a file whose way leads through it by now
+        assert_eq!((check(&d, did, true), check(&d.join("in.txt"), fid, false)), (Err(No::Changed), Err(No::Changed)));
+        // exchanged after the question, and after the last look before the engine
+        assert_eq!((recycle_if(true, false, &before), send(&before)), (Err(No::Changed), Err(No::Changed)));
+        let (h, _) = engine(&before, HOW);
+        assert!(h.changed && !h.moved && !h.kept, "{h:?}");
+        // scanned as the link it is by now, it is called one
+        let (lid, dir) = t.scanned(&d);
+        assert_eq!(check(&d, lid, dir), Err(No::Link));
+        assert!(other.join("in.txt").exists() && t.0.join("aside").join("in.txt").exists() && d.exists());
+        fs::remove_dir(&d).unwrap();
+    }
+
+    // What Windows does with our own small files in the cases of the second review: `--nocapture really` tells it.
+
+    fn try_folder(tag: &str) -> Temp {
+        Temp::new(&format!("RustyTree {tag}, can be deleted"))
+    }
+
+    fn checked(t: &Temp, p: &Path, dir: bool) -> Option<Checked> {
+        match check(p, t.scanned(p).0, dir) {
+            Err(no) if no_bin_here(&no) => None,
+            r => Some(r.unwrap()),
+        }
+    }
+
+    #[test]
+    #[ignore = "puts two files in the Recycle Bin"]
+    fn really_a_saved_page_goes_without_its_folder() {
+        let t = try_folder("page");
+        for ending in ["_pliki", "_files"] {
+            let page = t.file(&format!("page{ending}.htm"), "<html>made by RustyTree's tests");
+            let own = t.0.join(format!("page{ending}{ending}"));
+            fs::create_dir(&own).unwrap();
+            fs::write(own.join("x.css"), "made by RustyTree's tests").unwrap();
+            let Some(c) = checked(&t, &page, false) else { return };
+            assert_eq!(send(&c), Ok(()));
+            eprintln!("page with {ending}: page there {}, folder there {}", page.exists(), own.exists());
+            assert!(!page.exists() && own.join("x.css").exists());
+        }
+    }
+
+    #[test]
+    #[ignore = "puts small files into the user's Recycle Bin"]
+    fn really_a_saved_page_takes_its_folder_along_without_the_flag() {
+        let t = try_folder("page");
+        // Windows takes the folder too, and tells the sink nothing
+        let page = t.file("other.htm", "<html>made by RustyTree's tests");
+        let own = t.0.join("other_files");
+        fs::create_dir(&own).unwrap();
+        fs::write(own.join("x.css"), "made by RustyTree's tests").unwrap();
+        let Some(c) = checked(&t, &page, false) else { return };
+        let (h, code) = engine(&c, HOW & !FOF_NO_CONNECTED_ELEMENTS.0);
+        eprintln!("page without the flag: {h:?} {code:#x}, page there {}, folder there {}", page.exists(), own.exists());
+    }
+
+    #[test]
+    #[ignore = "may put a small folder in the Recycle Bin"]
+    fn really_a_folder_with_an_open_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let t = try_folder("open");
+        // a folder with a file another program holds
+        let d = t.0.join("held");
+        fs::create_dir(&d).unwrap();
+        for n in ["a.txt", "b.txt", "c.txt"] {
+            fs::write(d.join(n), "made by RustyTree's tests").unwrap();
+        }
+        let held = fs::File::options().read(true).share_mode(0).open(d.join("b.txt")).unwrap();
+        let Some(c) = checked(&t, &d, true) else { return };
+        let r = send(&c);
+        let left = fs::read_dir(&d).map_or(0, |l| l.count());
+        eprintln!("folder with an open file: {r:?}, {left} of 3 files there");
+        drop(held);
+        match r {
+            Err(No::Failed(_)) => assert_eq!(left, 3),
+            Err(No::Partly | No::Unsure) => {}
+            r => panic!("{r:?}"),
+        }
+    }
+
+    #[test]
+    #[ignore = "puts small files into the user's Recycle Bin"]
+    fn really_a_folder_made_again_at_once() {
+        let t = try_folder("again");
+        // a folder its program makes again at once
+        let d = t.0.join("again");
+        fs::create_dir(&d).unwrap();
+        fs::write(d.join("a.txt"), "made by RustyTree's tests").unwrap();
+        let Some(c) = checked(&t, &d, true) else { return };
+        let again = std::thread::spawn({
+            let d = d.clone();
+            move || {
+                let from = std::time::Instant::now();
+                while from.elapsed().as_secs() < 20 {
+                    if fs::create_dir(&d).is_ok() {
+                        return true;
+                    }
+                }
+                false
+            }
+        });
+        let r = send(&c);
+        assert!(again.join().unwrap());
+        eprintln!("folder made again at once: {r:?}, new one there {}", d.exists());
+        assert_eq!(r, Ok(()));
+        assert!(d.exists() && !d.join("a.txt").exists());
+    }
+
+    #[test]
+    #[ignore = "may put a small folder in the Recycle Bin"]
+    fn really_a_folder_with_too_long_names() {
+        let t = try_folder("deep");
+        // too long inside, past every check of ours: what the engine announces and does
+        let d = t.0.join("deep");
+        let f = literal(&d.join(format!(r"{0}\{0}\{0}\x.txt", "n".repeat(90))));
+        fs::create_dir_all(f.parent().unwrap()).unwrap();
+        fs::write(&f, "made by RustyTree's tests").unwrap();
+        let s = see(&d).unwrap();
+        let c = Checked { path: s.path, id: s.id, dir: true, size: 25, files: 1, room: 4096 };
+        let (h, code) = engine(&c, HOW);
+        eprintln!("too long inside: {h:?} {code:#x}, folder there {}, file there {}", d.exists(), f.exists());
+        // (never gone without being in the bin)
+        assert!(h.kept || f.exists());
+    }
+
+    #[test]
+    #[ignore = "puts small files into the user's Recycle Bin"]
+    fn a_file_and_a_folder_of_our_own_go_to_the_bin() {
+        let t = Temp::new("RustyTree test, can be deleted");
+        let f = t.file("made by RustyTree's tests.txt", "made by RustyTree's tests");
+        let d = t.0.join("made by RustyTree's tests");
+        fs::create_dir_all(d.join("sub")).unwrap();
+        fs::write(d.join("sub").join("x.txt"), "made by RustyTree's tests").unwrap();
+        for (p, dir) in [(&f, false), (&d, true)] {
+            let c = match check(p, t.scanned(p).0, dir) {
+                Err(no) if no_bin_here(&no) => return,
+                r => r.unwrap(),
+            };
+            assert_eq!(send(&c), Ok(()));
+            assert!(!p.exists());
+        }
+    }
+}

@@ -1,0 +1,235 @@
+//! What the window shows of a scan: the open rows of the tree, the map's tiles, the lists. Worked out off the interface thread, also
+//! while the scan runs: with millions of files even a sort is too long for a frame.
+
+use std::cmp::Ordering;
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use rustytree_scan::map::{self, Look, Rect, Tile};
+use rustytree_scan::stats::{self, Sum};
+use rustytree_scan::{Kind, Metric, NodeId, Total, Totals, Tree};
+
+use crate::settings::Column;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tab {
+    Map,
+    Largest,
+    Types,
+    /// Files with the same content: found by a search of its own (copies.rs).
+    Copies,
+}
+
+#[derive(Clone)]
+pub struct Ask {
+    pub tree: Arc<Tree>,
+    /// The folder shown; everything else is about what is in it.
+    pub view: NodeId,
+    pub open: HashSet<NodeId>,
+    /// Folders whose files are listed one by one, not as one row.
+    pub open_files: HashSet<NodeId>,
+    pub sort: Column,
+    pub descending: bool,
+    pub metric: Metric,
+    pub flat: bool,
+    pub area: (f32, f32),
+    pub look: Look,
+    pub tab: Tab,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Row {
+    /// The entry; for a row of `files`, the folder they are in.
+    pub node: NodeId,
+    pub depth: u16,
+    pub files: bool,
+    pub total: Total,
+    /// By what is measured, and the same of the folder it lies in.
+    pub weight: u64,
+    pub of: u64,
+}
+
+#[derive(Default)]
+pub struct Model {
+    pub root: Total,
+    pub shown: Total,
+    pub totals: Totals,
+    pub rows: Vec<Row>,
+    pub tiles: Vec<Tile>,
+    pub largest: Vec<(NodeId, u64)>,
+    pub types: Vec<(Kind, Sum, Vec<(String, Sum)>)>,
+}
+
+impl Ask {
+    fn order(&self, a: &Row, b: &Row) -> Ordering {
+        let key = |r: &Row| match self.sort {
+            Column::Name => 0,
+            Column::Share => r.weight,
+            Column::Size => r.total.size,
+            Column::Disk => r.total.alloc,
+            Column::Files => r.total.files as u64,
+            Column::Folders => r.total.dirs as u64,
+            Column::Date => r.total.mtime as u64,
+        };
+        let o = key(a).cmp(&key(b));
+        // (equal ones keep one order, or the rows would jump while the scan runs)
+        if self.descending { o.reverse() } else { o }.then(a.node.cmp(&b.node))
+    }
+
+    fn rows(&self, totals: &Totals, node: NodeId, depth: u16, out: &mut Vec<Row>) {
+        let whole = self.metric.of(&self.tree.total(node, totals));
+        let (mut list, mut files) = (Vec::new(), Vec::new());
+        for id in self.tree.children(node).filter(|&id| !self.tree.is_gone(id)) {
+            let total = self.tree.total(id, totals);
+            let r = Row { node: id, depth, files: false, total, weight: self.metric.of(&total), of: whole };
+            if self.tree.is_dir(id) { list.push(r) } else { files.push(r) }
+        }
+        let one_by_one = files.len() < 2 || list.is_empty() || self.open_files.contains(&node);
+        let group = (files.len() > 1 && !list.is_empty()).then(|| {
+            let mut t = Total::default();
+            for f in &files {
+                t.size += f.total.size;
+                t.alloc += f.total.alloc;
+                t.files += f.total.files;
+                t.mtime = t.mtime.max(f.total.mtime);
+            }
+            Row { node, depth, files: true, total: t, weight: self.metric.of(&t), of: whole }
+        });
+        match group {
+            Some(g) => list.push(g),
+            None => list.append(&mut files),
+        }
+        self.sorted(&mut list);
+        for r in list {
+            out.push(r);
+            if r.files && one_by_one {
+                self.sorted(&mut files);
+                out.extend(files.drain(..).map(|f| Row { depth: depth + 1, ..f }));
+            } else if !r.files && self.open.contains(&r.node) {
+                self.rows(totals, r.node, depth + 1, out);
+            }
+        }
+    }
+
+    fn sorted(&self, list: &mut [Row]) {
+        if self.sort != Column::Name {
+            return list.sort_unstable_by(|a, b| self.order(a, b));
+        }
+        list.sort_by_cached_key(|r| (r.files, if r.files { String::new() } else { self.tree.name(r.node).to_lowercase() }));
+        if self.descending {
+            list.reverse();
+        }
+    }
+
+    pub fn answer(&self) -> Model {
+        let t = &*self.tree;
+        let totals = t.totals();
+        let shown = t.total(self.view, &totals);
+        let w = self.metric.of(&shown);
+        let mut m = Model { root: totals.root(), shown, rows: vec![Row { node: self.view, depth: 0, files: false, total: shown, weight: w, of: w }], ..Default::default() };
+        if self.open.contains(&self.view) {
+            self.rows(&totals, self.view, 1, &mut m.rows);
+        }
+        let area = Rect::new(0., 0., self.area.0, self.area.1);
+        match self.tab {
+            Tab::Map if self.flat => m.tiles = map::layout_files(t, &totals, self.view, area, self.metric, &self.look),
+            Tab::Map => m.tiles = map::layout(t, &totals, self.view, area, self.metric, &self.look),
+            Tab::Copies => {}
+            Tab::Largest => m.largest = stats::largest(t, self.view, 500, if self.metric == Metric::OnDisk { Metric::OnDisk } else { Metric::Size }),
+            Tab::Types => {
+                for (ext, kind, sum) in stats::extensions(t, self.view) {
+                    let i = m.types.iter().position(|x| x.0 == kind).unwrap_or_else(|| {
+                        m.types.push((kind, Sum::default(), Vec::new()));
+                        m.types.len() - 1
+                    });
+                    let g = &mut m.types[i];
+                    g.1.files += sum.files;
+                    g.1.size += sum.size;
+                    g.1.alloc += sum.alloc;
+                    g.2.push((ext, sum));
+                }
+                m.types.sort_by_key(|x| std::cmp::Reverse(x.1.size));
+            }
+        }
+        m.totals = totals;
+        m
+    }
+}
+
+/// The row an arrow key goes to from row `at`; the row of a folder's files is none of its own and is passed over. With nothing marked it
+/// is the first row in sight, `first`, for either key: "up" once did nothing then.
+pub fn step(rows: &[Row], at: Option<usize>, down: bool, first: usize) -> Option<usize> {
+    let own = |i: &usize| !rows[*i].files;
+    match at {
+        // (at an end it stays there, and is brought into sight)
+        Some(i) if down => (i + 1..rows.len()).find(own).or(Some(i)),
+        Some(i) => (0..i.min(rows.len())).rev().find(own).or(Some(i)),
+        None => {
+            let first = first.min(rows.len());
+            (first..rows.len()).find(own).or_else(|| (0..first).rev().find(own))
+        }
+    }
+}
+
+/// How strong a file's colour is by its size: 1 for the largest file of the whole scan, 0 for one 400 times smaller.
+pub fn strength(size: u64, largest: u64) -> f32 {
+    let ratio = (size.max(1) as f64 / largest.max(1) as f64).min(1.);
+    (1. + ratio.ln() / 400f64.ln()).max(0.) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustytree_scan::{Options, Scan};
+
+    fn ask(dir: &std::path::Path) -> Ask {
+        let (tree, _) = Scan::start(dir, Options::default()).wait().unwrap();
+        Ask { tree, view: 0, open: HashSet::from([0]), open_files: HashSet::new(), sort: Column::Size, descending: true, metric: Metric::Size, flat: false, area: (600., 400.), look: Look::default(), tab: Tab::Map }
+    }
+
+    #[test]
+    fn the_rows_follow_what_is_open_and_the_order() {
+        let d = std::env::temp_dir().join(format!("rustytree-model-{}", std::process::id()));
+        for (p, n) in [("big/a.bin", 900), ("big/b.bin", 50), ("Small/c.txt", 10), ("x.txt", 5), ("y.txt", 30)] {
+            let p = d.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, vec![0; n]).unwrap();
+        }
+        let mut a = ask(&d);
+        let names = |a: &Ask| a.answer().rows.iter().skip(1).map(|r| if r.files { format!("{} files", r.total.files) } else { a.tree.name(r.node).into_owned() }).collect::<Vec<_>>();
+        assert_eq!(names(&a), ["big", "2 files", "Small"]);
+        a.open_files.insert(0);
+        a.open.insert(a.tree.find(&d.join("big")).unwrap());
+        assert_eq!(names(&a), ["big", "a.bin", "b.bin", "2 files", "y.txt", "x.txt", "Small"]);
+        (a.sort, a.descending) = (Column::Name, false);
+        assert_eq!(names(&a), ["big", "a.bin", "b.bin", "Small", "2 files", "x.txt", "y.txt"]);
+        // a folder shown alone: its rows, its map, its lists
+        a.view = a.tree.find(&d.join("big")).unwrap();
+        a.tab = Tab::Largest;
+        let m = a.answer();
+        assert_eq!((m.shown.size, m.root.size, m.rows.len(), m.largest.len()), (950, 995, 3, 2));
+        assert_eq!((m.rows[1].weight, m.rows[1].of, m.rows[1].depth), (900, 950, 1));
+        a.tab = Tab::Types;
+        assert_eq!(a.answer().types.len(), 1);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_arrows_go_both_ways() {
+        let rows: Vec<Row> = [false, false, true, false, true].into_iter().enumerate().map(|(i, files)| Row { node: i as NodeId, depth: 1, files, total: Total::default(), weight: 0, of: 0 }).collect();
+        let go = |at, down, first| step(&rows, at, down, first);
+        assert_eq!([go(Some(0), true, 0), go(Some(1), true, 0), go(Some(3), true, 0)], [Some(1), Some(3), Some(3)]);
+        assert_eq!([go(Some(3), false, 0), go(Some(1), false, 0), go(Some(0), false, 0)], [Some(1), Some(0), Some(0)]);
+        // nothing marked: what is in sight, not the top of the list, and "up" as well as "down"
+        for down in [true, false] {
+            assert_eq!([go(None, down, 0), go(None, down, 2), go(None, down, 4), go(None, down, 99)], [Some(0), Some(3), Some(3), Some(3)]);
+        }
+        assert_eq!(step(&[], None, false, 0), None);
+    }
+
+    #[test]
+    fn a_colour_is_as_strong_as_the_file_is_large() {
+        assert_eq!((strength(1000, 1000), strength(0, 1000), strength(1, 0)), (1., 0., 1.));
+        assert!(strength(500, 1000) > strength(100, 1000) && strength(2, 1000) == 0.);
+    }
+}

@@ -1,0 +1,45 @@
+# Builds the zips of a version from its tag. Nobody uploads a file by hand: what is in a release can be traced to its source.
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: x64, target: x86_64-pc-windows-msvc }
+          - { arch: arm64, target: aarch64-pc-windows-msvc }
+    env:
+      CARGO_PROFILE_RELEASE_LTO: thin
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal --target ${{ matrix.target }} && rustup default 1.100.0
+      - if: matrix.arch == 'x64'
+        run: cargo test --locked -p rustytree -p rustytree-scan
+      - run: cargo build --locked --release -p rustytree --target ${{ matrix.target }}
+      - name: Zip
+        shell: pwsh
+        run: |
+          $v = "$env:GITHUB_REF_NAME".TrimStart('v'); $z = "rustytree-$v-${{ matrix.arch }}.zip"
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/rustytree.exe, LICENSE, THIRD-PARTY-NOTICES.txt, README.md out
+          Compress-Archive out/* $z
+          # (the list of add-ons shows this picture)
+          if ('${{ matrix.arch }}' -eq 'x64') { Copy-Item crates/rustytree/assets/rustytree-256.png . }
+          "$((Get-FileHash $z).Hash.ToLower())  $z  $((Get-Item $z).Length)" | Tee-Object "$z.sha256"
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.arch }}", path: "rustytree-*" }
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" rustytree-* --repo "$GITHUB_REPOSITORY" --title "RustyTree $GITHUB_REF_NAME" --notes-file docs/release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

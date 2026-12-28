@@ -1,0 +1,31 @@
+//! RustyTree's scanner: where the space of a folder or a drive goes.
+//!
+//! - [`Scan`] runs a scan in the background; [`Tree`] can be read while it grows, and [`Scan::cancel`] stops it at any time.
+//! - [`walk`] lists folders in parallel (no administrator rights); [`mft`] reads an NTFS volume's file table (administrator rights).
+//!   Both fill the same tree through [`Tree::add_listing`], so what they count is one set of rules:
+//!   a file with several names (hard links) counts once, links and junctions are shown but never followed, and a folder that could
+//!   not be read is marked and counted.
+//! - [`map`] lays the tree out as a treemap many levels deep, only what is big enough to be seen.
+//! - [`stats`] has the largest files and the file types.
+//! - [`dupes`] finds files with the same content.
+//! - [`watch`] says that something changed since; [`same`] finds an entry again in a new scan.
+
+pub mod dupes;
+pub mod kind;
+pub mod map;
+pub mod mft;
+pub mod same;
+mod scan;
+mod seg;
+pub mod stats;
+#[doc(hidden)]
+pub mod synth;
+mod sys;
+pub use sys::is_link_tag;
+mod tree;
+pub mod walk;
+pub mod watch;
+
+pub use kind::Kind;
+pub use scan::{Method, Options, Outcome, Scan};
+pub use tree::{FileId, Metric, NodeId, State, Total, Totals, Tree};
