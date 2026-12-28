@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::Instant;
 
 use rustytree_scan::dupes::{self, Copy, Found, Frame, Group, Running};
-use rustytree_scan::{NodeId, Tree};
+use rustytree_scan::{NodeId, Tree, frames};
 
 use crate::recycle::{self, Checked, No};
 
@@ -214,7 +214,8 @@ pub fn name_of(tree: &Tree, c: &Copy) -> String {
         return tree.name(c.node).into_owned();
     }
     let names: Vec<_> = c.nodes().map(|n| tree.name(n)).collect();
-    rustytree_scan::frames::members(&names[0], &names.iter().map(|n| n.as_ref()).collect::<Vec<_>>()).map_or_else(|| names[0].to_string(), |s| s.label())
+    let all: Vec<&str> = names.iter().map(|n| n.as_ref()).collect();
+    frames::members(all[0], &all).or_else(|| frames::cache_members(all[0], &all)).map_or_else(|| all[0].to_string(), |s| s.label())
 }
 
 /// What came of moving the marked files.

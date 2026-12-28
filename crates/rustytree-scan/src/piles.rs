@@ -18,6 +18,7 @@ pub struct Numbered {
     /// Folders looked at, by their place.
     done: Vec<bool>,
     sets: Vec<Set>,
+    caches: bool,
 }
 
 struct Set {
@@ -53,11 +54,16 @@ pub struct Piles {
 }
 
 impl Numbered {
+    /// With the sequences of simulations too (`fire.0001.vdb`), for the search for copies: there a file less is a gap as well.
+    pub fn with_caches() -> Numbered {
+        Numbered { caches: true, ..Default::default() }
+    }
+
     /// Looks at the folders that were listed since the last time.
     pub fn read(&mut self, tree: &Tree) {
         let n = tree.places() as usize;
         self.done.resize(n.max(self.done.len()), false);
-        let new: Vec<(u32, Vec<Set>)> = (0..n as u32).into_par_iter().filter(|&p| !self.done[p as usize]).filter_map(|p| Some((p, sets_in(tree, tree.listed(p)?)))).collect();
+        let new: Vec<(u32, Vec<Set>)> = (0..n as u32).into_par_iter().filter(|&p| !self.done[p as usize]).filter_map(|p| Some((p, sets_in(tree, tree.listed(p)?, self.caches)))).collect();
         for (p, sets) in new {
             self.done[p as usize] = true;
             self.sets.extend(sets);
@@ -79,13 +85,18 @@ impl Numbered {
     }
 }
 
-fn sets_in(tree: &Tree, files: std::ops::Range<NodeId>) -> Vec<Set> {
+fn sets_in(tree: &Tree, files: std::ops::Range<NodeId>, caches: bool) -> Vec<Set> {
+    let may = |n: &str| frames::may_be_frame(n) || caches && frames::may_be_cache(n);
     let named: Vec<(NodeId, std::borrow::Cow<str>)> =
-        files.filter(|&f| !tree.is_dir(f) && !tree.is_link(f)).map(|f| (f, tree.name(f))).filter(|(_, n)| frames::may_be_frame(n)).collect();
+        files.filter(|&f| !tree.is_dir(f) && !tree.is_link(f)).map(|f| (f, tree.name(f))).filter(|(_, n)| may(n)).collect();
     if named.len() < frames::FEWEST {
         return Vec::new();
     }
-    let sets = frames::sets(named.iter().map(|(_, n)| n.as_ref()));
+    let names = || named.iter().map(|(_, n)| n.as_ref());
+    let mut sets = frames::sets(names());
+    if caches {
+        sets.extend(frames::cache_sets(names()));
+    }
     sets.into_iter().map(|s| Set { files: s.frames.iter().map(|f| (f.number, named[f.index].0)).collect(), head: s.head, ext: s.ext, width: s.width, step: s.step }).collect()
 }
 

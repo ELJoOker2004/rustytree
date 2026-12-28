@@ -131,7 +131,9 @@ If something looks wrong, please open an issue and say which Windows you have.
 - The frames of a numbered sequence (`shot.0001.exr` and on, three images or more) belong together: no button marks one of them, and none can be
   marked by hand in the list of the duplicates. A whole sequence is listed as one copy when another one has the same numbers and, frame by frame,
   the same content, and it goes whole. Of a picture that is a frame and lies somewhere else on its own too, only the one on its own can go.
-  Numbered files that are no images (simulation caches such as `.vdb`) are not seen as a sequence.
+  The same goes for the numbered files of simulations and scenes (`fire.0001.vdb`; `.bgeo`, `.bgeo.sc`, `.bgeo.gz`, `.geo`, `.sim`, `.abc`, `.ass`, `.rs`,
+  `.vrscene`, `.usd`, `.usda`, `.usdc`, `.obj`, `.ply`, `.bin.gz`), though the map and the lists show each of them singly. Numbered files of other
+  formats are not seen as a sequence.
 - Older versions are found by their names (the tab "Clean up", then "Older versions"): the same name with `v`, `ver`, `version` or `rev` and another number, in the
   same folder. What is inside the folders of versions is compared too. Something has to be checked first when files inside have another
   number, when the names in one version are not those of the others, when the newest one is empty, much smaller or has gaps, when an older one was

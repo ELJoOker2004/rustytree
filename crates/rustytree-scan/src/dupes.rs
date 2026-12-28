@@ -329,7 +329,7 @@ fn alike(all: Vec<Vec<Run>>, print: impl Fn(NodeId) -> Option<Print>) -> Vec<Vec
 /// Searches the files below `folder`. `keep` says of a path that the file has to stay where it is: groups of such files alone are left out
 /// before anything of them is read.
 pub fn find(tree: &Tree, folder: NodeId, min: u64, keep: impl Fn(&Path) -> bool + Sync, cancel: &AtomicBool, progress: &Progress) -> Found {
-    let mut numbered = Numbered::default();
+    let mut numbered = Numbered::with_caches();
     numbered.read(tree);
     let sets: Vec<Vec<(i64, NodeId)>> = numbered.whole(tree).collect();
     let s = Search { tree, cancel, progress, skipped: AtomicU32::new(0), in_run: sets.iter().flatten().map(|f| f.1).collect() };
@@ -561,6 +561,29 @@ mod tests {
         assert_eq!(names(&t, &f), [["poster.png", "a.0001.png", "a.0002.png"]]);
         let g = &f.groups[0];
         assert_eq!((g.files.iter().map(Copy::stays).collect::<Vec<_>>(), g.wasted()), (vec![false, true, true], 17));
+    }
+
+    /// The start of a simulation: many frames in which nothing has happened yet.
+    #[test]
+    fn a_simulation_is_a_sequence_too_and_the_photos_of_a_camera_are_none() {
+        let d = Temp::new("caches");
+        for folder in ["sim", "sim old"] {
+            for i in 1..=6 {
+                d.file(&format!("{folder}/fire.{i:04}.vdb"), if i < 5 { b"nothing burns yet".as_slice() } else { b"and now it does" });
+                d.file(&format!("{folder}/points.{i:04}.bgeo.sc"), format!("points {folder:8} {}", if i < 5 { 0 } else { i }).as_bytes());
+            }
+        }
+        (1..=3).for_each(|i| _ = d.file(&format!("camera/IMG_{i:04}.jpg"), b"three times the same photo"));
+        let t = d.scan();
+        let f = search(&t, 0, 1, |_| false);
+        assert_eq!(names(&t, &f), [vec!["fire.0001.vdb"; 2], vec!["IMG_0001.jpg", "IMG_0002.jpg", "IMG_0003.jpg"]]);
+        assert!(f.groups[0].files.iter().all(|c| c.count() == 6) && f.groups[1].files.iter().all(|c| c.count() == 1 && !c.stays()));
+        // a loose copy of one frame can go, the frames cannot
+        d.file("test.vdb", b"and now it does");
+        let t = d.scan();
+        let f = search(&t, 0, 1, |_| false);
+        let loose = f.groups.iter().find(|g| g.files.iter().any(|c| t.name(c.node) == "test.vdb")).unwrap();
+        assert!(loose.files.len() == 5 && loose.files.iter().all(|c| c.stays() == (t.name(c.node) != "test.vdb")));
     }
 
     #[test]

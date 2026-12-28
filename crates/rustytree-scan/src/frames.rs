@@ -36,6 +36,12 @@ const FORMATS: &[&str] = &["png", "tif", "tiff", "bmp", "jpg", "jpeg", "webp", "
 /// The formats a camera or a phone writes too: their names are looked at more strictly.
 const PHOTO_FORMATS: &[&str] = &["jpg", "jpeg", "tif", "tiff", "webp"];
 
+/// What simulations and renders write frame by frame that is no picture: volumes, points, geometry and scenes. Only [`cache_sets`] knows
+/// them. (The longer ending first: `fire.0001.bgeo.sc`.)
+const CACHE_FORMATS: &[&str] = &[
+    "bgeo.sc", "bgeo.gz", "bin.gz", "vdb", "bgeo", "geo", "sim", "abc", "ass", "rs", "vrscene", "usd", "usdc", "usda", "obj", "ply",
+];
+
 /// What cameras, phones and drones put in front of the number, alone.
 const CAMERAS: &[&str] = &[
     "IMG", "DSC", "DSCF", "DSCN", "MG", "IMGP", "PICT", "CIMG", "SAM", "HPIM", "MVIMG", "PXL", "DJI", "GOPR", "GP", "GX", "GH", "P", "R", "KIMG", "WP", "WA",
@@ -77,6 +83,20 @@ fn split(name: &str) -> Option<Name<'_>> {
     Some(Name { head, digits, ext })
 }
 
+/// The same for a file of a simulation: `fire.` `0001` `bgeo.sc`. No camera writes these formats, so only a version, a size, a day and a
+/// time are no number of a frame.
+fn split_cache(name: &str) -> Option<Name<'_>> {
+    let (stem, ext) = CACHE_FORMATS.iter().find_map(|f| {
+        let at = name.len().checked_sub(f.len() + 1)?;
+        let (stem, ext) = (name.get(..at)?, name.get(at..)?.strip_prefix('.')?);
+        ext.eq_ignore_ascii_case(f).then_some((stem, ext))
+    })?;
+    let head = stem.trim_end_matches(|c: char| c.is_ascii_digit());
+    let digits = &stem[head.len()..];
+    let is_none = digits.is_empty() || digits.len() > MOST_DIGITS || is_version(head) || is_size(head) || is_date_or_time(head, digits);
+    (!is_none).then_some(Name { head, digits, ext })
+}
+
 fn is_one_of(formats: &[&str], ext: &str) -> bool {
     formats.iter().any(|f| ext.eq_ignore_ascii_case(f))
 }
@@ -84,6 +104,11 @@ fn is_one_of(formats: &[&str], ext: &str) -> bool {
 /// Whether `name` could be a frame: cheap enough to ask of any file before its folder is read.
 pub fn may_be_frame(name: &str) -> bool {
     split(name).is_some()
+}
+
+/// [`may_be_frame`] for the files of a simulation.
+pub fn may_be_cache(name: &str) -> bool {
+    split_cache(name).is_some()
 }
 
 /// `comp_v02`, `Rev3`: the number is a version. (`mov0001` is not: the letters are one word.)
@@ -229,7 +254,7 @@ struct Part {
 
 type Key = (String, String);
 
-fn parts<'a>(names: impl Iterator<Item = (usize, &'a str)>) -> HashMap<Key, Vec<Part>> {
+fn parts<'a>(names: impl Iterator<Item = (usize, &'a str)>, split: fn(&str) -> Option<Name<'_>>) -> HashMap<Key, Vec<Part>> {
     let mut by_head: HashMap<Key, Vec<Part>> = HashMap::new();
     for (index, name) in names {
         let Some(n) = split(name) else { continue };
@@ -291,8 +316,18 @@ fn step_of(frames: &[Frame]) -> i64 {
 
 /// Every sequence among `names` (the files of one folder). A name in none of them is a file of its own.
 pub fn sets<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<FrameSet> {
+    sets_by(names, split)
+}
+
+/// Every sequence of a simulation among `names`: what [`sets`] leaves out because it is no picture. Nothing shows them as one; it is for
+/// whoever must not leave a gap in them.
+pub fn cache_sets<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<FrameSet> {
+    sets_by(names, split_cache)
+}
+
+fn sets_by<'a>(names: impl IntoIterator<Item = &'a str>, split: fn(&str) -> Option<Name<'_>>) -> Vec<FrameSet> {
     let mut out: Vec<FrameSet> =
-        parts(names.into_iter().enumerate()).into_iter().flat_map(|(k, p)| by_width(k, p)).filter(FrameSet::plausible).collect();
+        parts(names.into_iter().enumerate(), split).into_iter().flat_map(|(k, p)| by_width(k, p)).filter(FrameSet::plausible).collect();
     out.sort_by(|a, b| (&a.head, &a.ext, a.width).cmp(&(&b.head, &b.ext, b.width)));
     out
 }
@@ -305,6 +340,15 @@ pub fn set_of<'a>(name: &str, names: impl IntoIterator<Item = &'a str>) -> Optio
 
 /// [`set_of`] for a sequence already on the screen: it stays one with only two frames left of it, or with `name` itself gone.
 pub fn members(name: &str, names: &[&str]) -> Option<FrameSet> {
+    members_by(name, names, split)
+}
+
+/// [`members`] for a file of a simulation.
+pub fn cache_members(name: &str, names: &[&str]) -> Option<FrameSet> {
+    members_by(name, names, split_cache)
+}
+
+fn members_by(name: &str, names: &[&str], split: fn(&str) -> Option<Name<'_>>) -> Option<FrameSet> {
     let own = split(name)?;
     // (only what can belong with it is taken apart: this runs again whenever something changes in the folder)
     let base = own.head.strip_suffix('-').unwrap_or(own.head);
@@ -315,7 +359,7 @@ pub fn members(name: &str, names: &[&str]) -> Option<FrameSet> {
     // `name` itself is in the list even when its file is gone, so that the set is found by it; it is taken out again below.
     let gone = !names.contains(&name);
     let listed = names.iter().copied().enumerate().filter(|(_, n)| mine(n)).chain(gone.then_some((usize::MAX, name)));
-    let mut set = parts(listed)
+    let mut set = parts(listed, split)
         .into_iter()
         .filter(|((_, e), _)| own.ext.eq_ignore_ascii_case(e))
         .flat_map(|(k, p)| by_width(k, p))
@@ -349,6 +393,23 @@ mod tests {
         assert_eq!(found(&names), [("sh010_comp_v02.#.exr".into(), 0, vec![1001, 1002, 1003])]);
         let set = &sets(names)[0];
         assert_eq!(set.frames[0], Frame { number: 1001, index: 1 }, "the first frame is the second name");
+    }
+
+    #[test]
+    fn the_files_of_a_simulation_are_sequences_only_where_they_are_asked_for() {
+        let found = |names: &[String]| cache_sets(names.iter().map(String::as_str)).iter().map(FrameSet::label).collect::<Vec<_>>();
+        for ext in CACHE_FORMATS.iter().copied().chain(["VDB", "bgeo.SC"]) {
+            let names = numbered("fire_v02.", 1..=5, 4, ext);
+            assert!(!is_film(&names) && !names.iter().any(|n| may_be_frame(n)), "{ext}");
+            assert_eq!(found(&names), [format!("fire_v02.[0001–0005].{}", ext.to_ascii_lowercase())]);
+            let all: Vec<&str> = names.iter().map(String::as_str).collect();
+            assert_eq!(cache_members(all[2], &all).map(|s| s.frames.len()), Some(5), "{ext}");
+        }
+        // versions, two files, days, pictures, and names that are only an ending or end in a letter that is no byte
+        for names in [numbered("chair_v", 1..=5, 2, "obj"), numbered("a.", 1..=2, 4, "vdb"), numbered("scan 2026-12-", 10..=14, 2, "ply"), numbered("IMG_", 1..=5, 4, "jpg"), numbered("a.", 1..=5, 4, "png")] {
+            assert!(found(&names).is_empty(), "{names:?}");
+        }
+        assert!(!["vdb", ".vdb", "żvdb", "ż.bin", "0001.bin", "a.0001.gz", ""].iter().any(|n| may_be_cache(n)));
     }
 
     #[test]
