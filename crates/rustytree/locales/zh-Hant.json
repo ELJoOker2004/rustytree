@@ -129,5 +129,20 @@
  "Access denied": "拒絕存取",
  "Scan time: {s} s": "掃描時間：{s} 秒",
  "1 file": "1 個檔案",
- "{n} files": "{n} 個檔案"
+ "{n} files": "{n} 個檔案",
+ "Filter": "篩選",
+ "Clear": "清除",
+ "No items match the filter.": "沒有符合篩選條件的項目。",
+ "{part} of {whole}": "{part} / {whole}",
+ "Ready-made filters": "現成的篩選條件",
+ "Larger than {size}": "大於 {size}",
+ "Older than a year": "一年以前",
+ "Without ZIP files": "不含 ZIP 檔案",
+ "Not understood: {words}": "無法理解：{words}",
+ "Only what matches the filter is shown.": "僅顯示符合篩選條件的內容。",
+ "Show everything": "顯示全部",
+ "Copy the whole list": "複製整個清單",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "「{name}」中還有被篩選隱藏的 {items}（{size}），它們會一併移走。請先顯示全部，再刪除。",
+ "This folder holds more than you see": "此資料夾中的內容比您看到的更多",
+ "Copy the {n} shown": "複製顯示的 {n} 項"
 }

@@ -129,5 +129,20 @@
  "Access denied": "Немає доступу",
  "Scan time: {s} s": "Час сканування: {s} с",
  "1 file": "1 файл",
- "{n} files": "Файлів: {n}"
+ "{n} files": "Файлів: {n}",
+ "Filter": "Фільтр",
+ "Clear": "Очистити",
+ "No items match the filter.": "Жоден елемент не відповідає фільтру.",
+ "{part} of {whole}": "{part} з {whole}",
+ "Ready-made filters": "Готові фільтри",
+ "Larger than {size}": "Більші за {size}",
+ "Older than a year": "Старші за рік",
+ "Without ZIP files": "Без файлів ZIP",
+ "Not understood: {words}": "Незрозуміло: {words}",
+ "Only what matches the filter is shown.": "Показано лише те, що відповідає фільтру.",
+ "Show everything": "Показати все",
+ "Copy the whole list": "Копіювати весь список",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "У «{name}» є ще {items} ({size}), приховані фільтром. Вони підуть разом із папкою. Спершу покажіть усе, потім видаляйте.",
+ "This folder holds more than you see": "У цій папці більше, ніж ви бачите",
+ "Copy the {n} shown": "Копіювати показані ({n})"
 }

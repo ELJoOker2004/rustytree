@@ -129,5 +129,20 @@
  "Access denied": "アクセスが拒否されました",
  "Scan time: {s} s": "スキャン時間: {s} 秒",
  "1 file": "1 個のファイル",
- "{n} files": "{n} 個のファイル"
+ "{n} files": "{n} 個のファイル",
+ "Filter": "フィルター",
+ "Clear": "クリア",
+ "No items match the filter.": "フィルターに一致する項目はありません。",
+ "{part} of {whole}": "{whole}中 {part}",
+ "Ready-made filters": "用意されたフィルター",
+ "Larger than {size}": "{size} より大きい",
+ "Older than a year": "1 年より前",
+ "Without ZIP files": "ZIP ファイルを除く",
+ "Not understood: {words}": "解釈できません: {words}",
+ "Only what matches the filter is shown.": "フィルターに一致するものだけを表示しています。",
+ "Show everything": "すべて表示",
+ "Copy the whole list": "リスト全体をコピー",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "「{name}」には、フィルターで隠れている {items}（{size}）もあります。一緒に移動されます。先にすべてを表示してから削除してください。",
+ "This folder holds more than you see": "このフォルダーには見えている以上のものがあります",
+ "Copy the {n} shown": "表示中の {n} 件をコピー"
 }

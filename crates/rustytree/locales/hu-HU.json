@@ -129,5 +129,20 @@
  "Access denied": "Hozzáférés megtagadva",
  "Scan time: {s} s": "Vizsgálati idő: {s} mp",
  "1 file": "1 fájl",
- "{n} files": "{n} fájl"
+ "{n} files": "{n} fájl",
+ "Filter": "Szűrő",
+ "Clear": "Eltávolítás",
+ "No items match the filter.": "Egy elem sem felel meg a szűrésnek.",
+ "{part} of {whole}": "{part} / {whole}",
+ "Ready-made filters": "Kész szűrők",
+ "Larger than {size}": "Nagyobb mint {size}",
+ "Older than a year": "Egy évnél régebbi",
+ "Without ZIP files": "ZIP-fájlok nélkül",
+ "Not understood: {words}": "Nem érthető: {words}",
+ "Only what matches the filter is shown.": "Csak a szűrőnek megfelelők láthatók.",
+ "Show everything": "Minden megjelenítése",
+ "Copy the whole list": "A teljes lista másolása",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "A(z) „{name}” mappában van még {items} ({size}), amelyet a szűrő elrejt. Ezek is vele mennének. Előbb jelenítsen meg mindent, aztán töröljön.",
+ "This folder holds more than you see": "Ebben a mappában több van, mint amennyi látszik",
+ "Copy the {n} shown": "A látható {n} másolása"
 }

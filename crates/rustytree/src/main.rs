@@ -8,6 +8,7 @@ mod lang;
 mod look;
 mod model;
 mod paint;
+mod ready;
 mod recycle;
 mod settings;
 mod text;

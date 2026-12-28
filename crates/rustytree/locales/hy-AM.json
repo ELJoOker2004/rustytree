@@ -129,5 +129,20 @@
  "Access denied": "Մուտքը մերժված է",
  "Scan time: {s} s": "Սկանավորման ժամանակը՝ {s} վ",
  "1 file": "1 նիշք",
- "{n} files": "{n} ֆայլ"
+ "{n} files": "{n} ֆայլ",
+ "Filter": "Զտիչ",
+ "Clear": "Մաքրել",
+ "No items match the filter.": "Ոչ մի տարր չի համապատասխանում զտիչին։",
+ "{part} of {whole}": "{part} / {whole}",
+ "Ready-made filters": "Պատրաստի զտիչներ",
+ "Larger than {size}": "{size}-ից մեծ",
+ "Older than a year": "Մեկ տարուց հին",
+ "Without ZIP files": "Առանց ZIP ֆայլերի",
+ "Not understood: {words}": "Անհասկանալի է՝ {words}",
+ "Only what matches the filter is shown.": "Ցուցադրվում է միայն զտիչին համապատասխանողը։",
+ "Show everything": "Ցույց տալ ամեն ինչ",
+ "Copy the whole list": "Պատճենել ամբողջ ցանկը",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "«{name}» պանակում կա նաև {items} ({size}), որ զտիչը թաքցնում է։ Դրանք կգնան նրա հետ։ Նախ ցույց տվեք ամեն ինչ, հետո ջնջեք։",
+ "This folder holds more than you see": "Այս պանակում ավելին կա, քան տեսնում եք",
+ "Copy the {n} shown": "Պատճենել ցուցադրվածները ({n})"
 }

@@ -129,5 +129,20 @@
  "Access denied": "Akses Ditolak",
  "Scan time: {s} s": "Waktu pemindaian: {s} dtk",
  "1 file": "1 file",
- "{n} files": "{n} file"
+ "{n} files": "{n} file",
+ "Filter": "Filter",
+ "Clear": "Bersihkan",
+ "No items match the filter.": "Tidak ada item yang cocok dengan filter.",
+ "{part} of {whole}": "{part} dari {whole}",
+ "Ready-made filters": "Filter siap pakai",
+ "Larger than {size}": "Lebih besar dari {size}",
+ "Older than a year": "Lebih lama dari setahun",
+ "Without ZIP files": "Tanpa file ZIP",
+ "Not understood: {words}": "Tidak dimengerti: {words}",
+ "Only what matches the filter is shown.": "Hanya yang cocok dengan filter yang ditampilkan.",
+ "Show everything": "Tampilkan semua",
+ "Copy the whole list": "Salin seluruh daftar",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” juga berisi {items} ({size}) yang disembunyikan filter. Semuanya akan ikut terhapus. Tampilkan semua dulu, lalu hapus.",
+ "This folder holds more than you see": "Folder ini berisi lebih dari yang terlihat",
+ "Copy the {n} shown": "Salin {n} yang ditampilkan"
 }

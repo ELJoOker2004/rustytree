@@ -129,5 +129,20 @@
  "Access denied": "Přístup odepřen",
  "Scan time: {s} s": "Doba prohledávání: {s} s",
  "1 file": "1 soubor",
- "{n} files": "Soubory: {n}"
+ "{n} files": "Soubory: {n}",
+ "Filter": "Filtr",
+ "Clear": "Vyčistit",
+ "No items match the filter.": "Filtru neodpovídají žádné položky.",
+ "{part} of {whole}": "{part} z {whole}",
+ "Ready-made filters": "Hotové filtry",
+ "Larger than {size}": "Větší než {size}",
+ "Older than a year": "Starší než rok",
+ "Without ZIP files": "Bez souborů ZIP",
+ "Not understood: {words}": "Nerozumím: {words}",
+ "Only what matches the filter is shown.": "Zobrazeno je jen to, co odpovídá filtru.",
+ "Show everything": "Zobrazit vše",
+ "Copy the whole list": "Kopírovat celý seznam",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}“ obsahuje i {items} ({size}), které filtr skrývá. Zmizely by s ní. Nejdřív zobrazte vše, potom mažte.",
+ "This folder holds more than you see": "V této složce je víc, než vidíte",
+ "Copy the {n} shown": "Kopírovat zobrazené ({n})"
 }

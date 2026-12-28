@@ -129,5 +129,20 @@
  "Access denied": "Toegang Geweier",
  "Scan time: {s} s": "Skandeertyd: {s} s",
  "1 file": "1 lêer",
- "{n} files": "{n} lêers"
+ "{n} files": "{n} lêers",
+ "Filter": "Filter",
+ "Clear": "Maak Skoon",
+ "No items match the filter.": "Geen items pas by die filter nie.",
+ "{part} of {whole}": "{part} van {whole}",
+ "Ready-made filters": "Klaargemaakte filters",
+ "Larger than {size}": "Groter as {size}",
+ "Older than a year": "Ouer as ’n jaar",
+ "Without ZIP files": "Sonder ZIP-lêers",
+ "Not understood: {words}": "Nie verstaan nie: {words}",
+ "Only what matches the filter is shown.": "Slegs wat by die filter pas, word gewys.",
+ "Show everything": "Wys alles",
+ "Copy the whole list": "Kopieer die hele lys",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” bevat ook {items} ({size}) wat die filter versteek. Hulle sal saamgaan. Wys eers alles en skrap dan.",
+ "This folder holds more than you see": "Hierdie vouer bevat meer as wat jy sien",
+ "Copy the {n} shown": "Kopieer die {n} wat gewys word"
 }

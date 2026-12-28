@@ -129,5 +129,20 @@
  "Access denied": "دسترسی رد شده است",
  "Scan time: {s} s": "زمان بررسی: {s} ثانیه",
  "1 file": "۱ فایل",
- "{n} files": "{n} پرونده"
+ "{n} files": "{n} پرونده",
+ "Filter": "فیلتر",
+ "Clear": "پاک کردن",
+ "No items match the filter.": "هیچ موردی با فیلتر مطابقت ندارد.",
+ "{part} of {whole}": "{part} از {whole}",
+ "Ready-made filters": "فیلترهای آماده",
+ "Larger than {size}": "بزرگ‌تر از {size}",
+ "Older than a year": "قدیمی‌تر از یک سال",
+ "Without ZIP files": "بدون فایل‌های ZIP",
+ "Not understood: {words}": "نامفهوم: {words}",
+ "Only what matches the filter is shown.": "فقط موارد مطابق با فیلتر نشان داده می‌شوند.",
+ "Show everything": "نمایش همه",
+ "Copy the whole list": "کپی کل فهرست",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "«{name}» همچنین {items} ({size}) دارد که فیلتر پنهان کرده است و همراه آن می‌روند. نخست همه را نشان دهید، سپس حذف کنید.",
+ "This folder holds more than you see": "این پوشه بیش از آنچه می‌بینید دارد",
+ "Copy the {n} shown": "کپی {n} مورد نمایش‌داده‌شده"
 }

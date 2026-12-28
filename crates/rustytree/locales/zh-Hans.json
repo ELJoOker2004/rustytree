@@ -129,5 +129,20 @@
  "Access denied": "拒绝访问",
  "Scan time: {s} s": "扫描用时：{s} 秒",
  "1 file": "1 个文件",
- "{n} files": "{n} 个文件"
+ "{n} files": "{n} 个文件",
+ "Filter": "筛选",
+ "Clear": "清除",
+ "No items match the filter.": "没有项目符合筛选条件。",
+ "{part} of {whole}": "{part} / {whole}",
+ "Ready-made filters": "现成的筛选条件",
+ "Larger than {size}": "大于 {size}",
+ "Older than a year": "一年以前",
+ "Without ZIP files": "不含 ZIP 文件",
+ "Not understood: {words}": "无法理解：{words}",
+ "Only what matches the filter is shown.": "仅显示符合筛选条件的内容。",
+ "Show everything": "显示全部",
+ "Copy the whole list": "复制整个列表",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}”中还有被筛选隐藏的 {items}（{size}），它们会一并移走。请先显示全部，再删除。",
+ "This folder holds more than you see": "此文件夹中的内容比您看到的更多",
+ "Copy the {n} shown": "复制显示的 {n} 项"
 }

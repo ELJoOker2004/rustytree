@@ -129,5 +129,20 @@
  "Access denied": "प्रवेश निषेध",
  "Scan time: {s} s": "स्कैन का समय: {s} से.",
  "1 file": "1 फ़ाइल",
- "{n} files": "{n} फ़ाइलें"
+ "{n} files": "{n} फ़ाइलें",
+ "Filter": "फ़िल्टर",
+ "Clear": "साफ़ करें",
+ "No items match the filter.": "फ़िल्टर से कोई आइटम मेल नहीं खाता।",
+ "{part} of {whole}": "{whole} में से {part}",
+ "Ready-made filters": "तैयार फ़िल्टर",
+ "Larger than {size}": "{size} से बड़ी",
+ "Older than a year": "एक साल से पुरानी",
+ "Without ZIP files": "ZIP फ़ाइलों के बिना",
+ "Not understood: {words}": "समझ नहीं आया: {words}",
+ "Only what matches the filter is shown.": "केवल फ़िल्टर से मेल खाने वाली चीज़ें दिखाई जा रही हैं।",
+ "Show everything": "सब कुछ दिखाएँ",
+ "Copy the whole list": "पूरी सूची कॉपी करें",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” में {items} ({size}) और हैं जिन्हें फ़िल्टर छिपा रहा है। वे भी साथ जाएँगी। पहले सब कुछ दिखाएँ, फिर हटाएँ।",
+ "This folder holds more than you see": "इस फ़ोल्डर में जितना दिख रहा है उससे ज़्यादा है",
+ "Copy the {n} shown": "दिखाई गई {n} कॉपी करें"
 }

@@ -7,9 +7,12 @@ use std::sync::Arc;
 
 use rustytree_scan::map::{self, Look, Rect, Tile};
 use rustytree_scan::stats::{self, Sum};
-use rustytree_scan::{Kind, Metric, NodeId, Total, Totals, Tree};
+use rustytree_scan::{Filter, Kind, Metric, NodeId, Total, Totals, Tree};
 
 use crate::settings::Column;
+
+/// So many of the largest files are listed.
+pub const LARGEST: usize = 500;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab {
@@ -35,6 +38,8 @@ pub struct Ask {
     pub area: (f32, f32),
     pub look: Look,
     pub tab: Tab,
+    /// Only the files that pass it are shown and counted.
+    pub filter: Option<Arc<Filter>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -53,6 +58,8 @@ pub struct Row {
 pub struct Model {
     pub root: Total,
     pub shown: Total,
+    /// With a filter: the same folder without it.
+    pub whole: Option<Total>,
     pub totals: Totals,
     pub rows: Vec<Row>,
     pub tiles: Vec<Tile>,
@@ -79,7 +86,7 @@ impl Ask {
     fn rows(&self, totals: &Totals, node: NodeId, depth: u16, out: &mut Vec<Row>) {
         let whole = self.metric.of(&self.tree.total(node, totals));
         let (mut list, mut files) = (Vec::new(), Vec::new());
-        for id in self.tree.children(node).filter(|&id| !self.tree.is_gone(id)) {
+        for id in self.tree.children(node).filter(|&id| !self.tree.is_gone(id) && totals.shows(&self.tree, id)) {
             let total = self.tree.total(id, totals);
             let r = Row { node: id, depth, files: false, total, weight: self.metric.of(&total), of: whole };
             if self.tree.is_dir(id) { list.push(r) } else { files.push(r) }
@@ -123,10 +130,11 @@ impl Ask {
 
     pub fn answer(&self) -> Model {
         let t = &*self.tree;
-        let totals = t.totals();
+        let whole = self.filter.as_ref().map(|_| t.total(self.view, &t.totals()));
+        let totals = self.filter.as_ref().map_or_else(|| t.totals(), |f| t.totals_of(f));
         let shown = t.total(self.view, &totals);
         let w = self.metric.of(&shown);
-        let mut m = Model { root: totals.root(), shown, rows: vec![Row { node: self.view, depth: 0, files: false, total: shown, weight: w, of: w }], ..Default::default() };
+        let mut m = Model { root: totals.root(), shown, whole, rows: vec![Row { node: self.view, depth: 0, files: false, total: shown, weight: w, of: w }], ..Default::default() };
         if self.open.contains(&self.view) {
             self.rows(&totals, self.view, 1, &mut m.rows);
         }
@@ -135,9 +143,9 @@ impl Ask {
             Tab::Map if self.flat => m.tiles = map::layout_files(t, &totals, self.view, area, self.metric, &self.look),
             Tab::Map => m.tiles = map::layout(t, &totals, self.view, area, self.metric, &self.look),
             Tab::Copies => {}
-            Tab::Largest => m.largest = stats::largest(t, self.view, 500, if self.metric == Metric::OnDisk { Metric::OnDisk } else { Metric::Size }),
+            Tab::Largest => m.largest = stats::largest(t, &totals, self.view, LARGEST, if self.metric == Metric::OnDisk { Metric::OnDisk } else { Metric::Size }),
             Tab::Types => {
-                for (ext, kind, sum) in stats::extensions(t, self.view) {
+                for (ext, kind, sum) in stats::extensions(t, &totals, self.view) {
                     let i = m.types.iter().position(|x| x.0 == kind).unwrap_or_else(|| {
                         m.types.push((kind, Sum::default(), Vec::new()));
                         m.types.len() - 1
@@ -184,7 +192,7 @@ mod tests {
 
     fn ask(dir: &std::path::Path) -> Ask {
         let (tree, _) = Scan::start(dir, Options::default()).wait().unwrap();
-        Ask { tree, view: 0, open: HashSet::from([0]), open_files: HashSet::new(), sort: Column::Size, descending: true, metric: Metric::Size, flat: false, area: (600., 400.), look: Look::default(), tab: Tab::Map }
+        Ask { tree, view: 0, open: HashSet::from([0]), open_files: HashSet::new(), sort: Column::Size, descending: true, metric: Metric::Size, flat: false, area: (600., 400.), look: Look::default(), tab: Tab::Map, filter: None }
     }
 
     #[test]
@@ -211,6 +219,11 @@ mod tests {
         assert_eq!((m.rows[1].weight, m.rows[1].of, m.rows[1].depth), (900, 950, 1));
         a.tab = Tab::Types;
         assert_eq!(a.answer().types.len(), 1);
+        // with a filter only what passes has a row, and the whole is known beside it
+        (a.view, a.tab, a.filter) = (0, Tab::Map, Some(Arc::new(Filter::parse("ext:txt size:>7", &|_, _, _| None))));
+        let m = a.answer();
+        assert_eq!((m.shown.size, m.shown.files, m.shown.dirs, m.whole.unwrap().size), (40, 2, 1, 995));
+        assert_eq!(names(&a), ["Small", "y.txt"], "by name, folders first; one file alone needs no row for the files");
         std::fs::remove_dir_all(&d).unwrap();
     }
 

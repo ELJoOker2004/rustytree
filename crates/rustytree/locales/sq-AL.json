@@ -129,5 +129,20 @@
  "Access denied": "Qasja u refuzua",
  "Scan time: {s} s": "Koha e skanimit: {s} s",
  "1 file": "1 skedar",
- "{n} files": "{n} skedarë"
+ "{n} files": "{n} skedarë",
+ "Filter": "Filtri",
+ "Clear": "E qartë",
+ "No items match the filter.": "Asnjë element nuk përputhet me filtrin.",
+ "{part} of {whole}": "{part} nga {whole}",
+ "Ready-made filters": "Filtra të gatshëm",
+ "Larger than {size}": "Më të mëdhenj se {size}",
+ "Older than a year": "Më të vjetër se një vit",
+ "Without ZIP files": "Pa skedarë ZIP",
+ "Not understood: {words}": "Nuk u kuptua: {words}",
+ "Only what matches the filter is shown.": "Shfaqet vetëm ajo që përputhet me filtrin.",
+ "Show everything": "Shfaq gjithçka",
+ "Copy the whole list": "Kopjo gjithë listën",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” përmban edhe {items} ({size}) që filtri i fsheh. Do të iknin bashkë me të. Së pari shfaqni gjithçka, pastaj fshini.",
+ "This folder holds more than you see": "Kjo dosje përmban më shumë se sa shihni",
+ "Copy the {n} shown": "Kopjo {n} të shfaqurat"
 }

@@ -96,6 +96,21 @@ pub fn files(n: u64) -> String {
     say("{n} files").replace("{n}", &count(n))
 }
 
+/// "8 of 1,811 files".
+pub fn files_of(part: u64, whole: u64) -> String {
+    // (Polish has another ending here)
+    let all = if now().code == "pl-PL" { format!("{} {}", count(whole), if whole == 1 { "pliku" } else { "plików" }) } else { files(whole) };
+    part_of(&count(part), &all)
+}
+
+pub fn part_of(part: &str, whole: &str) -> String {
+    say("{part} of {whole}").replace("{part}", part).replace("{whole}", whole)
+}
+
+pub fn gigabyte() -> String {
+    format!("1 {}", units()[3])
+}
+
 /// Seconds since 1970 as a local day, written as Windows' settings say.
 pub fn date(t: u32) -> String {
     if t == 0 { String::new() } else { crate::win::short_date(t) }

@@ -129,5 +129,20 @@
  "Access denied": "Hindi pinapahintulutan",
  "Scan time: {s} s": "Oras ng pag-scan: {s} s",
  "1 file": "1 file",
- "{n} files": "{n} na file"
+ "{n} files": "{n} na file",
+ "Filter": "I-filter",
+ "Clear": "Linisin",
+ "No items match the filter.": "Walang item na tumutugma sa filter.",
+ "{part} of {whole}": "{part} ng {whole}",
+ "Ready-made filters": "Mga handang filter",
+ "Larger than {size}": "Mas malaki sa {size}",
+ "Older than a year": "Mas luma sa isang taon",
+ "Without ZIP files": "Walang ZIP file",
+ "Not understood: {words}": "Hindi naintindihan: {words}",
+ "Only what matches the filter is shown.": "Ang tugma lang sa filter ang ipinapakita.",
+ "Show everything": "Ipakita ang lahat",
+ "Copy the whole list": "Kopyahin ang buong listahan",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "May {items} ({size}) pa sa “{name}” na itinatago ng filter. Kasama silang mawawala. Ipakita muna ang lahat, saka magbura.",
+ "This folder holds more than you see": "Mas marami ang laman ng folder na ito kaysa sa nakikita mo",
+ "Copy the {n} shown": "Kopyahin ang {n} na ipinapakita"
 }

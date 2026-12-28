@@ -9,8 +9,7 @@ use crate::kind::{Kind, extension};
 use crate::tree::{Metric, NodeId, Totals, Tree};
 
 /// The `n` largest files below `folder`, largest first.
-pub fn largest(tree: &Tree, folder: NodeId, n: usize, metric: Metric) -> Vec<(NodeId, u64)> {
-    let none = Totals::default();
+pub fn largest(tree: &Tree, totals: &Totals, folder: NodeId, n: usize, metric: Metric) -> Vec<(NodeId, u64)> {
     let add = |mut h: BinaryHeap<_>, (w, id)| {
         if h.len() < n {
             h.push(Reverse((w, Reverse(id))));
@@ -20,14 +19,13 @@ pub fn largest(tree: &Tree, folder: NodeId, n: usize, metric: Metric) -> Vec<(No
         }
         h
     };
-    let files = tree.below(folder).filter(|&id| !tree.is_dir(id)).map(|id| (tree.weight(id, &none, metric), id)).filter(|f| f.0 > 0);
+    let files = tree.below(folder).filter(|&id| !tree.is_dir(id)).map(|id| (tree.weight(id, totals, metric), id)).filter(|f| f.0 > 0);
     let best = files.fold(BinaryHeap::new, add).reduce(BinaryHeap::new, |a, b| b.into_iter().fold(a, |h, Reverse((w, Reverse(id)))| add(h, (w, id))));
     best.into_sorted_vec().into_iter().map(|Reverse((w, Reverse(id)))| (id, w)).collect()
 }
 
 /// What most of a folder's bytes are, judged by the files that lie nearest: exact would mean reading all of a drive for every tile.
-pub fn main_kind(tree: &Tree, folder: NodeId) -> Kind {
-    let none = Totals::default();
+pub fn main_kind(tree: &Tree, totals: &Totals, folder: NodeId) -> Kind {
     let (mut sums, mut left, mut open) = ([0u64; 7], 256, std::collections::VecDeque::from([folder]));
     while let Some(f) = open.pop_front() {
         for id in tree.children(f) {
@@ -36,7 +34,7 @@ pub fn main_kind(tree: &Tree, folder: NodeId) -> Kind {
                     open.push_back(id);
                 }
             } else {
-                sums[tree.kind(id) as usize] += tree.total(id, &none).size;
+                sums[tree.kind(id) as usize] += tree.total(id, totals).size;
                 left -= 1;
             }
             if left == 0 {
@@ -67,18 +65,17 @@ impl Sum {
 }
 
 /// The files below `folder` by extension (small letters, no dot; empty for none), largest first.
-pub fn extensions(tree: &Tree, folder: NodeId) -> Vec<(String, Kind, Sum)> {
+pub fn extensions(tree: &Tree, totals: &Totals, folder: NodeId) -> Vec<(String, Kind, Sum)> {
     type Sums = HashMap<Vec<u8>, (Kind, Sum)>;
     let put = |m: &mut Sums, ext: &[u8], kind: Kind, s: Sum| match m.get_mut(ext) {
         Some(e) => e.1.add(s),
         None => _ = m.insert(ext.to_vec(), (kind, s)),
     };
-    let none = Totals::default();
     let all = tree
         .below(folder)
-        .filter(|&id| !tree.is_dir(id) && !tree.is_link(id) && !tree.is_extra_name(id))
+        .filter(|&id| !tree.is_dir(id) && !tree.is_link(id) && !tree.is_extra_name(id) && totals.shows(tree, id))
         .fold(Sums::new, |mut m, id| {
-            let t = tree.total(id, &none);
+            let t = tree.total(id, totals);
             // (a name like `core.1f3a9c...` has no extension worth a row of its own)
             let mut low = [0u8; 12];
             let ext = extension(tree.name_bytes(id)).filter(|e| e.len() <= low.len()).unwrap_or(b"");

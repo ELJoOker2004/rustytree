@@ -129,5 +129,20 @@
  "Access denied": "Erişim reddedildi",
  "Scan time: {s} s": "Tarama süresi: {s} sn",
  "1 file": "1 dosya",
- "{n} files": "{n} dosya"
+ "{n} files": "{n} dosya",
+ "Filter": "Filtrele",
+ "Clear": "Temizle",
+ "No items match the filter.": "Filtreye uyan öğe yok.",
+ "{part} of {whole}": "{part} / {whole}",
+ "Ready-made filters": "Hazır filtreler",
+ "Larger than {size}": "{size} üzeri",
+ "Older than a year": "Bir yıldan eski",
+ "Without ZIP files": "ZIP dosyaları hariç",
+ "Not understood: {words}": "Anlaşılmadı: {words}",
+ "Only what matches the filter is shown.": "Yalnızca filtreye uyanlar gösteriliyor.",
+ "Show everything": "Her şeyi göster",
+ "Copy the whole list": "Listenin tamamını kopyala",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” içinde filtrenin gizlediği {items} ({size}) daha var. Onlar da birlikte gider. Önce her şeyi gösterin, sonra silin.",
+ "This folder holds more than you see": "Bu klasörde gördüğünüzden fazlası var",
+ "Copy the {n} shown": "Gösterilen {n} satırı kopyala"
 }

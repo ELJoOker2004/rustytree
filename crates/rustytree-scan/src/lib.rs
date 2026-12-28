@@ -5,12 +5,14 @@
 //!   Both fill the same tree through [`Tree::add_listing`], so what they count is one set of rules:
 //!   a file with several names (hard links) counts once, links and junctions are shown but never followed, and a folder that could
 //!   not be read is marked and counted.
+//! - [`Filter`] says which files are asked for. [`Tree::totals_of`] counts only those, and whatever is given these totals shows only them.
 //! - [`map`] lays the tree out as a treemap many levels deep, only what is big enough to be seen.
 //! - [`stats`] has the largest files and the file types.
 //! - [`dupes`] finds files with the same content.
 //! - [`watch`] says that something changed since; [`same`] finds an entry again in a new scan.
 
 pub mod dupes;
+mod filter;
 pub mod kind;
 pub mod map;
 pub mod mft;
@@ -26,6 +28,7 @@ mod tree;
 pub mod walk;
 pub mod watch;
 
+pub use filter::Filter;
 pub use kind::Kind;
 pub use scan::{Method, Options, Outcome, Scan};
 pub use tree::{FileId, Metric, NodeId, State, Total, Totals, Tree};

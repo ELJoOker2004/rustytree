@@ -129,5 +129,20 @@
  "Access denied": "Accés denegat",
  "Scan time: {s} s": "Durada de l'anàlisi: {s} s",
  "1 file": "1 fitxer",
- "{n} files": "{n} fitxers"
+ "{n} files": "{n} fitxers",
+ "Filter": "Filtre",
+ "Clear": "Esborra",
+ "No items match the filter.": "Cap element coincideix amb el filtre.",
+ "{part} of {whole}": "{part} de {whole}",
+ "Ready-made filters": "Filtres preparats",
+ "Larger than {size}": "Més grans que {size}",
+ "Older than a year": "De fa més d’un any",
+ "Without ZIP files": "Sense fitxers ZIP",
+ "Not understood: {words}": "No s’ha entès: {words}",
+ "Only what matches the filter is shown.": "Només es mostra el que coincideix amb el filtre.",
+ "Show everything": "Mostra-ho tot",
+ "Copy the whole list": "Copia tota la llista",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "«{name}» també conté {items} ({size}) que el filtre amaga. Hi anirien també. Primer mostra-ho tot i després suprimeix.",
+ "This folder holds more than you see": "Aquesta carpeta conté més del que veus",
+ "Copy the {n} shown": "Copia els {n} que es mostren"
 }

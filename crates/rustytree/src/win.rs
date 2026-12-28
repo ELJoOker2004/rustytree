@@ -8,9 +8,9 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, FILETIME, SYSTEMTIME};
 use windows_sys::Win32::Globalization::{DATE_SHORTDATE, GetDateFormatEx, GetUserDefaultUILanguage, LCIDToLocaleName};
-use windows_sys::Win32::Storage::FileSystem::{FileTimeToLocalFileTime, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
+use windows_sys::Win32::Storage::FileSystem::{FileTimeToLocalFileTime, LocalFileTimeToFileTime, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
 use windows_sys::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegDeleteTreeW, RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegSetValueExW, RRF_RT_REG_SZ};
-use windows_sys::Win32::System::Time::FileTimeToSystemTime;
+use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToFileTime};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, GetWindowRect, SW_SHOWNORMAL, SendMessageW, SystemParametersInfoW, WM_DPICHANGED};
 
@@ -69,6 +69,20 @@ fn local_day(t: u32) -> SYSTEMTIME {
     let (mut local, mut s) = (FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 }, unsafe { std::mem::zeroed::<SYSTEMTIME>() });
     let _ = unsafe { FileTimeToLocalFileTime(&utc, &mut local) != 0 && FileTimeToSystemTime(&local, &mut s) != 0 };
     s
+}
+
+/// The start of a day here, in seconds since 1970: the other way round of what the window writes as a date. `None` for a day there is not.
+pub fn day_start(year: i32, month: u32, day: u32) -> Option<i64> {
+    let s = SYSTEMTIME { wYear: year.try_into().ok()?, wMonth: month.try_into().ok()?, wDay: day.try_into().ok()?, ..unsafe { std::mem::zeroed() } };
+    let (mut local, mut utc) = (FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 }, FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 });
+    let ok = unsafe { SystemTimeToFileTime(&s, &mut local) != 0 && LocalFileTimeToFileTime(&local, &mut utc) != 0 };
+    ok.then(|| ((utc.dwHighDateTime as i64) << 32 | utc.dwLowDateTime as i64) / 10_000_000 - 11_644_473_600)
+}
+
+pub fn today() -> (i32, u32, u32) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as u32);
+    let s = local_day(now);
+    (s.wYear as i32, s.wMonth as u32, s.wDay as u32)
 }
 
 /// The local day of seconds since 1970, as the user's settings of Windows write a short date.
@@ -347,6 +361,18 @@ mod tests {
         assert_eq!((s.wYear, s.wMonth), (2026, 12));
         assert!((26..=28).contains(&s.wDay));
         assert!(short_date(1_798_329_600).contains("26") && !ui_language().is_empty());
+    }
+
+    #[test]
+    fn a_day_starts_where_its_date_changes() {
+        for (y, m, d) in [(2026, 12, 28), (2024, 2, 29), (2025, 7, 1), (1999, 1, 1)] {
+            let t = day_start(y, m, d).unwrap();
+            let (at, before) = (local_day(t as u32), local_day(t as u32 - 1));
+            assert_eq!((at.wYear as i32, at.wMonth as u32, at.wDay as u32, at.wHour, at.wSecond), (y, m, d, 0, 0));
+            assert_eq!((before.wHour, before.wMinute, before.wSecond), (23, 59, 59));
+        }
+        assert!([(2025, 2, 29), (2025, 13, 1), (2025, 0, 1), (0, 1, 1), (-5, 1, 1), (99_999, 1, 1)].iter().all(|&(y, m, d)| day_start(y, m, d).is_none()));
+        assert!(today().0 > 2025);
     }
 
     /// A key of the test's own, away again when the test ends, also when it fails.

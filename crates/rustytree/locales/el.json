@@ -129,5 +129,20 @@
  "Access denied": "Δεν επιτρέπεται η πρόσβαση",
  "Scan time: {s} s": "Χρόνος σάρωσης: {s} δ",
  "1 file": "1 αρχείο",
- "{n} files": "{n} αρχεία"
+ "{n} files": "{n} αρχεία",
+ "Filter": "Φίλτρο",
+ "Clear": "Εκκαθάριση",
+ "No items match the filter.": "Κανένα στοιχείο δεν ταιριάζει με το φίλτρο.",
+ "{part} of {whole}": "{part} από {whole}",
+ "Ready-made filters": "Έτοιμα φίλτρα",
+ "Larger than {size}": "Μεγαλύτερα από {size}",
+ "Older than a year": "Παλαιότερα από έναν χρόνο",
+ "Without ZIP files": "Χωρίς αρχεία ZIP",
+ "Not understood: {words}": "Δεν έγινε κατανοητό: {words}",
+ "Only what matches the filter is shown.": "Εμφανίζεται μόνο ό,τι ταιριάζει με το φίλτρο.",
+ "Show everything": "Εμφάνιση όλων",
+ "Copy the whole list": "Αντιγραφή ολόκληρης της λίστας",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "Το «{name}» περιέχει και {items} ({size}) που κρύβει το φίλτρο. Θα φύγουν μαζί του. Εμφανίστε πρώτα τα πάντα και μετά διαγράψτε.",
+ "This folder holds more than you see": "Αυτός ο φάκελος περιέχει περισσότερα από όσα βλέπετε",
+ "Copy the {n} shown": "Αντιγραφή των {n} που εμφανίζονται"
 }

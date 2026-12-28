@@ -129,5 +129,20 @@
  "Access denied": "Отказано в доступе",
  "Scan time: {s} s": "Время сканирования: {s} с",
  "1 file": "1 файл",
- "{n} files": "Файлов: {n}"
+ "{n} files": "Файлов: {n}",
+ "Filter": "Фильтр",
+ "Clear": "Очистить",
+ "No items match the filter.": "Нет элементов, подходящих под фильтр.",
+ "{part} of {whole}": "{part} из {whole}",
+ "Ready-made filters": "Готовые фильтры",
+ "Larger than {size}": "Больше {size}",
+ "Older than a year": "Старше года",
+ "Without ZIP files": "Без файлов ZIP",
+ "Not understood: {words}": "Непонятно: {words}",
+ "Only what matches the filter is shown.": "Показано только то, что подходит под фильтр.",
+ "Show everything": "Показать всё",
+ "Copy the whole list": "Копировать весь список",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "В «{name}» есть ещё {items} ({size}), скрытые фильтром. Они будут удалены вместе с папкой. Сначала покажите всё, потом удаляйте.",
+ "This folder holds more than you see": "В этой папке больше, чем вы видите",
+ "Copy the {n} shown": "Копировать показанные ({n})"
 }

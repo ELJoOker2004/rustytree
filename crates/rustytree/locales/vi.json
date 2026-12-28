@@ -129,5 +129,20 @@
  "Access denied": "Truy cập bị từ chối",
  "Scan time: {s} s": "Thời gian quét: {s} giây",
  "1 file": "1 tệp",
- "{n} files": "{n} tệp"
+ "{n} files": "{n} tệp",
+ "Filter": "Lọc",
+ "Clear": "Xóa",
+ "No items match the filter.": "Không có mục nào khớp bộ lọc.",
+ "{part} of {whole}": "{part} trên {whole}",
+ "Ready-made filters": "Bộ lọc có sẵn",
+ "Larger than {size}": "Lớn hơn {size}",
+ "Older than a year": "Cũ hơn một năm",
+ "Without ZIP files": "Không có tệp ZIP",
+ "Not understood: {words}": "Không hiểu: {words}",
+ "Only what matches the filter is shown.": "Chỉ hiển thị những gì khớp với bộ lọc.",
+ "Show everything": "Hiện tất cả",
+ "Copy the whole list": "Sao chép toàn bộ danh sách",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” còn có {items} ({size}) mà bộ lọc đang ẩn. Chúng sẽ đi theo. Hãy hiện tất cả trước rồi mới xóa.",
+ "This folder holds more than you see": "Thư mục này chứa nhiều hơn những gì bạn thấy",
+ "Copy the {n} shown": "Sao chép {n} mục đang hiển thị"
 }

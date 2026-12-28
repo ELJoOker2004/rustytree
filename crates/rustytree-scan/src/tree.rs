@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicU32, AtomicU64, O
 
 use rayon::prelude::*;
 
+use crate::filter::{Filter, Hits};
 use crate::kind::Kind;
 use crate::seg::{Bits, NameWriter, Names, Seg, Zeroed, to_utf16};
 
@@ -144,9 +145,13 @@ pub struct Total {
     pub largest: u64,
 }
 
-/// Every folder's [`Total`] at one moment.
+/// Every folder's [`Total`] at one moment: of all that is in it, or of what a filter lets pass.
 #[derive(Default)]
-pub struct Totals(Vec<Total>);
+pub struct Totals {
+    all: Vec<Total>,
+    /// With a filter: the files that pass, and by their place the folders with such a file somewhere in them.
+    hits: Option<(Hits, Vec<bool>)>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Metric {
@@ -326,21 +331,82 @@ impl Tree {
 
     /// Every folder's total as of now.
     pub fn totals(&self) -> Totals {
+        let own = |_, d: &Dir| Total {
+            size: d.size.load(Relaxed),
+            alloc: d.alloc.load(Relaxed),
+            files: d.files.load(Relaxed),
+            mtime: d.mtime.load(Relaxed),
+            largest: d.largest.load(Relaxed),
+            ..Default::default()
+        };
+        Totals { all: self.add_up(self.dirs.len(), own, None), hits: None }
+    }
+
+    /// The totals of the files that pass `filter`. Every name is looked at, by all processors: not for the window's thread.
+    pub fn totals_of(&self, filter: &Filter) -> Totals {
         let n = self.dirs.len();
+        // what the folders' names say, outside in: a folder's place is behind its parent's
+        let mut says: Vec<(bool, bool)> = Vec::with_capacity(n as usize);
+        for i in 0..n {
+            let d = self.dirs.at(i);
+            let written = State::from_u8(d.state.load(Acquire)).is_some();
+            let p = d.parent.load(Relaxed);
+            says.push(if !written || p >= i { (false, false) } else {
+                let (up, own) = (says[p as usize], filter.folder(self.name_bytes(d.node.load(Relaxed))));
+                (up.0 || own.0, up.1 || own.1)
+            });
+        }
+        let hits = Hits::new(self.nodes.len());
+        let (own, mut some): (Vec<Total>, Vec<bool>) = (0..n).into_par_iter().map(|i| {
+            let ((wanted, out), mut t, mut some) = (says[i as usize], Total::default(), false);
+            let d = self.dirs.at(i);
+            if out || d.state.load(Acquire) <= State::Waiting as u8 {
+                return (t, some);
+            }
+            let first = d.first.load(Relaxed);
+            for id in first..first + d.count.load(Relaxed) {
+                let n = self.nodes.at(id);
+                let f = n.flags.load(Relaxed);
+                if f & GONE != 0 || f & (DIR | POINTS) == DIR {
+                    continue;
+                }
+                let (size, mtime) = (n.size.load(Relaxed), n.mtime.load(Relaxed));
+                if !filter.file(self.name_bytes(id), size, mtime, wanted) {
+                    continue;
+                }
+                hits.add(id);
+                some = true;
+                if f & (LINK | POINTS) == 0 {
+                    t.size = t.size.saturating_add(size);
+                    t.alloc = t.alloc.saturating_add(n.alloc.load(Relaxed));
+                    t.files += 1;
+                    t.mtime = t.mtime.max(mtime);
+                    t.largest = t.largest.max(size);
+                }
+            }
+            (t, some)
+        }).unzip();
+        let all = self.add_up(n, |i, _| own[i as usize], Some(&mut some));
+        Totals { all, hits: Some((hits, some)) }
+    }
+
+    /// Adds what lies directly in each folder to the folders around it. `some`: which have a file that passes; the others do not count
+    /// as folders.
+    fn add_up(&self, n: u32, own: impl Fn(u32, &Dir) -> Total, mut some: Option<&mut Vec<bool>>) -> Vec<Total> {
         let mut all = vec![Total::default(); n as usize];
         for i in (0..n).rev() {
             let d = self.dirs.at(i);
             // (a place that is reserved and not written yet counts nothing)
             let Some(state) = State::from_u8(d.state.load(Acquire)) else { continue };
-            let t = &mut all[i as usize];
+            let (t, own) = (&mut all[i as usize], own(i, d));
             // (saturating: a damaged file table may say anything, and a wrong number is better than a crash)
-            t.size = t.size.saturating_add(d.size.load(Relaxed));
-            t.alloc = t.alloc.saturating_add(d.alloc.load(Relaxed));
-            t.files += d.files.load(Relaxed);
-            t.mtime = t.mtime.max(d.mtime.load(Relaxed));
+            t.size = t.size.saturating_add(own.size);
+            t.alloc = t.alloc.saturating_add(own.alloc);
+            t.files += own.files;
+            t.mtime = t.mtime.max(own.mtime);
             t.unread += matches!(state, State::Denied | State::Failed | State::Offline) as u32;
             t.waiting += (state == State::Waiting) as u32;
-            t.largest = t.largest.max(d.largest.load(Relaxed));
+            t.largest = t.largest.max(own.largest);
             let t = *t;
             let p = d.parent.load(Relaxed);
             if p != NONE {
@@ -348,7 +414,10 @@ impl Tree {
                 up.size = up.size.saturating_add(t.size);
                 up.alloc = up.alloc.saturating_add(t.alloc);
                 up.files += t.files;
-                up.dirs += t.dirs + 1;
+                up.dirs += t.dirs + some.as_ref().is_none_or(|s| s[i as usize]) as u32;
+                if let Some(s) = &mut some {
+                    s[p as usize] |= s[i as usize];
+                }
                 up.unread += t.unread;
                 up.waiting += t.waiting;
                 up.largest = up.largest.max(t.largest);
@@ -358,7 +427,16 @@ impl Tree {
                 }
             }
         }
-        Totals(all)
+        all
+    }
+
+    /// The files below `folder` that `totals` leave out: how many, and their size. Whoever moves the folder moves these too.
+    pub fn hidden_in(&self, folder: NodeId, totals: &Totals) -> (u64, u64) {
+        if totals.hits.is_none() {
+            return (0, 0);
+        }
+        let left = self.below(folder).filter(|&id| !self.is_dir(id) && !totals.shows(self, id));
+        left.map(|id| (1, self.nodes.at(id).size.load(Relaxed))).reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1.saturating_add(b.1)))
     }
 
     pub fn root(&self) -> &Path {
@@ -512,7 +590,10 @@ impl Tree {
         }
         if let Some(p) = self.place(id) {
             // (a folder found after `totals` was taken)
-            return totals.0.get(p as usize).copied().unwrap_or_default();
+            return totals.all.get(p as usize).copied().unwrap_or_default();
+        }
+        if !totals.shows(self, id) {
+            return Total::default();
         }
         let n = self.nodes.at(id);
         Total {
@@ -550,7 +631,15 @@ impl Tree {
 
 impl Totals {
     pub fn root(&self) -> Total {
-        self.0.first().copied().unwrap_or_default()
+        self.all.first().copied().unwrap_or_default()
+    }
+
+    /// Whether the entry is one to show: without a filter all are, else a file that passes, and a folder with one in it.
+    pub fn shows(&self, tree: &Tree, id: NodeId) -> bool {
+        self.hits.as_ref().is_none_or(|(hits, some)| match tree.place(id) {
+            Some(p) => some.get(p as usize).copied().unwrap_or(false),
+            None => hits.has(id),
+        })
     }
 }
 

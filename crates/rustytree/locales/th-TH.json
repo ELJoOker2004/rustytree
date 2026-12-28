@@ -129,5 +129,20 @@
  "Access denied": "การเข้าถึงถูกกีดกัน",
  "Scan time: {s} s": "เวลาสแกน: {s} วินาที",
  "1 file": "1 ไฟล์",
- "{n} files": "{n} ไฟล์"
+ "{n} files": "{n} ไฟล์",
+ "Filter": "ตัวกรอง",
+ "Clear": "ล้าง",
+ "No items match the filter.": "ไม่มีรายการตรงกับตัวกรอง",
+ "{part} of {whole}": "{part} จาก {whole}",
+ "Ready-made filters": "ตัวกรองสำเร็จรูป",
+ "Larger than {size}": "ใหญ่กว่า {size}",
+ "Older than a year": "เก่ากว่าหนึ่งปี",
+ "Without ZIP files": "ไม่รวมไฟล์ ZIP",
+ "Not understood: {words}": "ไม่เข้าใจ: {words}",
+ "Only what matches the filter is shown.": "แสดงเฉพาะสิ่งที่ตรงกับตัวกรอง",
+ "Show everything": "แสดงทั้งหมด",
+ "Copy the whole list": "คัดลอกรายการทั้งหมด",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” ยังมี {items} ({size}) ที่ตัวกรองซ่อนไว้ ซึ่งจะถูกย้ายไปด้วย ให้แสดงทั้งหมดก่อน แล้วค่อยลบ",
+ "This folder holds more than you see": "โฟลเดอร์นี้มีมากกว่าที่คุณเห็น",
+ "Copy the {n} shown": "คัดลอก {n} รายการที่แสดง"
 }

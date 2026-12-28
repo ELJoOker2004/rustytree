@@ -129,5 +129,20 @@
  "Access denied": "הגישה נדחתה",
  "Scan time: {s} s": "זמן סריקה: {s} שנ׳",
  "1 file": "קובץ אחד",
- "{n} files": "{n} קבצים"
+ "{n} files": "{n} קבצים",
+ "Filter": "סנן",
+ "Clear": "נקה",
+ "No items match the filter.": "אין פריטים התואמים למסנן.",
+ "{part} of {whole}": "{part} מתוך {whole}",
+ "Ready-made filters": "מסננים מוכנים",
+ "Larger than {size}": "גדול מ-{size}",
+ "Older than a year": "ישן משנה",
+ "Without ZIP files": "ללא קובצי ZIP",
+ "Not understood: {words}": "לא מובן: {words}",
+ "Only what matches the filter is shown.": "מוצג רק מה שתואם למסנן.",
+ "Show everything": "הצג הכול",
+ "Copy the whole list": "העתק את כל הרשימה",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "גם {items} ({size}) שהמסנן מסתיר נמצאים ב-“{name}”, והם יעברו יחד איתה. הצג קודם הכול, ואז מחק.",
+ "This folder holds more than you see": "בתיקייה הזו יש יותר ממה שרואים",
+ "Copy the {n} shown": "העתק את {n} המוצגים"
 }

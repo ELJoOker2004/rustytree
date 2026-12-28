@@ -129,5 +129,20 @@
  "Access denied": "Adgang nægtet",
  "Scan time: {s} s": "Scanningstid: {s} s",
  "1 file": "1 fil",
- "{n} files": "{n} filer"
+ "{n} files": "{n} filer",
+ "Filter": "Filter",
+ "Clear": "Ryd",
+ "No items match the filter.": "Ingen elementer matcher filteret.",
+ "{part} of {whole}": "{part} af {whole}",
+ "Ready-made filters": "Færdige filtre",
+ "Larger than {size}": "Større end {size}",
+ "Older than a year": "Ældre end et år",
+ "Without ZIP files": "Uden ZIP-filer",
+ "Not understood: {words}": "Ikke forstået: {words}",
+ "Only what matches the filter is shown.": "Kun det, der matcher filteret, vises.",
+ "Show everything": "Vis alt",
+ "Copy the whole list": "Kopiér hele listen",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” indeholder også {items} ({size}), som filteret skjuler. De ryger med. Vis alt først, og slet derefter.",
+ "This folder holds more than you see": "Denne mappe indeholder mere, end du ser",
+ "Copy the {n} shown": "Kopiér de {n} viste"
 }

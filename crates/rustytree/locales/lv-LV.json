@@ -129,5 +129,20 @@
  "Access denied": "Piekļuve liegta",
  "Scan time: {s} s": "Skenēšanas laiks: {s} s",
  "1 file": "1 fails",
- "{n} files": "{n} faili"
+ "{n} files": "{n} faili",
+ "Filter": "Filtrs",
+ "Clear": "Notīrīt",
+ "No items match the filter.": "Filtram neatbilst neviens vienums.",
+ "{part} of {whole}": "{part} no {whole}",
+ "Ready-made filters": "Gatavi filtri",
+ "Larger than {size}": "Lielāki par {size}",
+ "Older than a year": "Vecāki par gadu",
+ "Without ZIP files": "Bez ZIP failiem",
+ "Not understood: {words}": "Nav saprasts: {words}",
+ "Only what matches the filter is shown.": "Redzams tikai tas, kas atbilst filtram.",
+ "Show everything": "Rādīt visu",
+ "Copy the whole list": "Kopēt visu sarakstu",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "Mapē “{name}” ir arī {items} ({size}), ko filtrs slēpj. Tie aizietu līdzi. Vispirms parādiet visu, tad dzēsiet.",
+ "This folder holds more than you see": "Šajā mapē ir vairāk, nekā redzat",
+ "Copy the {n} shown": "Kopēt redzamos ({n})"
 }

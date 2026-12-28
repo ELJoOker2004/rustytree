@@ -129,5 +129,20 @@
  "Access denied": "Toegang geweigerd",
  "Scan time: {s} s": "Scantijd: {s} s",
  "1 file": "1 bestand",
- "{n} files": "{n} bestanden"
+ "{n} files": "{n} bestanden",
+ "Filter": "Filter",
+ "Clear": "Wissen",
+ "No items match the filter.": "Geen items voldoen aan het filter.",
+ "{part} of {whole}": "{part} van {whole}",
+ "Ready-made filters": "Kant-en-klare filters",
+ "Larger than {size}": "Groter dan {size}",
+ "Older than a year": "Ouder dan een jaar",
+ "Without ZIP files": "Zonder ZIP-bestanden",
+ "Not understood: {words}": "Niet begrepen: {words}",
+ "Only what matches the filter is shown.": "Alleen wat aan het filter voldoet, wordt getoond.",
+ "Show everything": "Alles tonen",
+ "Copy the whole list": "Hele lijst kopiëren",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "‘{name}’ bevat ook {items} ({size}) die het filter verbergt. Die gaan dan mee. Toon eerst alles en verwijder daarna.",
+ "This folder holds more than you see": "Deze map bevat meer dan je ziet",
+ "Copy the {n} shown": "De {n} getoonde kopiëren"
 }

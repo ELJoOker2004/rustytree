@@ -57,6 +57,63 @@ pub fn extension(name: &[u8]) -> Option<&[u8]> {
     (dot > 0 && dot + 1 < name.len()).then(|| &name[dot + 1..])
 }
 
+/// The extensions a word of a search names (`kind:video`): rustyfiles' own words and lists (its crates/rf-app/src/search_kinds.rs and
+/// icons.rs), so that both find the same files. They are finer than the colours: here a song is no film.
+pub fn named(word: &str) -> &'static [&'static str] {
+    match word {
+        "picture" | "pictures" | "image" | "images" | "photo" | "photos" | "pic" | "pics" | "resim" | "resimler" | "fotoğraf" | "fotograf"
+        | "görüntü" | "görsel" | "bild" | "bilder" | "foto" | "fotos" | "imagen" | "imagem" | "immagine" | "afbeelding" | "obraz"
+        | "изображение" | "фото" | "صورة" | "صور" => IMAGE,
+        "video" | "videos" | "movie" | "movies" | "film" | "filme" | "vídeo" | "видео" | "wideo" | "فيديو" | "أفلام" | "افلام" => VIDEO,
+        "music" | "audio" | "song" | "songs" | "sound" | "müzik" | "muzik" | "ses" | "şarkı" | "musik" | "música" | "musica" | "musique"
+        | "muziek" | "muzyka" | "музыка" | "صوت" | "صوتيات" | "موسيقى" => AUDIO,
+        "document" | "documents" | "doc" | "docs" | "belge" | "belgeler" | "doküman" | "dokument" | "dokumente" | "documento"
+        | "documentos" | "документ" | "مستند" | "مستندات" | "وثيقة" | "وثائق" => PAPERS,
+        "archive" | "archives" | "zip" | "compressed" | "arşiv" | "arsiv" | "archiv" | "archivo" | "arquivo" | "архив"
+        | "أرشيف" | "ارشيف" | "مضغوط" => ARCHIVE,
+        "program" | "programs" | "app" | "apps" | "exe" | "uygulama" | "programm" | "programme" | "programa" | "программа"
+        | "تطبيق" | "تطبيقات" | "برنامج" | "برامج" => PROGRAM,
+        "code" | "kod" | "código" | "codigo" | "код" | "كود" | "برمجة" | "شفرة" => CODE,
+        "text" | "txt" | "metin" | "texto" | "texte" | "текст" | "نص" | "نصوص" => TEXT,
+        "spreadsheet" | "spreadsheets" | "sheet" | "table" | "tablo" | "tabelle" | "جدول" | "جداول" => SHEET,
+        "pdf" => &["pdf"],
+        _ => &[],
+    }
+}
+
+const IMAGE: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "bmp", "webp", "tif", "tiff", "ico", "heic", "heif", "hif", "avif", "svg", "psd", "psb", "pdd", "raw",
+    "cr2", "cr3", "nef", "arw", "dng", "jfif", "exr", "jxl", "jxr", "wdp",
+];
+const VIDEO: &[&str] = &[
+    "mp4", "mov", "mkv", "avi", "wmv", "webm", "m4v", "mpg", "mpeg", "flv", "mxf", "braw", "r3d", "m2ts", "mts", "3gp", "prproj", "aep",
+    "drp",
+];
+const AUDIO: &[&str] = &[
+    "mp3", "wav", "flac", "aac", "ogg", "m4a", "wma", "opus", "aiff", "aif", "mid",
+];
+const ARCHIVE: &[&str] = &[
+    "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab", "iso", "img", "vhd", "vhdx",
+];
+const PROGRAM: &[&str] = &[
+    "exe", "msi", "appx", "msix", "dll", "sys", "lnk", "url", "com", "scr",
+];
+const CODE: &[&str] = &[
+    "rs", "c", "h", "cpp", "hpp", "cs", "js", "jsx", "ts", "tsx", "py", "go", "java", "kt", "swift", "rb", "php", "html", "htm", "css",
+    "scss", "json", "toml", "yaml", "yml", "xml", "sh", "ps1", "bat", "cmd", "lua", "sql", "vue", "svelte", "dart", "zig", "mjs", "cjs",
+    "ini", "cfg", "lock",
+];
+const TEXT: &[&str] = &[
+    "txt", "md", "log", "nfo", "srt", "vtt",
+];
+const SHEET: &[&str] = &[
+    "xls", "xlsx", "csv", "ods", "numbers",
+];
+const PAPERS: &[&str] = &[
+    "doc", "docx", "odt", "rtf", "udf", "pages", "ppt", "pptx", "key", "odp", "xls", "xlsx", "csv", "ods", "numbers", "pdf", "txt", "md",
+    "log", "nfo", "srt", "vtt",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

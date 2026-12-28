@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use rustytree_scan::map::{self, Look, Rect, What};
-use rustytree_scan::{Method, Metric, Options, Scan, State, Tree, stats, Total};
+use rustytree_scan::{Filter, Method, Metric, Options, Scan, State, Tree, stats, Total};
 
 struct Temp(PathBuf);
 impl Temp {
@@ -56,9 +56,9 @@ fn totals_are_what_lies_below() {
     assert_eq!(t.state(id(&t, "empty")), Some(State::Listed));
     assert!(t.children(id(&t, "empty")).is_empty() && t.children(crab).is_empty());
 
-    let big = stats::largest(&t, 0, 2, Metric::Size);
+    let big = stats::largest(&t, &t.totals(), 0, 2, Metric::Size);
     assert_eq!(big.iter().map(|b| (t.name(b.0).into_owned(), b.1)).collect::<Vec<_>>(), [("c.mp4".into(), 70_000), ("b.bin".into(), 5000)]);
-    let ext = stats::extensions(&t, 0);
+    let ext = stats::extensions(&t, &t.totals(), 0);
     assert_eq!((ext[0].0.as_str(), ext[2].0.as_str(), ext[2].2.files, ext[2].2.size), ("mp4", "txt", 2, 1010));
 }
 
@@ -224,7 +224,7 @@ fn what_was_deleted_leaves_the_numbers() {
     t.forget(b);
     let all = t.totals();
     assert_eq!((all.root().size, all.root().files, all.root().dirs), (1, 1, 1));
-    assert_eq!(stats::largest(&t, 0, 9, Metric::Size).len(), 1);
+    assert_eq!(stats::largest(&t, &t.totals(), 0, 9, Metric::Size).len(), 1);
 }
 
 /// A sparse file, such as a virtual disk, is long and may hold next to nothing: the size on disk says what it really takes.
@@ -244,4 +244,54 @@ fn a_sparse_file_takes_on_the_disk_what_it_holds() {
     let all = t.total(0, &t.totals());
     assert_eq!(all.size, LEN + 100_000);
     assert!((100_000..1 << 20).contains(&all.alloc), "{} bytes on the disk", all.alloc);
+}
+
+/// With a filter every number, list and tile is about the files that pass, and what it hides is counted before a folder goes.
+#[test]
+fn a_filter_shows_only_what_passes() {
+    let d = Temp::new("filter");
+    d.file("holidays/a.mp4", 5000);
+    d.file("holidays/b.jpg", 300);
+    d.file("holidays/deep/c.jpg", 200);
+    d.file("work/film.mp4", 1000);
+    d.file("work/old copy/film.mp4", 900);
+    d.file("work/notes.txt", 40);
+    d.file("top.mp4", 7);
+    fs::hard_link(d.0.join("top.mp4"), d.0.join("work/top too.mp4")).unwrap();
+    let t = scan(&d.0);
+    let none = |_, _, _| None;
+    let of = |text: &str| t.totals_of(&Filter::parse(text, &none));
+    let r = |text: &str| { let r = of(text).root(); (r.files, r.size, r.dirs, r.largest) };
+    let all = t.totals().root();
+    assert_eq!((all.files, all.size, all.dirs), (7, 7447, 4));
+    assert_eq!(r(""), (7, 7447, 4, 5000), "an empty filter changes nothing");
+    assert_eq!(r("ext:mp4"), (4, 6907, 3, 5000));
+    assert_eq!(r("holidays"), (3, 5500, 2, 5000), "a folder's name takes what is in it");
+    assert_eq!(r("holidays ext:jpg"), (2, 500, 2, 300));
+    assert_eq!(r("ext:mp4 -copy size:>900"), (2, 6000, 2, 5000));
+    assert_eq!(r("nowhere"), (0, 0, 0, 0));
+
+    let mp4 = of("ext:mp4");
+    let one = |rel: &str| t.total(id(&t, rel), &mp4);
+    assert_eq!((one("holidays").size, one("holidays").files, one("holidays/b.jpg").size, one("holidays/deep").size), (5000, 1, 0, 0));
+    let shown = |rel: &str| mp4.shows(&t, id(&t, rel));
+    assert!(shown("holidays") && shown("holidays/a.mp4") && shown("work/old copy") && !shown("holidays/b.jpg") && !shown("holidays/deep") && !shown("work/notes.txt"));
+    let big = stats::largest(&t, &mp4, 0, 9, Metric::Size);
+    assert_eq!(big.iter().map(|b| b.1).collect::<Vec<_>>(), [5000, 1000, 900, 7]);
+    let ext = stats::extensions(&t, &mp4, 0);
+    assert_eq!(ext.iter().map(|e| (&*e.0, e.2.files, e.2.size)).collect::<Vec<_>>(), [("mp4", 4, 6907)]);
+    let tiles = map::layout(&t, &mp4, 0, Rect::new(0., 0., 800., 600.), Metric::Size, &Look::default());
+    assert!(tiles.iter().all(|x| shown_tile(&t, &mp4, x.node)) && tiles.iter().any(|x| x.node == id(&t, "holidays/a.mp4")));
+
+    assert_eq!(t.hidden_in(id(&t, "holidays"), &mp4), (2, 500));
+    assert_eq!(t.hidden_in(id(&t, "work/old copy"), &mp4), (0, 0));
+    assert_eq!(t.hidden_in(0, &t.totals()), (0, 0));
+    // what is deleted is not shown again
+    t.forget(id(&t, "holidays/a.mp4"));
+    let after = of("ext:mp4");
+    assert_eq!((after.root().size, after.shows(&t, id(&t, "holidays")), t.hidden_in(id(&t, "holidays"), &after)), (1907, false, (2, 500)));
+}
+
+fn shown_tile(t: &Tree, totals: &rustytree_scan::Totals, node: u32) -> bool {
+    totals.shows(t, node)
 }

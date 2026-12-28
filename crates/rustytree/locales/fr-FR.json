@@ -129,5 +129,20 @@
  "Access denied": "Accès refusé",
  "Scan time: {s} s": "Durée de l'analyse : {s} s",
  "1 file": "1 fichier",
- "{n} files": "{n} fichiers"
+ "{n} files": "{n} fichiers",
+ "Filter": "Filtrer",
+ "Clear": "Effacer",
+ "No items match the filter.": "Aucun élément ne correspond au filtre.",
+ "{part} of {whole}": "{part} sur {whole}",
+ "Ready-made filters": "Filtres prêts à l’emploi",
+ "Larger than {size}": "Plus de {size}",
+ "Older than a year": "Plus d’un an",
+ "Without ZIP files": "Sans fichiers ZIP",
+ "Not understood: {words}": "Non compris : {words}",
+ "Only what matches the filter is shown.": "Seul ce qui correspond au filtre est affiché.",
+ "Show everything": "Tout afficher",
+ "Copy the whole list": "Copier toute la liste",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "« {name} » contient aussi {items} ({size}) que le filtre masque. Ils partiraient avec. Affichez d’abord tout, puis supprimez.",
+ "This folder holds more than you see": "Ce dossier contient plus que ce que vous voyez",
+ "Copy the {n} shown": "Copier les {n} affichés"
 }

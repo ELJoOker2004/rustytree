@@ -129,5 +129,20 @@
  "Access denied": "அணுகல் மறுக்கப்பட்டது",
  "Scan time: {s} s": "ஆராய்ந்த நேரம்: {s} வி",
  "1 file": "1 கோப்பு",
- "{n} files": "{n} கோப்புகள்"
+ "{n} files": "{n} கோப்புகள்",
+ "Filter": "வடிகட்டு",
+ "Clear": "அழி",
+ "No items match the filter.": "வடிகட்டிக்குப் பொருந்தும் உருப்படிகள் இல்லை.",
+ "{part} of {whole}": "{part} / {whole}",
+ "Ready-made filters": "தயார் வடிகட்டிகள்",
+ "Larger than {size}": "{size}-ஐ விடப் பெரியவை",
+ "Older than a year": "ஓர் ஆண்டுக்கும் பழையவை",
+ "Without ZIP files": "ZIP கோப்புகள் இல்லாமல்",
+ "Not understood: {words}": "புரியவில்லை: {words}",
+ "Only what matches the filter is shown.": "வடிகட்டிக்குப் பொருந்துபவை மட்டுமே காட்டப்படுகின்றன.",
+ "Show everything": "அனைத்தையும் காட்டு",
+ "Copy the whole list": "முழுப் பட்டியலையும் நகலெடு",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” இல் வடிகட்டி மறைக்கும் {items} ({size}) உள்ளன. அவையும் உடன் செல்லும். முதலில் அனைத்தையும் காட்டி, பிறகு நீக்கவும்.",
+ "This folder holds more than you see": "இந்தக் கோப்புறையில் நீங்கள் பார்ப்பதை விட அதிகம் உள்ளது",
+ "Copy the {n} shown": "காட்டப்படும் {n}-ஐ நகலெடு"
 }

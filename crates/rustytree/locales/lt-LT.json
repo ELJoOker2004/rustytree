@@ -129,5 +129,20 @@
  "Access denied": "Prieiga uždrausta",
  "Scan time: {s} s": "Nuskaitymo laikas: {s} s",
  "1 file": "1 failas",
- "{n} files": "{n} failų"
+ "{n} files": "{n} failų",
+ "Filter": "Filtras",
+ "Clear": "Aišku",
+ "No items match the filter.": "Filtrui neatitinka jokie elementai.",
+ "{part} of {whole}": "{part} iš {whole}",
+ "Ready-made filters": "Paruošti filtrai",
+ "Larger than {size}": "Didesni nei {size}",
+ "Older than a year": "Senesni nei metai",
+ "Without ZIP files": "Be ZIP failų",
+ "Not understood: {words}": "Nesuprasta: {words}",
+ "Only what matches the filter is shown.": "Rodoma tik tai, kas atitinka filtrą.",
+ "Show everything": "Rodyti viską",
+ "Copy the whole list": "Kopijuoti visą sąrašą",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}“ dar yra {items} ({size}), kuriuos filtras slepia. Jie iškeliautų kartu. Pirmiausia parodykite viską, tada trinkite.",
+ "This folder holds more than you see": "Šiame aplanke yra daugiau, nei matote",
+ "Copy the {n} shown": "Kopijuoti rodomus ({n})"
 }

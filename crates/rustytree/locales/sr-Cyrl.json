@@ -129,5 +129,20 @@
  "Access denied": "Забрањен приступ",
  "Scan time: {s} s": "Време скенирања: {s} с",
  "1 file": "1 датотека",
- "{n} files": "{n} датотека"
+ "{n} files": "{n} датотека",
+ "Filter": "Филтер",
+ "Clear": "Очисти",
+ "No items match the filter.": "Нема ставки које одговарају филтеру.",
+ "{part} of {whole}": "{part} од {whole}",
+ "Ready-made filters": "Готови филтери",
+ "Larger than {size}": "Веће од {size}",
+ "Older than a year": "Старије од годину дана",
+ "Without ZIP files": "Без ZIP датотека",
+ "Not understood: {words}": "Није јасно: {words}",
+ "Only what matches the filter is shown.": "Приказано је само оно што одговара филтеру.",
+ "Show everything": "Прикажи све",
+ "Copy the whole list": "Копирај цео списак",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}“ садржи и {items} ({size}) које филтер скрива. Отишле би заједно с њом. Прво прикажите све, па бришите.",
+ "This folder holds more than you see": "У овој фасцикли има више него што видите",
+ "Copy the {n} shown": "Копирај приказане ({n})"
 }

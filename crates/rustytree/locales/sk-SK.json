@@ -129,5 +129,20 @@
  "Access denied": "Prístup zakázaný",
  "Scan time: {s} s": "Čas skenovania: {s} s",
  "1 file": "1 súbor",
- "{n} files": "{n} súborov"
+ "{n} files": "{n} súborov",
+ "Filter": "Filter",
+ "Clear": "Zmazať",
+ "No items match the filter.": "Filtru nezodpovedajú žiadne položky.",
+ "{part} of {whole}": "{part} z {whole}",
+ "Ready-made filters": "Hotové filtre",
+ "Larger than {size}": "Väčšie ako {size}",
+ "Older than a year": "Staršie ako rok",
+ "Without ZIP files": "Bez súborov ZIP",
+ "Not understood: {words}": "Nezrozumiteľné: {words}",
+ "Only what matches the filter is shown.": "Zobrazené je len to, čo zodpovedá filtru.",
+ "Show everything": "Zobraziť všetko",
+ "Copy the whole list": "Kopírovať celý zoznam",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}“ obsahuje aj {items} ({size}), ktoré filter skrýva. Zmizli by spolu s ním. Najprv zobrazte všetko, potom mažte.",
+ "This folder holds more than you see": "V tomto priečinku je viac, ako vidíte",
+ "Copy the {n} shown": "Kopírovať zobrazené ({n})"
 }

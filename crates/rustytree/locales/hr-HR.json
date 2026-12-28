@@ -129,5 +129,20 @@
  "Access denied": "Pristup odbijen",
  "Scan time: {s} s": "Vrijeme skeniranja: {s} s",
  "1 file": "1 datoteka",
- "{n} files": "{n} datoteka"
+ "{n} files": "{n} datoteka",
+ "Filter": "Filtriraj",
+ "Clear": "Očisti",
+ "No items match the filter.": "Nijedna stavka ne odgovara filtru.",
+ "{part} of {whole}": "{part} od {whole}",
+ "Ready-made filters": "Gotovi filtri",
+ "Larger than {size}": "Veće od {size}",
+ "Older than a year": "Starije od godinu dana",
+ "Without ZIP files": "Bez ZIP datoteka",
+ "Not understood: {words}": "Nije jasno: {words}",
+ "Only what matches the filter is shown.": "Prikazano je samo ono što odgovara filtru.",
+ "Show everything": "Prikaži sve",
+ "Copy the whole list": "Kopiraj cijeli popis",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}” sadrži i {items} ({size}) koje filtar skriva. Otišle bi zajedno s njom. Najprije prikažite sve, pa brišite.",
+ "This folder holds more than you see": "U ovoj mapi ima više nego što vidite",
+ "Copy the {n} shown": "Kopiraj prikazane ({n})"
 }

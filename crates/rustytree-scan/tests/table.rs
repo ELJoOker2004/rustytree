@@ -107,7 +107,7 @@ fn a_table_in_pieces_is_read_whole() {
             let r = t.totals().root();
             assert_eq!((r.files, r.dirs, s.records, s.orphans, s.torn, r.waiting), (files, dirs, N, 0, 0, 0), "{threads} threads, {s:?}, {r:?}");
             // which name of a file counts does not depend on the threads
-            let big: Vec<_> = rustytree_scan::stats::largest(&t, 0, 200, Metric::Size).iter().map(|b| t.path(b.0)).collect();
+            let big: Vec<_> = rustytree_scan::stats::largest(&t, &t.totals(), 0, 200, Metric::Size).iter().map(|b| t.path(b.0)).collect();
             let sizes = (r.size, r.alloc, {let mut p = big; p.sort(); p.truncate(20); p.len()});
             assert_eq!(*same.get_or_insert(sizes), sizes);
         }

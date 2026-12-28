@@ -7,8 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Div, DragMoveEvent, FocusHandle, FontWeight, Hsla, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, NavigationDirection, Pixels,
+use gpui::{AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Div, DragMoveEvent, Entity, FocusHandle, FontWeight, Hsla, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, NavigationDirection, Pixels,
     Point, ScrollHandle, ScrollStrategy, SharedString, Stateful, UniformListScrollHandle, Window, WindowBackgroundAppearance, canvas, div, px, relative, uniform_list};
+use rf_ui::input::{Input, InputEvent, InputState};
 use rf_ui::scrollbar::{Scrollbar, ScrollbarMode};
 use rf_ui::title_bar::{Labels, Surface, TitleBar};
 use rf_ui::{Icon, IconName as I, h_flex, v_flex};
@@ -16,7 +17,7 @@ use rustytree_scan::dupes::Step;
 use rustytree_scan::map::{self, What};
 use rustytree_scan::same::Same;
 use rustytree_scan::watch::Watch;
-use rustytree_scan::{Kind, Method, NodeId, Options, Outcome, Scan, State, Tree};
+use rustytree_scan::{Filter, Kind, Method, NodeId, Options, Outcome, Scan, State, Tree};
 
 use crate::age::Age;
 use crate::copies::{self, Copies, Line, Moving};
@@ -25,6 +26,7 @@ use crate::lang::{self, LANGS, say};
 use crate::look::{self, Look};
 use crate::model::{self, Ask, Model, Row, Tab};
 use crate::paint::{self, Map};
+use crate::ready;
 use crate::recycle::{self, Checked, No};
 use crate::settings::{By, COLORS, Column, Paint, Settings};
 use crate::text;
@@ -91,11 +93,15 @@ pub fn set_theme(l: &Look, cx: &mut App) {
 enum Over {
     Drives,
     Settings,
+    /// The ready-made filters, under the field.
+    Filters,
     Menu { node: NodeId, at: Point<Pixels>, in_map: bool },
     /// It is being looked at whether the Recycle Bin takes it.
     Check(NodeId),
     /// `true`: asked again, because it changed since the first question.
     Delete(NodeId, Rc<Checked>, bool),
+    /// A folder that is not moved: the filter hides so many files in it, of that size.
+    Hidden(NodeId, u64, u64),
     /// Whether the marked copies go to the bin: how many, and what that frees.
     DeleteCopies(u64, u64),
     Problem(SharedString),
@@ -190,6 +196,19 @@ pub struct View {
     /// A row to bring into sight once it is there.
     seek: Option<NodeId>,
     tab: Tab,
+    /// Where the filter is written, what stands there, and whether it is being written.
+    field: Entity<InputState>,
+    wanted: String,
+    typing: bool,
+    /// The word in the empty field.
+    named: &'static str,
+    /// What it asks for; `None` when that is nothing.
+    filter: Option<Arc<Filter>>,
+    /// Its words that nobody can make sense of.
+    odd: Vec<String>,
+    /// The window's width, and where the field is in it.
+    wide: f32,
+    field_at: Bounds<Pixels>,
     area: Bounds<Pixels>,
     /// Pixels of the screen for each one here: 1.25 at 125%.
     scale: f32,
@@ -212,6 +231,32 @@ impl View {
         window.focus(&focus, cx);
         let look = first_look(&a, cx);
         let glass = lay_material(&look, window);
+        let field = cx.new(|cx| {
+            let mut f = InputState::new(window, cx);
+            f.set_context_menu_enabled(false);
+            f
+        });
+        cx.subscribe_in(&field, window, |v, field, e: &InputEvent, _, cx| {
+            match e {
+                InputEvent::Change => {
+                    let text = field.read(cx).value().to_string();
+                    // (written by hand: the list would only lie over what it finds)
+                    if text != v.wanted && matches!(v.over, Some(Over::Filters)) {
+                        v.over = None;
+                    }
+                    v.filter_by(text, cx);
+                }
+                InputEvent::Focus => {
+                    v.typing = true;
+                    if v.over.is_none() {
+                        v.over = Some(Over::Filters);
+                    }
+                }
+                InputEvent::Blur => v.typing = false,
+                InputEvent::PressEnter { .. } => {}
+            }
+            cx.notify();
+        }).detach();
         let mut v = View {
             admin: win::is_admin(),
             menu: false,
@@ -252,6 +297,14 @@ impl View {
             pointer: Point::default(),
             seek: None,
             tab: Tab::Map,
+            field,
+            wanted: String::new(),
+            typing: false,
+            named: "",
+            filter: None,
+            odd: Vec::new(),
+            wide: 1320.,
+            field_at: Bounds::default(),
             area: Bounds::default(),
             scale: window.scale_factor(),
             over: None,
@@ -534,7 +587,7 @@ impl View {
         let text = self.look.text;
         let look = map::Look { header: 20. * text, deepest: s.depth, gaps: s.gaps, pixel: 1. / self.scale, ..Default::default() };
         let area = (f32::from(self.area.size.width), f32::from(self.area.size.height));
-        let ask = Ask { tree, view: self.view, open: self.open.clone(), open_files: self.open_files.clone(), sort: s.sort, descending: s.descending, metric: s.by.metric(), flat: s.files_alone(), area, look, tab: self.tab };
+        let ask = Ask { tree, view: self.view, open: self.open.clone(), open_files: self.open_files.clone(), sort: s.sort, descending: s.descending, metric: s.by.metric(), flat: s.files_alone(), area, look, tab: self.tab, filter: self.filter.clone() };
         Some((ask, area))
     }
 
@@ -547,6 +600,55 @@ impl View {
         // (into a folder and out of it that folder grows or shrinks; for anything else the tiles go to their new places)
         self.flow = if moves { into(drawn.clone()).or_else(|| Flow::new(drawn, &m.tiles, now)) } else { None }.map(Rc::new);
         (self.model_area, self.model, self.model_view) = (area, Rc::new(m), view);
+        self.sift_copies();
+    }
+
+    // ---- the filter
+
+    /// Takes the text of the field.
+    fn filter_by(&mut self, text: String, cx: &mut Context<Self>) {
+        if self.wanted == text {
+            return;
+        }
+        let f = Filter::parse(&text, &win::day_start);
+        (self.wanted, self.odd) = (text, f.odd.clone());
+        let now = (!f.is_empty()).then(|| Arc::new(f));
+        if self.filter != now {
+            self.filter = now;
+            self.hover = None;
+            self.rows.scroll_to_item(0, ScrollStrategy::Top);
+            self.list.scroll_to_item(0, ScrollStrategy::Top);
+            self.copies_list.scroll_to_item(0, ScrollStrategy::Top);
+            self.ask(cx);
+        }
+        cx.notify();
+    }
+
+    fn write_filter(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.field.update(cx, |f, cx| f.set_value(text.clone(), window, cx));
+        self.filter_by(text, cx);
+    }
+
+    fn show_everything(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_filter(String::new(), window, cx);
+        window.focus(&self.focus, cx);
+    }
+
+    fn sift_copies(&mut self) {
+        if let Some(t) = self.tree.clone() {
+            let m = self.model.clone();
+            self.copies.sift(|n| m.totals.shows(&t, n));
+        }
+    }
+
+    /// The files in a folder that the filter hides, and their size: they would go to the bin with it, unseen.
+    fn hidden_in(&self, n: NodeId) -> Option<(u64, u64)> {
+        let t = self.tree.as_ref().filter(|t| t.is_dir(n))?;
+        Some(t.hidden_in(n, &self.model.totals)).filter(|h| h.0 > 0)
+    }
+
+    fn is_none_found(&self) -> bool {
+        self.model.whole.is_some_and(|w| w.files > 0) && self.model.shown.files == 0 && self.scan.is_none()
     }
 
     // ---- changes from outside
@@ -803,6 +905,10 @@ impl View {
     /// Looks whether the Recycle Bin takes it, and then asks the user, or says why not.
     fn ask_delete(&mut self, n: NodeId, cx: &mut Context<Self>) {
         let Some(t) = self.tree.clone().filter(|_| self.can_delete(n)) else { return };
+        if let Some((files, size)) = self.hidden_in(n) {
+            self.over = Some(Over::Hidden(n, files, size));
+            return cx.notify();
+        }
         self.over = Some(Over::Check(n));
         let (path, id, dir, asked) = (t.path(n), t.file_id(n), t.is_dir(n), self.age.now());
         cx.spawn(async move |this, cx| {
@@ -823,6 +929,11 @@ impl View {
 
     fn delete(&mut self, n: NodeId, what: &Checked, cx: &mut Context<Self>) {
         let Some(t) = self.tree.clone().filter(|_| self.can_delete(n)) else { return };
+        // (the filter can have changed under the question)
+        if let Some((files, size)) = self.hidden_in(n) {
+            self.over = Some(Over::Hidden(n, files, size));
+            return cx.notify();
+        }
         (self.deleting, self.over) = (true, None);
         let (what, number) = (what.clone(), self.number);
         let path = t.path(n);
@@ -879,6 +990,9 @@ impl View {
                         return true;
                     }
                     let ended = v.copies.look();
+                    if ended {
+                        v.sift_copies();
+                    }
                     if ended && v.copies.found().is_none_or(|f| f.cancelled) {
                         v.copies.note = Some(say("The search was stopped.").into());
                     }
@@ -965,8 +1079,30 @@ impl View {
         self.hover = None;
     }
 
-    fn key(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) {
+    fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
+        if k.key == "f" && k.modifiers.control && !k.modifiers.alt && !k.modifiers.shift && self.tree.is_some() && matches!(self.over, None | Some(Over::Filters)) {
+            return self.field.update(cx, |f, cx| {
+                f.focus(window, cx);
+                f.select_all(window, cx);
+            });
+        }
+        // (what is typed in the field is none of the window's keys)
+        if self.typing {
+            match k.key.as_str() {
+                "escape" | "f5" => {}
+                "enter" | "down" => {
+                    if matches!(self.over, Some(Over::Filters)) {
+                        self.over = None;
+                    }
+                    window.focus(&self.focus, cx);
+                    if k.key == "enter" {
+                        return cx.notify();
+                    }
+                }
+                _ => return,
+            }
+        }
         // (also while the settings are open, where most of them are changed; not under a question)
         if k.key == "z" && k.modifiers.control && !k.modifiers.alt && !k.modifiers.shift && matches!(self.over, None | Some(Over::Settings)) {
             return self.undo(cx);
@@ -988,6 +1124,7 @@ impl View {
         };
         match key {
             "f5" => return self.scan_again(cx),
+            "escape" if self.typing || !self.wanted.is_empty() => return self.show_everything(window, cx),
             "backspace" => return self.back(cx),
             "left" if k.modifiers.alt => return self.back(cx),
             "up" if k.modifiers.alt => return self.up(cx),
@@ -1103,7 +1240,11 @@ impl View {
                 .child(div().id(("crumb", i)).min_w_0().px(px(5.)).py(px(2.)).rounded(px(5.)).whitespace_nowrap().text_ellipsis().overflow_hidden().max_w(px(320.)).text_color(if last { l.ink } else { l.ink2 })
                     .when(last, |d| d.font_weight(FontWeight::SEMIBOLD)).when(!last, |d| d.hover(|s| s.bg(l.hover)).on_click(cx.listener(move |v, _, _, cx| v.enter(n, cx)))).child(name))
         });
-        let shown = &self.model.shown;
+        let (shown, whole, room) = (&self.model.shown, &self.model.whole, self.wide / l.text);
+        let part = |s: String| div().when(whole.is_some(), |d| d.text_color(l.accent)).child(s);
+        let sums = h_flex().gap(px(4.))
+            .when(room >= 860., |d| d.child(part(whole.map_or_else(|| text::size(shown.size), |w| text::part_of(&text::size(shown.size), &text::size(w.size))))))
+            .when(room >= 1100., |d| d.child("·").child(whole.map_or_else(|| text::files(shown.files as u64), |w| text::files_of(shown.files as u64, w.files as u64))));
         h_flex().flex_shrink_0().h(self.px(46.)).px(px(10.)).gap(px(4.))
             .child(self.button("back", Some(I::ArrowLeft.along_reading(gpui::layout_rtl())), "", !self.history.is_empty()).tooltip(Self::tip(say("Back"))).on_click(cx.listener(|v, _, _, cx| v.back(cx))))
             .child(self.button("up", Some(I::ArrowUp), "", self.view != 0).tooltip(Self::tip(say("Up to the parent folder"))).on_click(cx.listener(|v, _, _, cx| v.up(cx))))
@@ -1116,20 +1257,73 @@ impl View {
                 })))
             .child(h_flex().flex_1().min_w_0().h(self.px(32.)).px(px(8.)).rounded(px(7.)).bg(l.hover).border_1().border_color(l.divider).overflow_hidden()
                 .child(h_flex().flex_1().min_w_0().overflow_hidden().children(crumbs))
-                .child(div().flex_shrink_0().pl(px(10.)).pr(px(4.)).text_color(l.ink3).whitespace_nowrap().child(h_flex().gap(px(4.)).child(text::size(shown.size)).child("·").child(text::files(shown.files as u64)))))
+                .child(div().flex_shrink_0().pl(px(10.)).pr(px(4.)).text_color(l.ink3).whitespace_nowrap().child(sums)))
+            .child(self.filter_field(cx))
             .child(if self.scan.is_some() {
                 self.button("stop", Some(I::CircleX), say("Stop"), true).on_click(cx.listener(|v, _, _, cx| {
                     v.scan.iter().for_each(|s| s.cancel());
                     cx.notify();
                 }))
             } else {
-                self.button("again", Some(I::RefreshCw), say("Scan again"), true).on_click(cx.listener(|v, _, _, cx| v.scan_again(cx)))
+                // (in a narrow window the word goes first)
+                self.button("again", Some(I::RefreshCw), if room >= 1000. { say("Scan again") } else { "" }, true).when(room < 1000., |d| d.tooltip(Self::tip(say("Scan again")))).on_click(cx.listener(|v, _, _, cx| v.scan_again(cx)))
             })
             .child(self.button("settings", Some(I::Settings), "", true).tooltip(Self::tip(say("Settings"))).on_click(cx.listener(|v, _, _, cx| {
                 v.over = if matches!(v.over, Some(Over::Settings)) { None } else { Some(Over::Settings) };
                 cx.notify();
             })))
             .child(self.choice("by", &[(By::Size, say("Size")), (By::OnDisk, say("On disk")), (By::Files, say("Files"))], s.by, |v, x, cx| v.set(|s| s.by = x, cx), cx))
+    }
+
+    fn filter_field(&self, cx: &Context<Self>) -> Div {
+        let l = &self.look;
+        let room = self.wide / l.text;
+        let ink = if self.filter.is_some() { l.accent } else { l.ink3 };
+        let wide = if room >= 1150. { 270. } else if room >= 900. { 200. } else { 140. };
+        let this = cx.entity();
+        let probe = canvas(move |b, _, cx| this.update(cx, |v, _| v.field_at = b), |_, _, _, _| {}).absolute().size_full();
+        h_flex().relative().flex_shrink_0().w(self.px(wide)).h(self.px(32.)).rounded(px(7.)).bg(l.hover).border_1().border_color(if self.typing || self.filter.is_some() { l.accent } else { l.divider }).overflow_hidden().child(probe)
+            .child(h_flex().id("filters").flex_shrink_0().h_full().pl(px(8.)).pr(px(2.)).gap(px(2.)).hover(|s| s.bg(l.hover)).tooltip(Self::tip(say("Ready-made filters")))
+                .child(Icon::new(I::ListFilter).size(self.px(15.)).text_color(ink)).child(Icon::new(I::ChevronDown).size(px(11.)).text_color(l.ink3))
+                // (the caret stays in the field)
+                .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                })
+                .on_click(cx.listener(|v, _, _, cx| {
+                    v.over = if matches!(v.over, Some(Over::Filters)) { None } else { Some(Over::Filters) };
+                    cx.notify();
+                })))
+            .child(div().flex_1().min_w_0().child(Input::new(&self.field, |_, _, _, _| {}).appearance(false).clear_button(say("Clear")).px(px(4.)).text_size(self.px(13.))))
+    }
+
+    /// The ready-made filters: several can be on, and the list stays open.
+    fn filters(&self, cx: &Context<Self>) -> Div {
+        let l = &self.look;
+        self.panel().w(self.px(300.)).p(px(5.)).child(div().px(px(10.)).pt(px(6.)).pb(px(4.)).text_color(l.ink3).text_size(self.px(12.)).child(say("Ready-made filters")))
+            .children(ready::list(win::today()).into_iter().enumerate().map(|(i, (name, word))| {
+                let on = ready::is_on(&self.wanted, &word);
+                h_flex().id(("ready", i)).w_full().h(self.px(30.)).px(px(10.)).gap(px(10.)).rounded(px(6.)).whitespace_nowrap().hover(|s| s.bg(l.hover))
+                    .child(div().size(self.px(17.)).flex_shrink_0().flex().items_center().justify_center().rounded(px(4.)).border_1().border_color(if on { l.accent } else { l.ink3 })
+                        .when(on, |d| d.bg(l.accent).child(Icon::new(I::Check).size(self.px(12.)).text_color(l.on_accent))))
+                    .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().child(name))
+                    .child(div().flex_shrink_0().text_color(l.ink3).text_size(self.px(11.5)).child(word.clone()))
+                    .on_click(cx.listener(move |v, _, window, cx| v.write_filter(ready::switch(&v.wanted, &word), window, cx)))
+            }))
+    }
+
+    /// Under the tree while a filter is on: that this is not all, and the way back.
+    fn filter_note(&self, cx: &Context<Self>) -> Option<Div> {
+        let l = &self.look;
+        let odd = (!self.odd.is_empty()).then(|| say("Not understood: {words}").replace("{words}", &self.odd.join(" ")));
+        if odd.is_none() && self.filter.is_none() {
+            return None;
+        }
+        let what = if self.is_none_found() { say("No items match the filter.") } else { say("Only what matches the filter is shown.") };
+        Some(h_flex().flex_shrink_0().flex_wrap().px(px(12.)).py(px(6.)).gap_x(px(8.)).border_t_1().border_color(l.divider).text_color(l.ink2)
+            .children(odd.map(|s| div().text_color(l.ink).child(s)))
+            .when(self.filter.is_some(), |d| d.child(what)
+                .child(div().id("all-note").text_color(l.accent).hover(|s| s.opacity(0.8)).child(format!("{} (Esc)", say("Show everything"))).on_click(cx.listener(|v, _, window, cx| v.show_everything(window, cx))))))
     }
 
     fn root_name(&self) -> String {
@@ -1269,6 +1463,7 @@ impl View {
         })).size_full().px(px(4.)).track_scroll(&self.rows);
         v_flex().size_full().child(self.heads(&columns, cx))
             .child(div().relative().flex_1().min_h_0().py(px(4.)).child(list).child(Scrollbar::list("rows-bar", &self.rows, ScrollbarMode::Scrolling)))
+            .children(self.filter_note(cx))
     }
 
     // ---- the right side
@@ -1293,6 +1488,8 @@ impl View {
                         .child(self.choice("paint", &self.paints(), s.paint, |v, x, cx| v.set(|s| s.paint = x, cx), cx)))
             });
         let body = match self.tab {
+            t if t != Tab::Copies && self.is_none_found() => v_flex().flex_1().min_h_0().items_center().justify_center().gap(px(10.)).px(px(24.)).child(say("No items match the filter."))
+                .child(self.button("all-none", None, say("Show everything"), true).border_1().border_color(l.border).on_click(cx.listener(|v, _, window, cx| v.show_everything(window, cx)))),
             Tab::Map => v_flex().flex_1().min_h_0().child(self.map(window, cx)).when(!self.is_bare(), |d| d.child(self.legend())),
             Tab::Largest => self.largest(cx),
             Tab::Types => self.types(),
@@ -1503,14 +1700,16 @@ impl View {
             }
             copies::State::Done(f) => f,
         };
-        let has = !found.groups.is_empty();
-        let title = match found.groups.len() {
+        let (listed, wasted) = self.copies.groups().fold((0, 0), |a, (_, g)| (a.0 + 1, a.1 + g.wasted()));
+        let has = listed > 0;
+        let title = match listed {
+            0 if !found.groups.is_empty() => say("No items match the filter."),
             0 if self.copies.moved => say("The copies were moved to the Recycle Bin."),
             0 => say("No duplicates found."),
             1 => say("1 file with copies · {size} could be freed"),
             _ => say("{groups} files with copies · {size} could be freed"),
         };
-        let title = title.replace("{groups}", &text::count(found.groups.len() as u64)).replace("{size}", &text::size(found.groups.iter().map(|g| g.wasted()).sum()));
+        let title = title.replace("{groups}", &text::count(listed)).replace("{size}", &text::size(wasted));
         let skipped = match found.skipped {
             0 => None,
             1 => Some(say("1 file could not be read (in use, no access, online only, or changed)")),
@@ -1613,7 +1812,7 @@ impl View {
             let p = &s.progress;
             div().min_w_0().overflow_hidden().text_ellipsis().child(format!("{} {} · {} · {:.0} s", say("Scanning files…"), text::count(p.entries()), text::size(p.bytes()), self.started.elapsed().as_secs_f32()))
         } else {
-            let n = self.hover.or(self.selected).unwrap_or(self.view);
+            let n = self.hover.or(self.selected).filter(|&n| m.totals.shows(tree, n)).unwrap_or(self.view);
             let t = tree.total(n, &m.totals);
             // (a path reads from left to right in every language: beside words that do not, in one text, it would take their numbers along)
             let path = tree.path(n).to_string_lossy().replace(char::is_control, " ");
@@ -1775,26 +1974,36 @@ impl View {
         let Some(tree) = self.tree.clone() else { return div() };
         let dir = tree.is_dir(node);
         let path = tree.path(node);
-        let line = |id: &'static str, icon: I, name: &'static str| h_flex().id(id).w_full().h(self.px(32.)).px(px(10.)).gap(px(10.)).rounded(px(6.)).whitespace_nowrap().hover(|s| s.bg(l.hover)).child(Icon::new(icon).size(self.px(16.)).text_color(l.ink2)).child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().child(name));
+        let line = |id: &'static str, icon: I, name: SharedString| h_flex().id(id).w_full().h(self.px(32.)).px(px(10.)).gap(px(10.)).rounded(px(6.)).whitespace_nowrap().hover(|s| s.bg(l.hover)).child(Icon::new(icon).size(self.px(16.)).text_color(l.ink2)).child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().child(name));
         let (p1, p2) = (path.clone(), path);
+        // (a list that was cut is not called whole)
+        let listed = self.model.largest.len();
+        let copy_all = if listed < model::LARGEST { say("Copy the whole list").to_string() } else { say("Copy the {n} shown").replace("{n}", &text::count(listed as u64)) };
         self.panel().p(px(5.)).w(self.px(270.))
-            .when(in_map, |d| d.child(line("m-tree", I::ListTree, say("Show in the tree")).on_click(cx.listener(move |v, _, _, cx| {
+            .when(in_map, |d| d.child(line("m-tree", I::ListTree, say("Show in the tree").into()).on_click(cx.listener(move |v, _, _, cx| {
                 v.over = None;
                 v.reveal(node, cx);
             }))))
-            .when(dir && node != self.view, |d| d.child(line("m-only", I::ScanEye, say("Show only this folder")).on_click(cx.listener(move |v, _, _, cx| v.enter(node, cx)))))
-            .when(!self.admin, |d| d.child(line("m-open", I::FolderOpen, say("Show in folder")).on_click(cx.listener(move |v, _, _, cx| {
+            .when(dir && node != self.view, |d| d.child(line("m-only", I::ScanEye, say("Show only this folder").into()).on_click(cx.listener(move |v, _, _, cx| v.enter(node, cx)))))
+            .when(!self.admin, |d| d.child(line("m-open", I::FolderOpen, say("Show in folder").into()).on_click(cx.listener(move |v, _, _, cx| {
                 v.over = None;
                 let p = p1.clone();
                 cx.background_spawn(async move { win::show(&p, dir) }).detach();
                 cx.notify();
             }))))
-            .child(line("m-copy", I::Copy, say("Copy path")).on_click(cx.listener(move |v, _, _, cx| {
+            .child(line("m-copy", I::Copy, say("Copy path").into()).on_click(cx.listener(move |v, _, _, cx| {
                 v.over = None;
                 cx.write_to_clipboard(ClipboardItem::new_string(p2.to_string_lossy().into_owned()));
                 cx.notify();
             })))
-            .when(self.can_delete(node), |d| d.child(div().my(px(4.)).h(px(1.)).bg(l.divider)).child(line("m-del", I::Trash, say("Move to the Recycle Bin")).on_click(cx.listener(move |v, _, _, cx| v.ask_delete(node, cx)))))
+            .when(self.tab == Tab::Largest && in_map, |d| d.child(line("m-list", I::Copy, copy_all.into()).on_click(cx.listener(|v, _, _, cx| {
+                v.over = None;
+                if let Some(t) = &v.tree {
+                    cx.write_to_clipboard(ClipboardItem::new_string(as_table(t, &v.model.largest)));
+                }
+                cx.notify();
+            }))))
+            .when(self.can_delete(node), |d| d.child(div().my(px(4.)).h(px(1.)).bg(l.divider)).child(line("m-del", I::Trash, say("Move to the Recycle Bin").into()).on_click(cx.listener(move |v, _, _, cx| v.ask_delete(node, cx)))))
     }
 
     fn question(&self, title: String, body: String, buttons: Vec<Stateful<Div>>) -> Div {
@@ -1816,6 +2025,9 @@ impl View {
         let below = px(rf_ui_bar() + 44. * self.look.text);
         Some(match over {
             Over::Drives => whole.child(held(at_start(div().absolute(), px(76.)).top(below)).child(self.panel().w(self.px(440.)).child(self.places(cx)))),
+            // (it begins under the bar: the field can be written in while the list is open)
+            Over::Filters => div().absolute().left_0().right_0().bottom_0().top(below).occlude().on_mouse_down(MouseButton::Left, cx.listener(|v, _, _, cx| v.close_over(cx)))
+                .child(held(div().absolute().left(self.field_at.origin.x.min(window.viewport_size().width - self.px(312.)).max(px(4.))).top(px(0.))).child(self.filters(cx))),
             Over::Settings => whole.child(held(at_end(div().absolute(), px(12.)).top(below).bottom(px(12.))).child(self.options(cx))),
             Over::Menu { node, at, in_map } => {
                 let size = window.viewport_size();
@@ -1840,6 +2052,18 @@ impl View {
                         if e.click_count() == 1 {
                             v.delete(n, &c, cx);
                         }
+                    })),
+                ])))
+            }
+            Over::Hidden(n, files, size) => {
+                let name = self.tree.as_ref()?.name(n).into_owned().replace(char::is_control, " ");
+                let what = say("“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.")
+                    .replace("{items}", &text::files(files)).replace("{size}", &text::size(size)).replace("{name}", &name);
+                shade(whole).child(held(div()).child(self.question(say("This folder holds more than you see").into(), what, vec![
+                    self.close("h-no", say("Cancel"), cx),
+                    self.strong_button("h-all", say("Show everything")).on_click(cx.listener(|v, _, window, cx| {
+                        v.over = None;
+                        v.show_everything(window, cx);
                     })),
                 ])))
             }
@@ -1869,6 +2093,12 @@ impl View {
             Over::Problem(p) => shade(whole).child(held(div()).child(self.question("RustyTree".into(), p.to_string(), vec![self.close("p-ok", "OK", cx)]))),
         })
     }
+}
+
+/// The list as a table for a spreadsheet or a letter: the path, the size in bytes and the day.
+fn as_table(t: &Tree, list: &[(NodeId, u64)]) -> String {
+    let all = t.totals();
+    list.iter().map(|&(n, size)| format!("{}\t{size}\t{}\r\n", t.path(n).to_string_lossy().replace(char::is_control, " "), text::date(t.total(n, &all).mtime))).collect()
 }
 
 fn rf_ui_bar() -> f32 {
@@ -1910,6 +2140,13 @@ impl Render for View {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let l = self.look.clone();
         self.age.paint();
+        self.wide = f32::from(window.viewport_size().width);
+        // (the language can change)
+        let name = say("Filter");
+        if self.named != name {
+            self.named = name;
+            self.field.update(cx, |f, cx| f.set_placeholder(name, window, cx));
+        }
         // (frames follow one another only while the tiles are on their way)
         match &self.flow {
             Some(f) if f.at(std::time::Instant::now()).is_some() => window.request_animation_frame(),
@@ -1922,7 +2159,7 @@ impl Render for View {
             content: h_flex().gap(px(9.)).child(mark(window.scale_factor())).child(div().text_color(l.ink2).child("RustyTree")).into_any_element(),
         };
         let mut all = v_flex().size_full().relative().bg(l.window).text_color(l.ink).text_size(self.px(13.)).line_height(relative(1.35))
-            .track_focus(&self.focus).on_key_down(cx.listener(|v, e: &KeyDownEvent, _, cx| v.key(e, cx)))
+            .track_focus(&self.focus).on_key_down(cx.listener(|v, e: &KeyDownEvent, window, cx| v.key(e, window, cx)))
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|v, _, _, cx| v.back(cx)))
             .child(title);
         let failed = matches!(&self.outcome, Some(Err(_)));

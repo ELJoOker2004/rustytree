@@ -129,5 +129,20 @@
  "Access denied": "Acces respins",
  "Scan time: {s} s": "Durata scanării: {s} s",
  "1 file": "1 fișier",
- "{n} files": "{n} fișiere"
+ "{n} files": "{n} fișiere",
+ "Filter": "Filtru",
+ "Clear": "Gol",
+ "No items match the filter.": "Niciun element nu corespunde filtrului.",
+ "{part} of {whole}": "{part} din {whole}",
+ "Ready-made filters": "Filtre gata făcute",
+ "Larger than {size}": "Mai mari de {size}",
+ "Older than a year": "Mai vechi de un an",
+ "Without ZIP files": "Fără fișiere ZIP",
+ "Not understood: {words}": "Neînțeles: {words}",
+ "Only what matches the filter is shown.": "Se afișează doar ce corespunde filtrului.",
+ "Show everything": "Afișează tot",
+ "Copy the whole list": "Copiază toată lista",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}” mai conține {items} ({size}) pe care filtrul le ascunde. Ar pleca odată cu el. Afișați mai întâi tot, apoi ștergeți.",
+ "This folder holds more than you see": "Acest dosar conține mai mult decât vedeți",
+ "Copy the {n} shown": "Copiază cele {n} afișate"
 }

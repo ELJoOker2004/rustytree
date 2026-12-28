@@ -129,5 +129,20 @@
  "Access denied": "تم رفض الوصول",
  "Scan time: {s} s": "مدة الفحص: {s} ث",
  "1 file": "ملف واحد",
- "{n} files": "{n} ملف"
+ "{n} files": "{n} ملف",
+ "Filter": "تصفية",
+ "Clear": "مسح",
+ "No items match the filter.": "لا توجد عناصر تطابق المرشح.",
+ "{part} of {whole}": "{part} من {whole}",
+ "Ready-made filters": "مرشحات جاهزة",
+ "Larger than {size}": "أكبر من {size}",
+ "Older than a year": "أقدم من سنة",
+ "Without ZIP files": "بدون ملفات ZIP",
+ "Not understood: {words}": "غير مفهوم: {words}",
+ "Only what matches the filter is shown.": "يظهر فقط ما يطابق المرشح.",
+ "Show everything": "إظهار الكل",
+ "Copy the whole list": "نسخ القائمة كاملة",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "يحتوي “{name}” أيضًا على {items} ({size}) يخفيها المرشح، وستُنقل معه. أظهر الكل أولًا ثم احذف.",
+ "This folder holds more than you see": "يحتوي هذا المجلد على أكثر مما تراه",
+ "Copy the {n} shown": "نسخ العناصر المعروضة ({n})"
 }

@@ -128,7 +128,7 @@ impl Map {
     }
 
     fn kind(&self, node: u32) -> rustytree_scan::Kind {
-        if self.tree.is_dir(node) { stats::main_kind(&self.tree, node) } else { self.tree.kind(node) }
+        if self.tree.is_dir(node) { stats::main_kind(&self.tree, &self.model.totals, node) } else { self.tree.kind(node) }
     }
 
     pub fn paint(&self, area: Bounds<Pixels>, window: &mut Window, cx: &mut App) {

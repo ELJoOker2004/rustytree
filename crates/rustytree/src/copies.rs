@@ -53,6 +53,9 @@ pub struct Copies {
     /// The folder searched.
     pub folder: NodeId,
     marks: HashSet<NodeId>,
+    /// For each group whether it is listed: with a filter those with a file that passes, whole, for what a copy is shows only beside the
+    /// others. What is not listed is neither marked nor moved.
+    listed: Vec<bool>,
     pub lines: Vec<Line>,
     /// What came of the last action.
     pub note: Option<String>,
@@ -63,7 +66,7 @@ pub struct Copies {
 
 impl Default for Copies {
     fn default() -> Self {
-        Copies { state: State::Before, folder: 0, marks: HashSet::new(), lines: Vec::new(), note: None, moved: false, moving: None }
+        Copies { state: State::Before, folder: 0, marks: HashSet::new(), listed: Vec::new(), lines: Vec::new(), note: None, moved: false, moving: None }
     }
 }
 
@@ -105,13 +108,27 @@ impl Copies {
     }
 
     fn take(&mut self, f: Found) {
+        self.listed = vec![true; f.groups.len()];
         self.state = if f.cancelled && f.groups.is_empty() { State::Before } else { State::Done(f) };
         self.lay();
     }
 
+    /// Lists only the groups with a file that `passes`.
+    pub fn sift(&mut self, passes: impl Fn(NodeId) -> bool) {
+        let State::Done(f) = &self.state else { return };
+        self.listed = f.groups.iter().map(|g| g.files.iter().any(|c| passes(c.node))).collect();
+        let left: HashSet<NodeId> = self.groups().flat_map(|(_, g)| &g.files).map(|c| c.node).collect();
+        self.marks.retain(|n| left.contains(n));
+        self.lay();
+    }
+
+    /// The groups listed, by their numbers in what was found.
+    pub fn groups(&self) -> impl Iterator<Item = (usize, &Group)> {
+        self.found().into_iter().flat_map(|f| f.groups.iter().enumerate()).filter(|(i, _)| self.listed.get(*i) == Some(&true))
+    }
+
     fn lay(&mut self) {
-        let State::Done(f) = &self.state else { return self.lines.clear() };
-        self.lines = f.groups.iter().enumerate().flat_map(|(g, x)| std::iter::once(Line::Head(g)).chain((0..x.files.len()).map(move |i| Line::File(g, i)))).collect();
+        self.lines = self.groups().flat_map(|(g, x)| std::iter::once(Line::Head(g)).chain((0..x.files.len()).map(move |i| Line::File(g, i)))).collect();
     }
 
     pub fn found(&self) -> Option<&Found> {
@@ -134,7 +151,7 @@ impl Copies {
     }
 
     pub fn mark_all(&mut self, newest: bool) {
-        self.marks = self.found().map(|f| f.groups.iter().flat_map(|g| all_but_one(g, newest)).collect()).unwrap_or_default();
+        self.marks = self.groups().flat_map(|(_, g)| all_but_one(g, newest)).collect();
     }
 
     pub fn clear(&mut self) {
@@ -144,7 +161,7 @@ impl Copies {
     /// The marked files, and what is free without them.
     pub fn marked(&self) -> (u64, u64) {
         let mut all = (0, 0);
-        for g in self.found().map_or(&[][..], |f| &f.groups) {
+        for (_, g) in self.groups() {
             for c in g.files.iter().filter(|c| self.is_marked(c.node)) {
                 all.0 += 1;
                 all.1 += if c.frees() { g.size } else { 0 };
@@ -156,7 +173,7 @@ impl Copies {
     /// The groups with something marked, and what it is.
     pub fn to_move(&self) -> Vec<(Group, HashSet<NodeId>)> {
         let of = |g: &Group| g.files.iter().map(|c| c.node).filter(|n| self.is_marked(*n)).collect::<HashSet<_>>();
-        self.found().into_iter().flat_map(|f| &f.groups).map(|g| (g.clone(), of(g))).filter(|x| !x.1.is_empty()).collect()
+        self.groups().map(|(_, g)| (g.clone(), of(g))).filter(|x| !x.1.is_empty()).collect()
     }
 
     /// Leaves out the files that were deleted meanwhile, here or elsewhere in the window; a file without copies is none to list.
@@ -164,7 +181,15 @@ impl Copies {
         let gone = |n: NodeId| std::iter::successors(Some(n), |&n| tree.parent(n)).any(|n| tree.is_gone(n));
         if let State::Done(f) = &mut self.state {
             f.groups.iter_mut().for_each(|g| g.files.retain(|c| !gone(c.node)));
-            f.groups.retain(|g| g.files.len() > 1);
+            // (what is listed stays so)
+            let mut listed = std::mem::take(&mut self.listed).into_iter();
+            f.groups.retain(|g| {
+                let (on, stays) = (listed.next().unwrap_or(true), g.files.len() > 1);
+                if stays {
+                    self.listed.push(on);
+                }
+                stays
+            });
             let left: HashSet<NodeId> = f.groups.iter().flat_map(|g| &g.files).map(|c| c.node).collect();
             self.marks.retain(|n| left.contains(n));
             self.lay();
@@ -294,6 +319,22 @@ mod tests {
         c.clear();
         assert!(!c.toggle(3, 1) && c.toggle(3, 0));
         assert_eq!(c.marked(), (1, 0));
+    }
+
+    #[test]
+    fn a_group_that_the_filter_hides_is_neither_marked_nor_moved() {
+        let mut c = with(vec![Group { size: 30, files: vec![copy(1, 5), copy(2, 9)] }, Group { size: 20, files: vec![copy(3, 5), copy(4, 9)] }, Group { size: 10, files: vec![copy(5, 5), copy(6, 9)] }]);
+        c.mark_all(true);
+        assert_eq!((sorted(&c), c.marked()), (vec![1, 3, 5], (3, 60)));
+        // one copy passes: its group is listed whole, and the marks of the others are gone
+        c.sift(|n| n == 4 || n == 6);
+        assert_eq!((sorted(&c), c.marked(), c.to_move().len()), (vec![3, 5], (2, 30), 2));
+        assert_eq!(c.lines, [Line::Head(1), Line::File(1, 0), Line::File(1, 1), Line::Head(2), Line::File(2, 0), Line::File(2, 1)]);
+        c.mark_all(false);
+        assert_eq!(sorted(&c), [4, 6]);
+        // without the filter they are back, unmarked
+        c.sift(|_| true);
+        assert_eq!((c.lines.len(), sorted(&c)), (9, vec![4, 6]));
     }
 
     #[test]

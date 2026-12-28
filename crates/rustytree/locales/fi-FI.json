@@ -129,5 +129,20 @@
  "Access denied": "Käyttö estetty",
  "Scan time: {s} s": "Skannausaika: {s} s",
  "1 file": "1 tiedosto",
- "{n} files": "{n} tiedostoa"
+ "{n} files": "{n} tiedostoa",
+ "Filter": "Suodata",
+ "Clear": "Tyhjennä",
+ "No items match the filter.": "Mikään kohde ei vastaa suodatinta.",
+ "{part} of {whole}": "{part} / {whole}",
+ "Ready-made filters": "Valmiit suodattimet",
+ "Larger than {size}": "Suurempi kuin {size}",
+ "Older than a year": "Yli vuoden vanhat",
+ "Without ZIP files": "Ilman ZIP-tiedostoja",
+ "Not understood: {words}": "Ei ymmärretty: {words}",
+ "Only what matches the filter is shown.": "Vain suodatinta vastaavat näytetään.",
+ "Show everything": "Näytä kaikki",
+ "Copy the whole list": "Kopioi koko luettelo",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "”{name}” sisältää myös {items} ({size}), jotka suodatin piilottaa. Ne lähtisivät mukana. Näytä ensin kaikki ja poista sitten.",
+ "This folder holds more than you see": "Tässä kansiossa on enemmän kuin näet",
+ "Copy the {n} shown": "Kopioi näkyvät ({n})"
 }

@@ -129,5 +129,20 @@
  "Access denied": "Access denied",
  "Scan time: {s} s": "Scan time: {s} s",
  "1 file": "1 file",
- "{n} files": "{n} files"
+ "{n} files": "{n} files",
+ "Filter": "Filter",
+ "Clear": "Clear",
+ "No items match the filter.": "No items match the filter.",
+ "{part} of {whole}": "{part} of {whole}",
+ "Ready-made filters": "Ready-made filters",
+ "Larger than {size}": "Larger than {size}",
+ "Older than a year": "Older than a year",
+ "Without ZIP files": "Without ZIP files",
+ "Not understood: {words}": "Not understood: {words}",
+ "Only what matches the filter is shown.": "Only what matches the filter is shown.",
+ "Show everything": "Show everything",
+ "Copy the whole list": "Copy the whole list",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.",
+ "This folder holds more than you see": "This folder holds more than you see",
+ "Copy the {n} shown": "Copy the {n} shown"
 }

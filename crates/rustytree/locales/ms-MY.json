@@ -129,5 +129,20 @@
  "Access denied": "Akses Ditolak",
  "Scan time: {s} s": "Masa imbasan: {s} s",
  "1 file": "1 fail",
- "{n} files": "{n} fail"
+ "{n} files": "{n} fail",
+ "Filter": "Penapis",
+ "Clear": "Kosongkan",
+ "No items match the filter.": "Tiada item sepadan dengan penapis.",
+ "{part} of {whole}": "{part} daripada {whole}",
+ "Ready-made filters": "Penapis sedia ada",
+ "Larger than {size}": "Lebih besar daripada {size}",
+ "Older than a year": "Lebih lama daripada setahun",
+ "Without ZIP files": "Tanpa fail ZIP",
+ "Not understood: {words}": "Tidak difahami: {words}",
+ "Only what matches the filter is shown.": "Hanya yang sepadan dengan penapis dipaparkan.",
+ "Show everything": "Paparkan semua",
+ "Copy the whole list": "Salin seluruh senarai",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” juga mengandungi {items} ({size}) yang disembunyikan penapis. Semuanya akan turut dialihkan. Paparkan semua dahulu, kemudian padam.",
+ "This folder holds more than you see": "Folder ini mengandungi lebih daripada yang anda lihat",
+ "Copy the {n} shown": "Salin {n} yang dipaparkan"
 }

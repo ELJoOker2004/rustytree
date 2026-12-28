@@ -129,5 +129,20 @@
  "Access denied": "អាក់សេសបដិសេធ",
  "Scan time: {s} s": "រយៈពេលស្កេន៖ {s} វិ.",
  "1 file": "ឯកសារ 1",
- "{n} files": "ឯកសារ {n}"
+ "{n} files": "ឯកសារ {n}",
+ "Filter": "តម្រង",
+ "Clear": "សម្អាត",
+ "No items match the filter.": "គ្មានធាតុណាត្រូវនឹងតម្រងទេ។",
+ "{part} of {whole}": "{part} នៃ {whole}",
+ "Ready-made filters": "តម្រងដែលមានស្រាប់",
+ "Larger than {size}": "ធំជាង {size}",
+ "Older than a year": "ចាស់ជាងមួយឆ្នាំ",
+ "Without ZIP files": "គ្មានឯកសារ ZIP",
+ "Not understood: {words}": "មិនយល់៖ {words}",
+ "Only what matches the filter is shown.": "បង្ហាញតែអ្វីដែលត្រូវនឹងតម្រង។",
+ "Show everything": "បង្ហាញទាំងអស់",
+ "Copy the whole list": "ចម្លងបញ្ជីទាំងមូល",
+ "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” ក៏មាន {items} ({size}) ដែលតម្រងលាក់ផងដែរ។ ពួកវានឹងទៅជាមួយគ្នា។ សូមបង្ហាញទាំងអស់សិន រួចសឹមលុប។",
+ "This folder holds more than you see": "ថតនេះមានច្រើនជាងអ្វីដែលអ្នកឃើញ",
+ "Copy the {n} shown": "ចម្លង {n} ដែលបានបង្ហាញ"
 }
