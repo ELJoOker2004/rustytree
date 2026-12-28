@@ -23,6 +23,8 @@ pub enum Tab {
     Types,
     /// Files with the same content: found by a search of its own (copies.rs).
     Copies,
+    /// Older versions (older.rs), over a map that shows where they are.
+    Older,
 }
 
 #[derive(Clone)]
@@ -188,7 +190,7 @@ impl Ask {
         let area = Rect::new(0., 0., self.area.0, self.area.1);
         match self.tab {
             Tab::Map if self.flat => m.tiles = map::layout_files(t, &totals, self.view, area, self.metric, &self.look),
-            Tab::Map => m.tiles = map::layout(t, &totals, self.view, area, self.metric, &self.look),
+            Tab::Map | Tab::Older => m.tiles = map::layout(t, &totals, self.view, area, self.metric, &self.look),
             Tab::Copies => {}
             Tab::Largest => m.largest = stats::largest(t, &totals, self.view, LARGEST, if self.metric == Metric::OnDisk { Metric::OnDisk } else { Metric::Size }),
             Tab::Types => {

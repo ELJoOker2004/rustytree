@@ -26,6 +26,7 @@ use crate::flow::{Drawn, Flow};
 use crate::lang::{self, LANGS, say};
 use crate::look::{self, Look};
 use crate::model::{self, Ask, Model, Row, Tab};
+use crate::older::{self, Older};
 use crate::paint::{self, Map};
 use crate::ready;
 use crate::recycle::{self, Checked, No};
@@ -108,6 +109,9 @@ enum Over {
     Hidden(NodeId, u64, u64),
     /// Whether the marked copies go to the bin: how many, and what that frees.
     DeleteCopies(u64, u64),
+    /// It is being looked at whether the bin takes the marked older versions, and then whether they go.
+    CheckOlder,
+    DeleteOlder(Rc<GoingOlder>),
     Problem(SharedString),
     /// Asked once, at the first start: whether to add the entry to the menu of folders.
     First,
@@ -121,6 +125,16 @@ struct Going {
     size: u64,
     /// So many more of them the filter hides; they stay.
     hidden: u64,
+}
+
+/// Older versions a question is about: exactly these go.
+struct GoingOlder {
+    files: Vec<(NodeId, Checked)>,
+    /// For each of them, the versions beside it that stay.
+    stay: Vec<copies::Stays>,
+    versions: u64,
+    /// What does not fit in their groups.
+    doubts: Vec<String>,
 }
 
 fn hwnd(window: &Window) -> isize {
@@ -237,10 +251,17 @@ pub struct View {
     naming: bool,
     deleting: bool,
     copies: Copies,
+    older: Older,
+    /// How often older versions were searched for: only the last answer counts.
+    older_asked: u64,
+    /// The boxes the pointer is drawn over get this mark, and the one it began at.
+    sweep: Option<bool>,
+    anchor: Option<(usize, bool)>,
     rows: UniformListScrollHandle,
     options_at: ScrollHandle,
     list: UniformListScrollHandle,
     copies_list: UniformListScrollHandle,
+    older_list: UniformListScrollHandle,
     focus: FocusHandle,
 }
 
@@ -334,10 +355,15 @@ impl View {
             naming: false,
             deleting: false,
             copies: Copies::default(),
+            older: Older::default(),
+            older_asked: 0,
+            sweep: None,
+            anchor: None,
             rows: UniformListScrollHandle::new(),
             options_at: ScrollHandle::new(),
             list: UniformListScrollHandle::new(),
             copies_list: UniformListScrollHandle::new(),
+            older_list: UniformListScrollHandle::new(),
             focus,
         };
         v.read_drives(cx);
@@ -512,6 +538,7 @@ impl View {
         (self.model, self.flow) = (Rc::default(), None);
         // (a search in the old scan stops; copies on their way to the bin go on, as their question said)
         self.copies.reset();
+        (self.older, self.anchor) = (Older::default(), None);
         self.number += 1;
         self.age.place();
         let number = self.number;
@@ -542,6 +569,7 @@ impl View {
                         let _ = this.update(cx, |v, cx| {
                             if v.number == number {
                                 v.outcome = Some(r.map(|r| r.1).map_err(|e| e.to_string()));
+                                v.find_older(cx);
                                 v.ask(cx);
                                 cx.notify();
                             }
@@ -624,6 +652,7 @@ impl View {
         self.flow = if moves { into(drawn.clone()).or_else(|| Flow::new(drawn, &m.tiles, now)) } else { None }.map(Rc::new);
         (self.model_area, self.model, self.model_view) = (area, Rc::new(m), view);
         self.sift_copies();
+        self.lay_older();
     }
 
     // ---- the filter
@@ -691,7 +720,7 @@ impl View {
         };
         let small = took < Duration::from_secs(2) && self.tree.as_ref().is_some_and(|t| t.len() < 300_000);
         // (found copies belong to the scan they were found in, so that one stays; and a window with administrator rights does nothing by itself)
-        if !small || over || self.admin || !matches!(self.copies.state, copies::State::Before) {
+        if !small || over || self.admin || !matches!(self.copies.state, copies::State::Before) || self.is_choosing_older() {
             if !small || over {
                 self.watch = None;
             }
@@ -774,6 +803,7 @@ impl View {
                     v.model_view = v.view;
                     v.outcome = Some(Ok(outcome.clone()));
                     v.show(m, v.view, area, drawn);
+                    v.find_older(cx);
                     (v.changes.1, v.waits, v.refreshing, v.stale, v.refreshed) = (count, None, false, false, std::time::Instant::now());
                     v.read_drives(cx);
                     cx.notify();
@@ -790,7 +820,7 @@ impl View {
 
     /// Nothing may move while a question is open, a menu names a file, or something is on its way to the bin.
     fn may_refresh(&self) -> bool {
-        self.over.is_none() && !self.deleting && self.copies.moving.is_none() && !self.asking && self.scan.is_none() && matches!(self.copies.state, copies::State::Before)
+        self.over.is_none() && !self.is_choosing_older() && !self.deleting && self.copies.moving.is_none() && !self.asking && self.scan.is_none() && matches!(self.copies.state, copies::State::Before)
     }
 
     /// The map's tiles as they are drawn at this moment.
@@ -970,7 +1000,7 @@ impl View {
         let asked = self.age.now();
         cx.spawn(async move |this, cx| {
             let r = cx.background_spawn(async move {
-                let files: Vec<_> = p.files.iter().map(|&f| (t.path(f), t.file_id(f))).collect();
+                let files: Vec<_> = p.files.iter().map(|&f| (t.path(f), t.file_id(f), false)).collect();
                 let folder = files[0].0.parent().map(PathBuf::from).unwrap_or_default();
                 match recycle::check_all(&files) {
                     Ok(c) => Ok(Going { size: c.iter().map(|c| c.size).sum(), files: p.files.iter().copied().zip(c).collect(), name: p.name, folder, hidden: p.hidden }),
@@ -991,8 +1021,13 @@ impl View {
     }
 
     fn delete_numbered(&mut self, g: &Going, cx: &mut Context<Self>) {
+        self.send_off(g.files.clone(), copies::move_each, cx);
+    }
+
+    /// Moves what a question was about, off the interface thread, and then takes it out of the window.
+    fn send_off(&mut self, list: Vec<(NodeId, Checked)>, send: impl FnOnce(&[(NodeId, Checked)], &Moving) -> copies::Moved + Send + 'static, cx: &mut Context<Self>) {
         let Some(tree) = self.tree.clone().filter(|_| self.may_delete()) else { return };
-        let (list, moving, number) = (g.files.clone(), Arc::new(Moving::of(g.files.len() as u64)), self.number);
+        let (moving, number) = (Arc::new(Moving::of(list.len() as u64)), self.number);
         self.age.send();
         for (n, _) in &list {
             self.watch.iter().for_each(|w| w.is_own(&tree.path(*n)));
@@ -1001,18 +1036,26 @@ impl View {
         cx.spawn(async move |this, cx| {
             let (list, r) = cx.background_spawn(async move {
                 let _busy = busy;
-                let r = copies::move_each(&list, &how);
+                let r = send(&list, &how);
                 (list, r)
             }).await;
             let _ = this.update(cx, |v, cx| {
                 // (after "stop" the rest was not touched)
                 let gone: HashSet<NodeId> = r.gone.iter().copied().collect();
-                list.iter().filter(|(n, _)| !gone.contains(n)).for_each(|(n, _)| v.watch.iter().for_each(|w| w.is_not_own(&tree.path(*n))));
+                let left: Vec<PathBuf> = list.iter().filter(|(n, _)| !gone.contains(n)).map(|(n, _)| tree.path(*n)).collect();
+                v.watch.iter().for_each(|w| w.are_not_own(&left));
                 v.moved(&tree, &r);
                 if v.number == number {
                     v.copies.drop_gone(&tree);
-                    v.selected = v.selected.filter(|n| !gone.contains(n));
+                    // (what was shown or chosen can have lain in a folder that went)
+                    let is_gone = |n: NodeId| std::iter::successors(Some(n), |&n| tree.parent(n)).any(|n| gone.contains(&n));
+                    if let Some(up) = std::iter::successors(Some(v.view), |&n| tree.parent(n)).filter(|n| gone.contains(n)).last() {
+                        v.view = tree.parent(up).unwrap_or(0);
+                    }
+                    v.history.retain(|&h| !is_gone(h));
+                    v.selected = v.selected.filter(|&n| !is_gone(n));
                     v.hover = None;
+                    v.find_older(cx);
                 }
                 v.ask(cx);
                 cx.notify();
@@ -1073,6 +1116,7 @@ impl View {
                 if matches!(r, Ok(()) | Err(No::Unsure)) {
                     t.forget(n);
                     if v.number == number {
+                        v.find_older(cx);
                         v.copies.drop_gone(&t);
                         if v.within(v.view, n) {
                             v.view = t.parent(n).unwrap_or(0);
@@ -1083,7 +1127,7 @@ impl View {
                         v.hover = None;
                     }
                 } else {
-                    v.watch.iter().for_each(|w| w.is_not_own(&path));
+                    v.watch.iter().for_each(|w| w.are_not_own(std::slice::from_ref(&path)));
                 }
                 match r {
                     Ok(()) => {}
@@ -1129,9 +1173,194 @@ impl View {
         cx.notify();
     }
 
-    fn mark_copy(&mut self, g: usize, i: usize, cx: &mut Context<Self>) {
-        let last = !self.copies.toggle(g, i);
-        self.copies.note = last.then(|| say("One copy of each file stays: the last one can't be ticked.").into());
+    /// Whether the box in a line of the list shown is ticked; `None` where there is none.
+    fn tick_at(&self, at: usize) -> Option<bool> {
+        match self.tab {
+            Tab::Older => match *self.older.lines.get(at)? {
+                older::Line::Version(g, v) if !self.older.is_kept(g, v) => Some(self.older.is_marked(g, v)),
+                _ => None,
+            },
+            _ => match *self.copies.lines.get(at)? {
+                Line::File(g, i) => self.copies.found()?.groups.get(g)?.files.get(i).filter(|c| !c.kept).map(|c| self.copies.is_marked(c.node)),
+                Line::Head(_) => None,
+            },
+        }
+    }
+
+    fn set_tick(&mut self, at: usize, on: bool) {
+        if self.tick_at(at).is_none_or(|is| is == on) {
+            return;
+        }
+        if self.tab == Tab::Older {
+            if let Some(&older::Line::Version(g, v)) = self.older.lines.get(at) {
+                let last = !self.older.set(g, v, on);
+                self.older.note = last.then(|| say("One version of each stays: the last one can't be ticked.").into());
+            }
+        } else if let Some(&Line::File(g, i)) = self.copies.lines.get(at) {
+            let last = !self.copies.set(g, i, on);
+            self.copies.note = last.then(|| say("One copy of each file stays: the last one can't be ticked.").into());
+        }
+    }
+
+    fn is_newest_version(&self, at: usize) -> bool {
+        self.tab == Tab::Older && matches!(self.older.lines.get(at), Some(&older::Line::Version(g, v)) if self.older.is_newest(g, v))
+    }
+
+    /// The same for a box that was drawn over, or lies between two pressed with Shift; `from`: the box it began at. More than one box is
+    /// meant now, so a newest version that it began at loses its mark again.
+    fn sweep_over(&mut self, from: usize, at: usize, on: bool) {
+        if on && from != at && self.is_newest_version(from) {
+            self.set_tick(from, false);
+        }
+        if !(on && self.is_newest_version(at)) {
+            self.set_tick(at, on);
+        }
+    }
+
+    /// A box is pressed. With Shift all from the one pressed before get its mark; drawn on over others, they get this one's.
+    fn press_tick(&mut self, at: usize, range: bool, cx: &mut Context<Self>) {
+        let Some(is) = self.tick_at(at).filter(|_| self.age.takes_clicks()) else { return };
+        match self.anchor.filter(|_| range) {
+            Some((from, on)) => (from.min(at)..=from.max(at)).for_each(|i| self.sweep_over(from, i, on)),
+            None => {
+                self.set_tick(at, !is);
+                (self.sweep, self.anchor) = (Some(!is), Some((at, !is)));
+            }
+        }
+        cx.notify();
+    }
+
+    fn sweep_tick(&mut self, at: usize, pressed: bool, cx: &mut Context<Self>) {
+        match self.sweep.filter(|_| pressed) {
+            Some(on) if self.tick_at(at) == Some(!on) => {
+                self.sweep_over(self.anchor.map_or(at, |a| a.0), at, on);
+                cx.notify();
+            }
+            Some(_) => {}
+            None => self.sweep = None,
+        }
+    }
+
+    /// The box at the start of a line.
+    fn tick(&self, id: &'static str, at: usize, kept: bool, on: bool, cx: &Context<Self>) -> Stateful<Div> {
+        let l = &self.look;
+        let tick = div().id((id, at)).size(self.px(17.)).flex_shrink_0().flex().items_center().justify_center();
+        if kept {
+            return tick.child(Icon::new(I::Lock).size(self.px(14.)).text_color(l.ink3)).tooltip(Self::tip(say("Windows, a program or your account needs this, so it stays.")));
+        }
+        tick.rounded(px(4.)).border_1().border_color(if on { l.accent } else { l.ink3 }).when(on, |d| d.bg(l.accent).child(Icon::new(I::Check).size(self.px(12.)).text_color(l.on_accent)))
+            .on_mouse_down(MouseButton::Left, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                v.press_tick(at, e.modifiers.shift, cx);
+            }))
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .on_mouse_move(cx.listener(move |v, e: &MouseMoveEvent, _, cx| v.sweep_tick(at, e.pressed_button == Some(MouseButton::Left), cx)))
+    }
+
+    // ---- older versions
+
+    /// Something is being chosen in the list of older versions: it must not change by itself meanwhile.
+    fn is_choosing_older(&self) -> bool {
+        self.tab == Tab::Older || self.older.has_marks()
+    }
+
+    /// Searches the scan for them, off the interface thread. What was marked stays so where it is still there.
+    fn find_older(&mut self, cx: &mut Context<Self>) {
+        let Some(tree) = self.tree.clone().filter(|_| self.scan.is_none()) else { return };
+        self.older_asked += 1;
+        let (number, asked) = (self.older_asked, self.age.now());
+        cx.spawn(async move |this, cx| {
+            let found = cx.background_spawn(async move { older::search(&tree) }).await;
+            let _ = this.update(cx, |v, cx| {
+                if v.older_asked == number && v.age.takes_answer(asked) {
+                    v.older.take(found);
+                    v.lay_older();
+                    cx.notify();
+                }
+            });
+        }).detach();
+    }
+
+    /// Lists those in the folder shown; with a filter the groups with something that passes, whole.
+    fn lay_older(&mut self) {
+        let Some(t) = self.tree.clone() else { return };
+        let (m, view) = (self.model.clone(), self.view);
+        let within = |n: NodeId| std::iter::successors(Some(n), |&n| t.parent(n)).any(|n| n == view);
+        let lines = std::mem::take(&mut self.older.lines);
+        self.older.lay(self.settings.keep_newest as usize, |g| within(g.folder) && g.versions.iter().flat_map(|v| &v.ids).any(|&n| m.totals.shows(&t, n)));
+        if self.older.lines != lines {
+            // (the line it stands for is another one now)
+            (self.anchor, self.sweep) = (None, None);
+        }
+    }
+
+    /// With something marked the marks follow the number; else it only changes what is listed.
+    fn keep_newest(&mut self, n: u32, cx: &mut Context<Self>) {
+        let marked = self.older.has_marks();
+        self.set(|s| s.keep_newest = n, cx);
+        self.lay_older();
+        if marked {
+            self.older.mark_all(n as usize);
+        }
+        self.older.note = None;
+        cx.notify();
+    }
+
+    fn mark_older(&mut self, cx: &mut Context<Self>) {
+        self.older.mark_all(self.settings.keep_newest as usize);
+        self.older.note = None;
+        cx.notify();
+    }
+
+    fn ask_delete_older(&mut self, cx: &mut Context<Self>) {
+        let Some(t) = self.tree.clone().filter(|_| self.may_delete() && self.older.has_marks()) else { return };
+        let going = self.older.to_move(&t);
+        // (a list shows them whole, but what the filter hides was not seen)
+        for g in &going {
+            let hidden = if g.is_dir { self.hidden_in(g.ids[0]) } else {
+                let left: Vec<NodeId> = g.ids.iter().copied().filter(|&n| !self.model.totals.shows(&t, n)).collect();
+                (!left.is_empty()).then(|| (left.len() as u64, left.iter().map(|&n| t.total(n, &self.model.totals).size).sum()))
+            };
+            if let Some((files, size)) = hidden {
+                self.over = Some(Over::Hidden(g.ids[0], files, size));
+                return cx.notify();
+            }
+        }
+        self.over = Some(Over::CheckOlder);
+        let (doubts, asked) = (self.older.doubts(), self.age.now());
+        cx.spawn(async move |this, cx| {
+            let r = cx.background_spawn(async move {
+                let (mut ids, mut files, mut stay) = (Vec::new(), Vec::new(), Vec::new());
+                let versions = going.len() as u64;
+                for g in going {
+                    let s: copies::Stays = Arc::new(g.stay);
+                    for n in g.ids {
+                        ids.push(n);
+                        files.push((t.path(n), t.file_id(n), g.is_dir));
+                        stay.push(s.clone());
+                    }
+                }
+                match recycle::check_all(&files) {
+                    Ok(c) => Ok(GoingOlder { files: ids.into_iter().zip(c).collect(), stay, versions, doubts }),
+                    Err((i, no)) => Err((ids[i], files[i].0.display().to_string(), no)),
+                }
+            }).await;
+            let _ = this.update(cx, |v, cx| {
+                if v.age.takes_answer(asked) && matches!(v.over, Some(Over::CheckOlder)) {
+                    v.over = Some(match r {
+                        Ok(g) => Over::DeleteOlder(Rc::new(g)),
+                        Err((n, path, no)) => {
+                            // (the others can go without it; a full bin is none of its own fault)
+                            if !matches!(no, No::BinFull { .. }) {
+                                v.older.unmark(n);
+                            }
+                            Over::Problem(format!("{path}\n{}", no.words()).into())
+                        }
+                    });
+                    cx.notify();
+                }
+            });
+        }).detach();
         cx.notify();
     }
 
@@ -1160,6 +1389,9 @@ impl View {
             }).await;
             let _ = this.update(cx, |v, cx| {
                 v.copies_moved(&t, r, v.number == number);
+                if v.number == number {
+                    v.find_older(cx);
+                }
                 v.ask(cx);
                 cx.notify();
             });
@@ -1168,7 +1400,8 @@ impl View {
     }
 
     fn copies_moved(&mut self, t: &Tree, r: copies::Moved, same_scan: bool) {
-        r.left.iter().for_each(|(n, _)| self.watch.iter().for_each(|w| w.is_not_own(&t.path(*n))));
+        let left: Vec<PathBuf> = r.left.iter().map(|(n, _)| t.path(*n)).collect();
+        self.watch.iter().for_each(|w| w.are_not_own(&left));
         self.moved(t, &r);
         if !same_scan {
             return;
@@ -1583,13 +1816,19 @@ impl View {
     fn right(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let l = &self.look;
         let s = &self.settings;
-        let tabs = [(Tab::Map, say("Map")), (Tab::Largest, say("Largest")), (Tab::Types, say("File types")), (Tab::Copies, say("Duplicates"))];
+        // (the last one leads to the list used last)
+        let tidy = match self.tab {
+            Tab::Copies | Tab::Older => self.tab,
+            _ if s.older_last && !self.older.is_empty() => Tab::Older,
+            _ => Tab::Copies,
+        };
+        let tabs = [(Tab::Map, say("Map")), (Tab::Largest, say("Largest")), (Tab::Types, say("File types")), (tidy, say("Clean up"))];
         let head = h_flex().flex_shrink_0().flex_wrap().min_h(self.px(42.)).py(px(6.)).px(px(10.)).gap(px(8.))
-            .child(self.choice("tab", &tabs, self.tab, |v, t, cx| {
-                (v.tab, v.hover) = (t, None);
-                v.ask(cx);
-                cx.notify();
-            }, cx))
+            .child(self.choice("tab", &tabs, self.tab, Self::go_to, cx))
+            .when(self.tab == tidy, |d| {
+                let none = self.older.is_empty().then(|| (Tab::Older, say("No older versions.")));
+                d.child(self.choice_but("tidy", &[(Tab::Copies, say("Duplicates")), (Tab::Older, say("Older versions"))], self.tab, none, Self::go_to, cx))
+            })
             .child(div().flex_1())
             .when(self.tab == Tab::Map, |d| {
                 let equal = (s.by == By::Files).then(|| (true, say("When files are counted, every tile here would have the same size.")));
@@ -1606,8 +1845,19 @@ impl View {
             Tab::Largest => self.largest(cx),
             Tab::Types => self.types(),
             Tab::Copies => self.copies(cx),
+            Tab::Older => self.older_versions(window, cx),
         };
         v_flex().size_full().bg(l.content).child(head).child(body)
+    }
+
+    fn go_to(&mut self, t: Tab, cx: &mut Context<Self>) {
+        (self.tab, self.hover, self.anchor, self.sweep) = (t, None, None, None);
+        if matches!(t, Tab::Copies | Tab::Older) && self.settings.older_last != (t == Tab::Older) {
+            self.settings.older_last = t == Tab::Older;
+            self.save(cx);
+        }
+        self.ask(cx);
+        cx.notify();
     }
 
     fn paints(&self) -> [(Paint, &'static str); 3] {
@@ -1629,7 +1879,9 @@ impl View {
         }, |_, _, _, _| {}).absolute().size_full();
         let holder = div().flex_1().min_h_0().px(px(10.));
         let Some(tree) = self.tree.clone() else { return holder };
-        let map = Map { model: self.model.clone(), tree: tree.clone(), settings: self.settings.clone(), look: self.look.clone(), font: window.text_style().font(), flow: self.flow.clone() };
+        let shades = (self.tab == Tab::Older).then(|| Rc::new(self.older.shades(self.settings.keep_newest as usize)));
+        let settings = Settings { mark: self.settings.mark && shades.is_none(), ..self.settings.clone() };
+        let map = Map { model: self.model.clone(), tree: tree.clone(), settings, look: self.look.clone(), font: window.text_style().font(), flow: self.flow.clone(), shades };
         let way = self.flow.as_ref().and_then(|f| f.at(std::time::Instant::now()).map(|at| (f, at)));
         let frame = |n: Option<NodeId>, c: Hsla| {
             // (one of the numbered files has no tile of its own)
@@ -1675,12 +1927,17 @@ impl View {
             })))
     }
 
+    /// For what somebody should look at.
+    fn warning_ink(&self) -> Hsla {
+        gpui::rgb(if self.look.dark { 0xE9C46A } else { 0x8A5A00 }).into()
+    }
+
     /// How many numbered files there are; in another colour when some are missing.
     fn numbered_words(&self, p: &Pile) -> Div {
         let l = &self.look;
         let n = p.files.len() as u64;
         let words = if p.missing > 0 { text::part_of(&text::count(n), &text::count(n.saturating_add(p.missing + p.hidden))) } else { text::numbered(p) };
-        div().whitespace_nowrap().text_color(if p.missing > 0 { gpui::rgb(if l.dark { 0xE9C46A } else { 0x8A5A00 }).into() } else { l.ink3 }).child(words)
+        div().whitespace_nowrap().text_color(if p.missing > 0 { self.warning_ink() } else { l.ink3 }).child(words)
     }
 
     fn tile_at(&self, p: Point<Pixels>) -> Option<NodeId> {
@@ -1904,16 +2161,7 @@ impl View {
             2 => Some(say("+1 hard link").to_string()),
             n => Some(say("+{n} hard links").replace("{n}", &text::count(n as u64 - 1))),
         };
-        let tick = div().id(("tick", at)).size(self.px(17.)).flex_shrink_0().flex().items_center().justify_center();
-        let tick = if c.kept {
-            tick.child(Icon::new(I::Lock).size(self.px(14.)).text_color(l.ink3)).tooltip(Self::tip(say("Windows, a program or your account needs this, so it stays.")))
-        } else {
-            tick.rounded(px(4.)).border_1().border_color(if on { l.accent } else { l.ink3 }).when(on, |d| d.bg(l.accent).child(Icon::new(I::Check).size(self.px(12.)).text_color(l.on_accent)))
-                .on_click(cx.listener(move |v, _, _, cx| {
-                    cx.stop_propagation();
-                    v.mark_copy(group, file, cx);
-                }))
-        };
+        let tick = self.tick("tick", at, c.kept, on, cx);
         Some(row.rounded(px(5.)).hover(|s| s.bg(l.hover)).when(self.selected == Some(n), |d| d.bg(l.selection))
             .when(!self.admin, |d| d.child(tick))
             .child(cut(div()).child(tree.name(n).replace(char::is_control, " ")))
@@ -1923,6 +2171,99 @@ impl View {
             .on_click(cx.listener(move |v, _, _, cx| v.reveal(n, true, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
                 v.open_menu(n, true, e.position, true, cx);
+            })))
+    }
+
+    /// The tab of the older versions: the list, and under it the map that shows where they are.
+    fn older_versions(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let l = &self.look;
+        let whole = v_flex().flex_1().min_h_0();
+        let middle = |s: String| v_flex().flex_1().min_h_0().items_center().justify_center().px(px(24.)).text_color(l.ink2).child(s);
+        let Some(tree) = &self.tree else { return whole };
+        if !self.older.done {
+            return whole.child(middle(say("Scanning files…").into()));
+        }
+        let keep = self.settings.keep_newest as usize;
+        let (groups, (sure, check)) = (self.older.groups(), self.older.frees(keep));
+        let title = match groups {
+            0 => say("No older versions.").to_string(),
+            _ => [(sure, say("{size} could be freed")), (check, say("{size} to be checked"))].into_iter().filter(|x| x.0 > 0).map(|(n, s)| s.replace("{size}", &text::size(n))).collect::<Vec<_>>().join(" · "),
+        };
+        let (marked, _, size) = self.older.marked();
+        let head = v_flex().flex_shrink_0().px(px(14.)).pt(px(6.)).pb(px(8.)).gap(px(6.)).border_b_1().border_color(l.divider)
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+            .child(div().text_color(l.ink3).overflow_hidden().text_ellipsis().whitespace_nowrap().child(tree.path(self.view).to_string_lossy().replace(char::is_control, " ")))
+            .children(self.older.note.clone().map(|s| div().text_color(l.ink2).child(s)))
+            .child(h_flex().min_h(self.px(32.)).flex_wrap().gap(px(6.)).child(div().text_color(l.ink2).whitespace_nowrap().child(say("Newest versions to keep")))
+                .child(self.choice("keep", &[(1, "1"), (2, "2"), (3, "3")], self.settings.keep_newest, |v, n, cx| v.keep_newest(n, cx), cx))
+                .when(marked == 0 && !self.admin && self.older.can_mark(keep), |d| d.child(self.button("older-mark", None, say("Select the older ones"), true).border_1().border_color(l.border)
+                    .on_click(cx.listener(|v, _, _, cx| v.mark_older(cx)))))
+                .when(marked > 0, |d| d.child(self.button("older-clear", None, say("Clear selection"), true).on_click(cx.listener(|v, _, _, cx| {
+                    v.older.clear();
+                    v.older.note = None;
+                    cx.notify();
+                }))))
+                .when(marked > 0 && recycle::DELETING && !self.admin, |d| {
+                    let go = say("Move {n} to the Recycle Bin ({size})").replace("{n}", &text::count(marked)).replace("{size}", &text::size(size));
+                    d.child(self.strong_button("older-go", go).on_click(cx.listener(|v, _, _, cx| v.ask_delete_older(cx))))
+                }));
+        let list = uniform_list("older", self.older.lines.len(), cx.processor(|v, range: std::ops::Range<usize>, _, cx| {
+            range.filter_map(|i| v.older_line(i, cx)).collect::<Vec<_>>()
+        })).size_full().px(px(4.)).track_scroll(&self.older_list);
+        let dot = |mark: Option<bool>, name: &'static str| h_flex().gap(px(6.)).child(div().size(px(10.)).flex_shrink_0().rounded(px(3.)).bg(paint::shade(l, mark))).child(name);
+        let legend = h_flex().flex_shrink_0().flex_wrap().min_h(self.px(34.)).px(px(12.)).gap_x(px(16.)).whitespace_nowrap().text_color(l.ink2)
+            .child(dot(Some(true), say("Marked"))).child(dot(Some(false), say("Older, not marked"))).child(dot(None, say("Everything else")));
+        whole.child(head).child(div().relative().flex_1().min_h_0().py(px(4.)).child(list).child(Scrollbar::list("older-bar", &self.older_list, ScrollbarMode::Scrolling)))
+            .child(v_flex().flex_shrink_0().h(relative(0.38)).pt(px(8.)).border_t_1().border_color(l.divider).child(self.map(window, cx)).child(legend))
+    }
+
+    fn older_line(&self, at: usize, cx: &Context<Self>) -> Option<Stateful<Div>> {
+        let l = &self.look;
+        let tree = self.tree.as_ref()?;
+        let row = h_flex().id(("older", at)).w_full().h(self.px(ROW)).px(px(12.)).gap(px(10.)).whitespace_nowrap();
+        let warn: Hsla = self.warning_ink();
+        let clean = |s: &str| s.replace(char::is_control, " ");
+        let (g, i) = match *self.older.lines.get(at)? {
+            older::Line::ToCheck(n) => return Some(row.font_weight(FontWeight::SEMIBOLD).text_color(warn).child(say("To be checked ({n})").replace("{n}", &text::count(n as u64)))),
+            older::Line::Quiet(n) => return Some(row.text_color(l.ink3).child(say("With nothing older than that: {n}").replace("{n}", &text::count(n as u64)))),
+            older::Line::LeftOut => return Some(row.text_color(l.ink3).child(div().min_w_0().overflow_hidden().text_ellipsis().child(say("Windows, programs and their code are left out here.")))),
+            older::Line::Head(g) => {
+                let group = self.older.group(g)?;
+                let frees = group.older(self.settings.keep_newest as usize).iter().map(|v| v.size).sum();
+                // (folders are often called by their number alone: then the folder around them says what it is)
+                let around = group.versions.first().is_some_and(|v| v.is_dir).then(|| if group.folder == 0 { self.root_name() } else { tree.name(group.folder).into_owned() });
+                let name = match around { Some(a) => format!("{a} › {}", group.title), None => group.title.clone() };
+                return Some(row.child(div().min_w_0().overflow_hidden().text_ellipsis().font_weight(FontWeight::SEMIBOLD).child(format!("{} · {}", clean(&name), text::versions(group.versions.len() as u64))))
+                    .child(div().flex_shrink_0().text_color(l.ink3).child(say("{size} could be freed").replace("{size}", &text::size(frees)))));
+            }
+            older::Line::Warning(g, w) => {
+                let w = self.older.group(g)?.warnings.get(w)?;
+                let words = clean(&older::words(w));
+                // (a number that is not there is only said)
+                return Some(if w.blocks() {
+                    row.text_color(warn).child(Icon::new(I::TriangleAlert).size(self.px(15.)).text_color(warn)).child(div().min_w_0().overflow_hidden().text_ellipsis().child(words.clone())).tooltip(Self::tip(words))
+                } else {
+                    row.text_color(l.ink3).child(words)
+                });
+            }
+            older::Line::Version(g, i) => (g, i),
+        };
+        let group = self.older.group(g)?;
+        let v = group.versions.get(i)?;
+        let (n, alone) = (*v.ids.first()?, v.ids.len() == 1);
+        let folder = tree.path(group.folder);
+        let folder = folder.strip_prefix(tree.root()).unwrap_or(&folder).to_string_lossy().into_owned();
+        let is_newest = group.versions.first().is_some_and(|f| f.number == v.number);
+        Some(row.rounded(px(5.)).hover(|s| s.bg(l.hover)).when(self.selected == Some(n), |d| d.bg(l.selection))
+            .when(!self.admin, |d| d.child(self.tick("old", at, self.older.is_kept(g, i), self.older.is_marked(g, i), cx)))
+            .child(h_flex().flex_1().min_w_0().gap(px(8.)).child(div().min_w_0().overflow_hidden().text_ellipsis().child(clean(&v.name)))
+                .when(is_newest, |d| d.child(div().flex_shrink_0().text_color(l.ink3).child(say("newest")))))
+            .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().text_color(l.ink3).child(clean(&folder)))
+            .child(div().w(self.px(88.)).flex_shrink_0().text_right().text_color(l.ink3).child(text::date(v.mtime)))
+            .child(div().w(self.px(76.)).flex_shrink_0().text_right().child(text::size(v.size)))
+            .on_click(cx.listener(move |v, _, _, cx| v.reveal(n, alone, cx)))
+            .on_mouse_down(MouseButton::Right, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
+                v.open_menu(n, alone, e.position, true, cx);
             })))
     }
 
@@ -2210,6 +2551,27 @@ impl View {
                     self.strong_button("h-all", say("Show everything")).on_click(cx.listener(|v, _, window, cx| {
                         v.over = None;
                         v.show_everything(window, cx);
+                    })),
+                ])))
+            }
+            Over::CheckOlder => shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), String::new(), vec![self.close("co-no", say("Cancel"), cx)]))),
+            Over::DeleteOlder(g) => {
+                let (files, size) = g.files.iter().fold((0, 0), |a, (_, c)| (a.0 + if c.dir { c.files } else { 1 }, a.1 + c.size));
+                let what = format!("{} · {} · {}", text::versions(g.versions), text::files(files), text::size(size));
+                // (what the list warned of is said once more here)
+                let mut doubts: Vec<String> = g.doubts.iter().take(4).map(|d| d.replace(char::is_control, " ")).collect();
+                if g.doubts.len() > 4 {
+                    doubts.push("…".into());
+                }
+                let doubts = if doubts.is_empty() { String::new() } else { format!("\n\n{}", doubts.join("\n")) };
+                let after = say("It can be put back from there. The space is free only once the bin is emptied.");
+                shade(whole).child(held(div()).child(self.question(say("Move the older versions to the Recycle Bin?").into(), format!("{what}{doubts}\n\n{after}"), vec![
+                    self.close("do-no", say("Cancel"), cx),
+                    self.strong_button("do-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
+                        if e.click_count() == 1 {
+                            let stay = g.stay.clone();
+                            v.send_off(g.files.clone(), move |list, m| copies::move_older(list, &stay, m), cx);
+                        }
                     })),
                 ])))
             }

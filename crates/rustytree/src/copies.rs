@@ -139,6 +139,12 @@ impl Copies {
         self.marks.contains(&n)
     }
 
+    /// [`toggle`](Self::toggle) to a state.
+    pub fn set(&mut self, group: usize, file: usize, on: bool) -> bool {
+        let Some(c) = self.found().and_then(|f| f.groups.get(group)?.files.get(file)) else { return true };
+        c.kept || self.is_marked(c.node) == on || self.toggle(group, file)
+    }
+
     /// Marks a file or takes its mark off. False when it is the last copy, which stays.
     pub fn toggle(&mut self, group: usize, file: usize) -> bool {
         let Some(g) = self.found().and_then(|f| f.groups.get(group)) else { return true };
@@ -259,13 +265,13 @@ pub fn move_marked(tree: &Tree, list: &[(Group, HashSet<NodeId>)], m: &Moving) -
 }
 
 /// Moves the files of a question one after another, each looked at again like a single one.
-fn each_with(list: &[(NodeId, Checked)], m: &Moving, send: impl Fn(&Checked) -> Result<(), No>) -> Moved {
+fn each_with(list: &[(NodeId, Checked)], m: &Moving, send: impl Fn(usize, &Checked) -> Result<(), No>) -> Moved {
     let mut out = Moved::default();
-    for (n, c) in list {
+    for (i, (n, c)) in list.iter().enumerate() {
         if m.stop.load(Relaxed) {
             break;
         }
-        let r = send(c);
+        let r = send(i, c);
         m.done.fetch_add(1, Relaxed);
         if matches!(r, Ok(()) | Err(No::Unsure)) {
             out.gone.push(*n);
@@ -286,7 +292,21 @@ fn each_with(list: &[(NodeId, Checked)], m: &Moving, send: impl Fn(&Checked) -> 
 
 /// Moves these files to the Recycle Bin. Not on the interface thread.
 pub fn move_each(list: &[(NodeId, Checked)], m: &Moving) -> Moved {
-    each_with(list, m, recycle::recycle)
+    each_with(list, m, |_, c| recycle::recycle(c))
+}
+
+/// What has to be there still for an entry to go: its path, its id, and a file's size.
+pub type Stays = std::sync::Arc<Vec<(std::path::PathBuf, Option<rustytree_scan::FileId>, Option<u64>)>>;
+
+/// The same for older versions: `stay` has, for each entry, the versions beside it that are not marked. One of them has to be there as it
+/// was scanned, looked at anew before every move, or the entry stays too.
+pub fn move_older(list: &[(NodeId, Checked)], stay: &[Stays], m: &Moving) -> Moved {
+    each_with(list, m, |i, c| older_goes(stay.get(i), c, recycle::recycle))
+}
+
+fn older_goes(stay: Option<&Stays>, c: &Checked, send: impl Fn(&Checked) -> Result<(), No>) -> Result<(), No> {
+    let is_left = stay.is_some_and(|s| s.iter().any(|(p, id, size)| *id != Some(c.id) && recycle::is_there(p, *id, *size)));
+    if is_left { send(c) } else { Err(No::Changed) }
 }
 
 #[cfg(test)]
@@ -347,22 +367,32 @@ mod tests {
         let of = |i: usize| list[i].0;
         // one that is in use stays, the others go on
         let m = Moving::of(5);
-        let r = each_with(&list, &m, |c| if c.size == 2 { Err(No::Failed(5)) } else { Ok(()) });
+        let r = each_with(&list, &m, |_, c| if c.size == 2 { Err(No::Failed(5)) } else { Ok(()) });
         assert_eq!((r.gone, r.freed, r.left.len(), m.done()), (vec![of(0), of(2), of(3), of(4)], 13, 1, 5));
         // a bin that is full ends it, and so does "stop"
-        let r = each_with(&list, &Moving::of(5), |c| if c.size == 2 { Err(No::BinFull { size: 1, room: 0 }) } else { Ok(()) });
+        let r = each_with(&list, &Moving::of(5), |_, c| if c.size == 2 { Err(No::BinFull { size: 1, room: 0 }) } else { Ok(()) });
         assert_eq!((r.gone, r.left.len()), (vec![of(0)], 1));
         let m = Moving::of(5);
-        let r = each_with(&list, &m, |c| {
+        let r = each_with(&list, &m, |_, c| {
             if c.size == 3 { m.stop() }
             Ok(())
         });
         assert_eq!((r.gone.len(), r.left.len()), (3, 0));
         // all together: one that changed stops the question
-        let mut asked: Vec<_> = list.iter().map(|(n, _)| (tree.path(*n), tree.file_id(*n))).collect();
+        let mut asked: Vec<_> = list.iter().map(|(n, _)| (tree.path(*n), tree.file_id(*n), false)).collect();
         assert_eq!(recycle::check_all(&asked).unwrap().iter().map(|c| c.size).sum::<u64>(), 15);
         asked[3].1 = asked[2].1;
         assert_eq!(recycle::check_all(&asked), Err((3, No::Changed)));
+        // an older version goes only while one that stays is there as it was scanned
+        let goes = |stay: &[usize]| {
+            let stay: Vec<_> = stay.iter().map(|&i| (list[i].1.path.clone(), Some(list[i].1.id), Some(list[i].1.size))).collect();
+            older_goes(Some(&stay.into()), &list[0].1, |_| Ok(()))
+        };
+        assert_eq!([goes(&[3]), goes(&[]), goes(&[0])], [Ok(()), Err(No::Changed), Err(No::Changed)]);
+        fs::write(d.join("a_4.jpg"), "changed").unwrap();
+        assert_eq!([goes(&[3]), goes(&[3, 4])], [Err(No::Changed), Ok(())]);
+        fs::remove_file(d.join("a_5.jpg")).unwrap();
+        assert_eq!(goes(&[3, 4]), Err(No::Changed));
         fs::remove_dir_all(&d).unwrap();
     }
 

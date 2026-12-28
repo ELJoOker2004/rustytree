@@ -657,16 +657,27 @@ fn check_by(p: &Path, known: Option<FileId>, dir: bool, bins: &mut Bins) -> Resu
     Ok(Checked { path: seen.path, id: seen.id, dir, size, files, room })
 }
 
-/// [`check`] for each of several files of one folder, and whether the bin has room for all of them together: else the last ones would push
+/// [`check`] for each of several entries (`true`: a folder), and whether the bin has room for all of them together: else the last ones would push
 /// out the first. All or none: with the first that cannot go, its place in the list and why.
-pub fn check_all(files: &[(PathBuf, Option<FileId>)]) -> Result<Vec<Checked>, (usize, No)> {
+pub fn check_all(files: &[(PathBuf, Option<FileId>, bool)]) -> Result<Vec<Checked>, (usize, No)> {
     let mut bins = None;
-    let list = files.iter().enumerate().map(|(i, (p, id))| check_by(p, *id, false, &mut bins).map_err(|no| (i, no))).collect::<Result<Vec<_>, _>>()?;
-    if let (Some(first), Some((_, bin, own))) = (list.first(), &bins) {
+    let list = files.iter().enumerate().map(|(i, (p, id, dir))| check_by(p, *id, *dir, &mut bins).map_err(|no| (i, no))).collect::<Result<Vec<_>, _>>()?;
+    if let Some((_, bin, own)) = &bins {
         let room = list.iter().fold(0u64, |a, c| a.saturating_add(c.room));
-        bin.takes(room).and_then(|()| own_takes(own, &first.path, room)).map_err(|no| (0, no))?;
+        bin.takes(room).map_err(|no| (0, no))?;
+        // (also where only some of them lie in a folder with a limit of its own: that says no too soon, never too late)
+        list.iter().enumerate().try_for_each(|(i, c)| own_takes(own, &c.path, room).map_err(|no| (i, no)))?;
     }
     Ok(list)
+}
+
+/// Whether this very entry still lies there, not empty: a file with this size, a folder with something in it. Without an id nobody knows.
+pub fn is_there(p: &Path, id: Option<FileId>, size: Option<u64>) -> bool {
+    let Some(seen) = see(p).ok().filter(|s| Some(s.id) == id && !s.link && s.dir == size.is_none()) else { return false };
+    match size {
+        Some(size) => seen.size == size && size > 0,
+        None => std::fs::read_dir(literal(&seen.path)).is_ok_and(|mut d| d.next().is_some_and(|e| e.is_ok())),
+    }
 }
 
 /// Moves it to the Recycle Bin when it is still what the question showed. Not on the interface thread.

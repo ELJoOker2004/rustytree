@@ -79,6 +79,10 @@ pub struct Settings {
     pub colors: [String; 7],
     /// The smallest file looked at in the search for copies, in MB; 0 for every file.
     pub copies_from: u32,
+    /// So many of the newest versions of a thing stay.
+    pub keep_newest: u32,
+    /// The list last looked at under "Clean up" was that of the older versions.
+    pub older_last: bool,
     /// By rustyfiles' code; empty: as rustyfiles has it, else as Windows.
     pub language: String,
     pub recent: Vec<PathBuf>,
@@ -121,6 +125,8 @@ impl Default for Settings {
             date: true,
             colors: COLORS.map(String::from),
             copies_from: 1,
+            keep_newest: 2,
+            older_last: false,
             language: String::new(),
             recent: Vec::new(),
             window: None,
@@ -164,6 +170,7 @@ impl Settings {
         s.round = s.round.clamp(0., 12.);
         s.gaps = s.gaps.clamp(0., 3.);
         s.depth = s.depth.clamp(1, 40);
+        s.keep_newest = s.keep_newest.clamp(1, 3);
         Some(s)
     }
 

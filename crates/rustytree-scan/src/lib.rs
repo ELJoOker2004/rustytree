@@ -28,6 +28,7 @@ pub mod synth;
 mod sys;
 pub use sys::is_link_tag;
 mod tree;
+pub mod versions;
 pub mod walk;
 pub mod watch;
 

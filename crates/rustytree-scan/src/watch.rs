@@ -86,11 +86,10 @@ impl Watch {
         }
     }
 
-    /// It was not removed after all.
-    pub fn is_not_own(&self, path: &Path) {
-        if let Ok(p) = path.strip_prefix(&self.root) {
-            self.seen.own().retain(|o| o != p);
-        }
+    /// These were not removed after all.
+    pub fn are_not_own(&self, paths: &[PathBuf]) {
+        let left: std::collections::HashSet<&Path> = paths.iter().filter_map(|p| p.strip_prefix(&self.root).ok()).collect();
+        self.seen.own().retain(|o| !left.contains(o.as_path()));
     }
 }
 
@@ -262,7 +261,7 @@ mod tests {
         let w = Watch::start(&t.0).unwrap();
         w.is_own(&t.0.join("inside"));
         w.is_own(&t.0.join("a"));
-        w.is_not_own(&t.0.join("a"));
+        w.are_not_own(&[t.0.join("a")]);
         fs::remove_dir_all(t.0.join("inside")).unwrap();
         std::thread::sleep(Duration::from_millis(300));
         assert_eq!(w.changes(), 0);

@@ -96,6 +96,18 @@ pub fn files(n: u64) -> String {
     say("{n} files").replace("{n}", &count(n))
 }
 
+/// "3 versions".
+pub fn versions(n: u64) -> String {
+    if n == 1 {
+        return say("1 version").to_string();
+    }
+    if now().code == "pl-PL" {
+        let few = (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100));
+        return format!("{} {}", count(n), if few { "wersje" } else { "wersji" });
+    }
+    say("{n} versions").replace("{n}", &count(n))
+}
+
 /// How many of the numbered files are there: "240 files", with gaps "238 of 240 files".
 pub fn numbered(p: &rustytree_scan::piles::Pile) -> String {
     let n = p.files.len() as u64;

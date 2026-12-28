@@ -1,10 +1,11 @@
 //! Drawing the map: some thousand rectangles and the names that fit, straight into the window (an element for each would be slow).
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{App, Bounds, BorderStyle, Font, FontWeight, Hsla, Pixels, Rgba, ShapedLine, SharedString, TextAlign, TextRun, Window, hsla, point, px, quad, size};
 use rustytree_scan::map::{Rect, Tile, What};
-use rustytree_scan::{Tree, stats};
+use rustytree_scan::{NodeId, Tree, stats};
 
 use crate::flow::Flow;
 use crate::look::Look;
@@ -52,6 +53,15 @@ pub fn level(look: &Look, depth: u8) -> Hsla {
     mix(ground(look), look.accent, [0.10, 0.17, 0.25, 0.34, 0.44, 0.55, 0.67, 0.80, 0.92][depth.min(8) as usize])
 }
 
+/// In a map that shows where something is: `Some(true)` stands out, `Some(false)` less, and the rest is grey.
+pub fn shade(look: &Look, mark: Option<bool>) -> Hsla {
+    match mark {
+        Some(true) => mix(ground(look), look.accent, 0.9),
+        Some(false) => mix(ground(look), look.accent, 0.4),
+        None => mix(ground(look), hsla(0., 0., if look.dark { 1. } else { 0. }, 1.), 0.13),
+    }
+}
+
 /// What the tiles lie on, never see-through: the text on them is chosen by their colour.
 fn ground(look: &Look) -> Hsla {
     gpui::rgb(if look.dark { 0x171717 } else { 0xF4F4F4 }).into()
@@ -71,6 +81,8 @@ pub struct Map {
     pub look: Look,
     pub font: Font,
     pub flow: Option<Rc<Flow>>,
+    /// With these the map only shows where they are: `true` stands out, `false` less, and the rest is grey.
+    pub shades: Option<Rc<HashMap<NodeId, bool>>>,
 }
 
 struct Pen<'a> {
@@ -119,6 +131,11 @@ impl Map {
     fn color(&self, t: &Tile, largest: u64) -> Hsla {
         let (look, s) = (&self.look, &self.settings);
         let white = hsla(0., 0., if look.dark { 1. } else { 0. }, 1.);
+        if let Some(shades) = self.shades.as_ref().filter(|_| !matches!(t.what, What::Folder { .. })) {
+            // (or it lies in a folder that is one of them)
+            let found = std::iter::successors(Some(t.node), |&n| self.tree.parent(n)).find_map(|n| shades.get(&n));
+            return shade(look, found.copied());
+        }
         match t.what {
             What::Rest { .. } if s.paint == Paint::Size => mix(ground(look), heat(0.), 0.6),
             What::Rest { .. } => mix(ground(look), white, 0.14),
