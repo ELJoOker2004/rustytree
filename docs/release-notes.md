@@ -1,13 +1,15 @@
-Find the older versions of your files, and clear them out with care.
+Look at a file before you delete it: press Space.
 
-- **Older versions.** The new tab "Clean up" lists what was saved again under a higher number: `film_v1`, `film_v2`, `film_v3`, also whole folders and numbered pictures. The map under the list shows where they lie.
-- **You choose what stays:** the newest one, two or three versions. Nothing is marked by itself; "Select the older ones" marks the rest.
-- **It looks before it offers.** When the newest version looks unfinished, the files inside carry another number, or an older one was changed later, the group is set apart and says why. Those are only marked by hand.
-- One version of each always stays, and everything goes to the Recycle Bin after a question, never for good.
-- 25 new texts in the 49 languages, translated by machine.
+- **Preview with Space.** The chosen file opens in the preview of rustyfiles: pictures, films, PDFs, texts, the contents of an archive. It works in the tree, on the map and in the lists of the largest files, of the copies and of the older versions.
+- **The arrows go on** to the next file of the same list. Space or Esc closes the preview.
+- **Delete in the preview** asks the same question as in RustyTree, and goes to the Recycle Bin only.
+- A file that is only in the cloud is not opened, because that would download it.
+- **The filter takes `*.rar *.zip`** now, the same as `ext:rar,zip`. Before, `*.rar` on its own worked and two of them found nothing.
+- **The light theme is calmer:** thin frames a little darker than their tile, instead of thick black ones.
+- 4 new texts in the 49 languages, translated by machine.
 
-**Good to know:** RustyTree goes by the names. It does not know whether an older file is still used by some project.
+**Good to know:** the preview needs rustyfiles 1.3.3 or later on the computer. Without it, Space says so, and the rest works as before.
 
-**Not checked yet:** an older version was never really moved to the Recycle Bin. It goes the same way as a copy found under "Duplicates", and the move was tested with a pretended one. The rest is in the list in the [README](https://github.com/gad-ass/rustytree#not-checked-yet).
+**Not checked yet:** the preview was tried on a hidden desktop, not on a real one, and not with a file that really is only in the cloud. The rest is in the list in the [README](https://github.com/gad-ass/rustytree#not-checked-yet).
 
 The zips are built by this repository's own workflow from the tag. The programs are not signed, so Windows may warn before the first start.
