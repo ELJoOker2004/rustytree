@@ -126,6 +126,8 @@ If something looks wrong, please open an issue and say which Windows you have.
   those of one size, then all of what is still alike. Two names of one file are no copies, and what lies only in the cloud is not
   downloaded; what lies in a Recycle Bin is no copy either. Nothing is marked for you, and one copy of each file always stays. The buttons
   "Keep the newest" and "Keep the oldest" always leave one of your own, also when Windows or a program has one more.
+  They never mark what is part of a program (libraries such as `.dll`, `.exe` and `.pyd`, and all in folders such as `AppData`, `node_modules`,
+  `site-packages`, `steamapps` or one whose name starts with a dot): every program needs its own. Whoever knows better can mark those by hand.
 - Older versions are found by their names (the tab "Clean up", then "Older versions"): the same name with `v`, `ver`, `version` or `rev` and another number, in the
   same folder. What is inside the folders of versions is compared too. Something has to be checked first when files inside have another
   number, when the names in one version are not those of the others, when the newest one is empty, much smaller or has gaps, when an older one was

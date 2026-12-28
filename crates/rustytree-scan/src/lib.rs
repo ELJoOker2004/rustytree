@@ -9,7 +9,7 @@
 //! - [`frames`] says which numbered files belong together, and [`piles`] shows them as one thing in the map and the lists.
 //! - [`map`] lays the tree out as a treemap many levels deep, only what is big enough to be seen.
 //! - [`stats`] has the largest files and the file types.
-//! - [`dupes`] finds files with the same content.
+//! - [`dupes`] finds files with the same content; [`parts`] says which of them programs need.
 //! - [`watch`] says that something changed since; [`same`] finds an entry again in a new scan.
 
 pub mod dupes;
@@ -18,6 +18,7 @@ pub mod frames;
 pub mod kind;
 pub mod map;
 pub mod mft;
+pub mod parts;
 pub mod piles;
 pub mod same;
 mod scan;

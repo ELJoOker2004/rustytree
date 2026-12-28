@@ -5,6 +5,7 @@ Look at a file before you delete it: press Space.
 - **Delete in the preview** asks the same question as in RustyTree, and goes to the Recycle Bin only.
 - A file that is only in the cloud is not opened, because that would download it.
 - **The filter takes `*.rar *.zip`** now, the same as `ext:rar,zip`. Before, `*.rar` on its own worked and two of them found nothing.
+- **"Keep the newest" and "Keep the oldest" leave programs alone.** They no longer mark libraries and other parts of programs (`.dll`, `.exe`, `AppData`, `node_modules`, Python environments): every program needs its own copy. Please update before you clean up duplicates on a whole drive.
 - **The map no longer flickers** when the pointer goes from file to file. A folder lights up only on its name, and a click takes exactly what is lit.
 - **The light theme is calmer:** thin frames a little darker than their tile, instead of thick black ones.
 - 4 new texts in the 49 languages, translated by machine.

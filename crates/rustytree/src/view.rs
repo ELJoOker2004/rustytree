@@ -1509,8 +1509,9 @@ impl View {
     }
 
     fn mark_copies(&mut self, newest: bool, cx: &mut Context<Self>) {
-        self.copies.mark_all(newest);
-        self.copies.note = None;
+        // (what is not marked needs a word, or the button seems to do nothing)
+        let parts = self.copies.mark_all(newest);
+        self.copies.note = (parts > 0).then(|| format!("{} {}", say("Windows, a program or your account needs this, so it stays."), text::files(parts)));
         cx.notify();
     }
 

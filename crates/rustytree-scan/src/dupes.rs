@@ -77,6 +77,8 @@ pub struct Copy {
     pub names: u32,
     /// Windows, a program or the account needs it where it is.
     pub kept: bool,
+    /// Part of a program, which needs its own ([`parts`](crate::parts)): it goes only when it is marked by hand.
+    pub part: bool,
 }
 
 impl Copy {
@@ -202,7 +204,7 @@ impl Search<'_> {
             f.seek(SeekFrom::End(-(EDGE as i64))).ok()?;
             self.read(&mut f, &mut h, EDGE)?;
         }
-        Some(Seen { copy: Copy { node, id: k.id, written: k.written, names: k.names, kept }, size, print: h.end()? })
+        Some(Seen { copy: Copy { node, id: k.id, written: k.written, names: k.names, kept, part: crate::parts::is_part(&p) }, size, print: h.end()? })
     }
 
     /// The whole content's print of a file that is still the one whose edges were read, before this and after it.
@@ -461,7 +463,7 @@ mod tests {
 
     #[test]
     fn what_frees_the_most_comes_first_and_a_stop_ends_it() {
-        let c = |names, kept| Copy { node: 1, id: FileId { volume: 1, file: 1 }, written: 0, names, kept };
+        let c = |names, kept| Copy { node: 1, id: FileId { volume: 1, file: 1 }, written: 0, names, kept, part: false };
         let g = |size, files: &[Copy]| Group { size, files: files.to_vec() }.wasted();
         assert_eq!([g(10, &[c(1, false), c(1, false), c(1, false)]), g(10, &[c(2, false), c(1, false), c(1, false)]), g(10, &[c(2, false), c(2, false)]), g(10, &[c(1, true), c(1, false)])], [20, 20, 0, 0]);
         let d = Temp::new("stop");

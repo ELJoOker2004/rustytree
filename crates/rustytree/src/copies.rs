@@ -76,11 +76,12 @@ fn may_mark(g: &Group, marks: &HashSet<NodeId>, c: &Copy) -> bool {
 }
 
 /// The copies to go when one of the user's own stays: the newest or the oldest, or one with other names, which would free nothing. A
-/// copy that Windows or a program needs does not count as that one: it lies where it can be cleaned away without a word.
+/// copy that Windows or a program needs does not count as that one: it lies where it can be cleaned away without a word. And what is part
+/// of a program does not go this way at all: every program needs its own.
 fn all_but_one(g: &Group, newest: bool) -> Vec<NodeId> {
-    let going: Vec<&Copy> = g.files.iter().filter(|c| c.frees()).collect();
+    let going: Vec<&Copy> = g.files.iter().filter(|c| c.frees() && !c.part).collect();
     let stays = match newest {
-        _ if g.files.iter().any(Copy::has_names) => None,
+        _ if g.files.iter().any(|c| c.has_names() && !c.part) => None,
         // (of two written at once the first)
         true => going.iter().rev().max_by_key(|c| c.written),
         false => going.iter().min_by_key(|c| c.written),
@@ -156,8 +157,10 @@ impl Copies {
         may && self.marks.insert(n)
     }
 
-    pub fn mark_all(&mut self, newest: bool) {
+    /// Marks all but one of every group, and says how many parts of programs were left out.
+    pub fn mark_all(&mut self, newest: bool) -> u64 {
         self.marks = self.groups().flat_map(|(_, g)| all_but_one(g, newest)).collect();
+        self.groups().flat_map(|(_, g)| &g.files).filter(|c| c.part && c.frees()).count() as u64
     }
 
     pub fn clear(&mut self) {
@@ -317,7 +320,7 @@ mod tests {
     use std::fs;
 
     fn copy(node: NodeId, written: u64) -> Copy {
-        Copy { node, id: FileId { volume: 1, file: node as u64 }, written, names: 1, kept: false }
+        Copy { node, id: FileId { volume: 1, file: node as u64 }, written, names: 1, kept: false, part: false }
     }
 
     fn with(groups: Vec<Group>) -> Copies {
@@ -419,6 +422,44 @@ mod tests {
         c.clear();
         assert!(!c.toggle(3, 1) && c.toggle(3, 0));
         assert_eq!(c.marked(), (1, 0));
+    }
+
+    #[test]
+    fn marking_all_leaves_the_parts_of_programs() {
+        // (each group's files with the time they were written, numbered through)
+        let mut node = 0;
+        let mut group = |size, files: &[(&str, u64)]| {
+            let of = |&(path, written): &(&str, u64)| {
+                node += 1;
+                Copy { part: rustytree_scan::parts::is_part(std::path::Path::new(path)), ..copy(node, written) }
+            };
+            Group { size, files: files.iter().map(of).collect() }
+        };
+        let mut c = with(vec![
+            // 1 to 4, the same library in four programs: each needs its own
+            group(50, &[(r"C:\Users\Anna\AppData\Local\Paint\core.dll", 5), (r"D:\film\.venv\Lib\core.dll", 7), (r"D:\web\node_modules\x\core.dll", 9), (r"D:\Tools\core.dll", 8)]),
+            // 5 and 6, a picture and the one a program keeps of it: neither goes, for the picture is the only one of the user's own
+            group(40, &[(r"C:\Users\Anna\Pictures\church.jpg", 5), (r"C:\Users\Anna\AppData\Roaming\Chat\church.jpg", 9)]),
+            // 7 to 9, two of the user's own: one of them goes
+            group(30, &[(r"D:\Photos\sea.jpg", 5), (r"D:\Photos copy\sea.jpg", 7), (r"C:\Users\Anna\AppData\Roaming\Chat\sea.jpg", 9)]),
+            // 10 and 11, without a program
+            group(20, &[(r"D:\Films\holiday.mp4", 5), (r"E:\Backup\holiday.mp4", 7)]),
+        ]);
+        // 12 to 14: a program's file with other names frees nothing, and is not the one to stay either
+        let mut linked = group(10, &[(r"D:\Tools\.cache\a.bin", 1), (r"D:\a.bin", 5), (r"D:\b.bin", 7)]);
+        linked.files[0].names = 2;
+        if let State::Done(f) = &mut c.state {
+            f.groups.push(linked);
+        }
+        c.sift(|_| true);
+        for (newest, all) in [(true, [7, 10, 13]), (false, [8, 11, 14])] {
+            assert_eq!(c.mark_all(newest), 6);
+            assert_eq!(sorted(&c), all);
+            assert!(c.to_move().iter().all(|(g, going)| g.files.iter().all(|x| !x.part || !going.contains(&x.node))));
+        }
+        // whoever knows better marks them by hand, and one stays then too
+        c.clear();
+        assert!(c.toggle(0, 0) && c.toggle(0, 1) && c.toggle(0, 2) && !c.toggle(0, 3));
     }
 
     #[test]
@@ -558,7 +599,8 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         assert_eq!(c.found().unwrap().groups[0].files.len(), 3);
-        c.mark_all(false);
+        // (by hand: the folder for temporary files lies where programs keep theirs)
+        assert!(c.toggle(0, 1) && c.toggle(0, 2) && !c.toggle(0, 0));
         let list = c.to_move();
         assert_eq!(list[0].1.len(), 2);
         // the one that stays was changed: not one goes
