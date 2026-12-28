@@ -217,7 +217,7 @@ fn within(a: &str, b: &str) -> bool {
 }
 
 /// The places nothing is deleted from. All in lower case, without a backslash at the end, and each also as the disk names it (`C:\Users`
-/// can be a link to another drive).
+/// can be a link to another drive) and by its short name (a scan keeps the path it was opened with).
 #[derive(Debug, Default)]
 struct Places {
     /// With all that is in them.
@@ -242,10 +242,19 @@ fn known_folder(id: &GUID) -> Option<String> {
     s
 }
 
-/// A folder's path, and how the disk names it when that is another one.
+/// The 8.3 name of all that is in a path (`c:\users\runner~1`), when the drive has one that is not the path itself.
+fn short_name(p: &str) -> Option<String> {
+    let long: Vec<u16> = p.encode_utf16().chain([0]).collect();
+    let mut short = [0u16; 1024];
+    let n = unsafe { GetShortPathNameW(long.as_ptr(), short.as_mut_ptr(), short.len() as u32) } as usize;
+    (n > 0 && n < short.len()).then(|| low(Path::new(&OsString::from_wide(&short[..n])))).filter(|s| s != p)
+}
+
+/// A folder's path, how the disk names it when that is another one, and its short name.
 fn both_names(p: String) -> impl Iterator<Item = String> {
     let real = see(Path::new(&p)).ok().map(|s| low(&s.path)).filter(|r| *r != p);
-    [Some(p), real].into_iter().flatten()
+    let short = short_name(&p).filter(|s| real.as_ref() != Some(s));
+    [Some(p), real, short].into_iter().flatten()
 }
 
 /// The folders that are all this program's own: installed by rustyfiles, but not when it is run from Downloads.
@@ -995,6 +1004,29 @@ mod tests {
         let own = own_folders(&both_names(low(&dir.join(r"current\rustytree.exe"))).collect::<Vec<_>>());
         assert_eq!(own, [low(&dir.join("current")), low(&see(&dir.join("0.2.0")).unwrap().path)]);
         assert!(own_folders(&[r"c:\users\x\downloads\rustytree.exe".into()]).is_empty());
+    }
+
+    /// `%TEMP%` of an account with a long name reads `C:\Users\RUNNER~1\…`: opened that way, all the user's files were taken for another
+    /// account's, and no two of them were ever shown as the same.
+    #[test]
+    fn a_folder_opened_by_its_short_name_is_the_same_folder() {
+        // (as `C:\Users`: a name of eight letters at most has no other)
+        let users = std::env::temp_dir().join(format!("rt{:06}", std::process::id() % 1_000_000));
+        let (mine, other) = (users.join("somebody with a long name"), users.join("somebody else with one"));
+        fs::create_dir_all(&mine).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        let both = |p: &Path| both_names(low(p)).collect::<Vec<_>>();
+        let places = Places { users: both(&users), me: both(&mine), whole: vec![r"c:\windows".into()], ..Default::default() };
+        let short = |p: &Path| short_name(&low(p)).unwrap_or_else(|| low(p));
+        // (a drive can be set to make no short names; on the usual C: there are some, and then this is the case that went wrong)
+        for p in [low(&mine), short(&mine)] {
+            assert!(!places.keep(Path::new(&p).join("a.txt").as_path()), "{p}");
+            assert!(places.keep(Path::new(&p)), "{p}: the account's folder itself");
+        }
+        for p in [low(&other), short(&other)] {
+            assert!(places.keep(Path::new(&p).join("a.txt").as_path()), "{p}");
+        }
+        fs::remove_dir_all(&users).unwrap();
     }
 
     #[test]
