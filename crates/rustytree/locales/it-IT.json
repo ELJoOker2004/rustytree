@@ -175,6 +175,6 @@
  "Preview (Space)": "Anteprima (Spazio)",
  "There is no preview in a window with administrator rights.": "In una finestra con diritti di amministratore non c'è anteprima.",
  "This file is only in the cloud. A preview would download it.": "Questo file è solo nel cloud. Un'anteprima lo scaricherebbe.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "L'anteprima richiede rustyfiles 1.3.3 o successivo, che non è stato trovato.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it.": "L'anteprima richiede rustyfiles 1.3.3 o successivo, che non è stato trovato. Installa o aggiorna rustyfiles, oppure avvia RustyTree da lì.",
  "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "Un fotogramma di una sequenza numerata: resta, altrimenti la sequenza avrebbe un buco."
 }

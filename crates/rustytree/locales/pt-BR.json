@@ -175,6 +175,6 @@
  "Preview (Space)": "Visualizar (Espaço)",
  "There is no preview in a window with administrator rights.": "Não há visualização em uma janela com direitos de administrador.",
  "This file is only in the cloud. A preview would download it.": "Este arquivo está só na nuvem. Uma visualização o baixaria.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "A visualização precisa do rustyfiles 1.3.3 ou mais recente, que não foi encontrado.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it.": "A visualização precisa do rustyfiles 1.3.3 ou mais recente, que não foi encontrado. Instale ou atualize o rustyfiles, ou inicie o RustyTree a partir dele.",
  "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "Um quadro de uma sequência numerada: ele fica, senão a sequência teria uma falha."
 }

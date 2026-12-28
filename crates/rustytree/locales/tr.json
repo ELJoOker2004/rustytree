@@ -175,6 +175,6 @@
  "Preview (Space)": "Önizleme (Boşluk)",
  "There is no preview in a window with administrator rights.": "Yönetici haklarına sahip bir pencerede önizleme yoktur.",
  "This file is only in the cloud. A preview would download it.": "Bu dosya yalnızca bulutta. Önizleme onu indirirdi.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Önizleme için rustyfiles 1.3.3 veya üstü gerekir, ancak bulunamadı.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it.": "Önizleme için rustyfiles 1.3.3 veya üstü gerekir, ancak bulunamadı. rustyfiles'ı kurun veya güncelleyin ya da RustyTree'yi oradan başlatın.",
  "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "Numaralı bir dizinin karesi: kalıyor, yoksa dizide boşluk olurdu."
 }

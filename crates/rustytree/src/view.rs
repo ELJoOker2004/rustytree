@@ -1020,7 +1020,7 @@ impl View {
                 let asked = self.preview.just_opened();
                 self.preview.end();
                 if self.over.is_none() && (asked || t == Told::NoProgram) {
-                    self.over = Some(Over::Problem(if t == Told::Away { away_words() } else { say("The preview needs rustyfiles 1.3.3 or later, and it was not found.") }.into()));
+                    self.over = Some(Over::Problem(if t == Told::Away { away_words() } else { say("The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it.") }.into()));
                 }
             }
         }

@@ -175,6 +175,6 @@
  "Preview (Space)": "Forhåndsvisning (Mellomrom)",
  "There is no preview in a window with administrator rights.": "Det er ingen forhåndsvisning i et vindu med administratorrettigheter.",
  "This file is only in the cloud. A preview would download it.": "Denne filen er bare i skyen. En forhåndsvisning ville lastet den ned.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Forhåndsvisningen trenger rustyfiles 1.3.3 eller nyere, og det ble ikke funnet.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it.": "Forhåndsvisningen trenger rustyfiles 1.3.3 eller nyere, og det ble ikke funnet. Installer eller oppdater rustyfiles, eller start RustyTree derfra.",
  "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "Et bilde i en nummerert sekvens: det blir, ellers ville sekvensen fått et hull."
 }

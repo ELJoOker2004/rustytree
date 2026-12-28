@@ -175,6 +175,6 @@
  "Preview (Space)": "Voorbeeld (Spatie)",
  "There is no preview in a window with administrator rights.": "In een venster met beheerdersrechten is er geen voorbeeld.",
  "This file is only in the cloud. A preview would download it.": "Dit bestand staat alleen in de cloud. Een voorbeeld zou het downloaden.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "Het voorbeeld heeft rustyfiles 1.3.3 of nieuwer nodig, en dat is niet gevonden.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it.": "Het voorbeeld heeft rustyfiles 1.3.3 of nieuwer nodig, en dat is niet gevonden. Installeer of werk rustyfiles bij, of start RustyTree vanuit rustyfiles.",
  "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "Een frame van een genummerde reeks: het blijft, anders zou de reeks een gat hebben."
 }

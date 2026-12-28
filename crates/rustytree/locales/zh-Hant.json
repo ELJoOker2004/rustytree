@@ -175,6 +175,6 @@
  "Preview (Space)": "預覽(空白鍵)",
  "There is no preview in a window with administrator rights.": "具有系統管理員權限的視窗中沒有預覽。",
  "This file is only in the cloud. A preview would download it.": "此檔案僅在雲端。預覽會下載它。",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "預覽需要 rustyfiles 1.3.3 或更新版本,但找不到。",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it.": "預覽需要 rustyfiles 1.3.3 或更新版本,但找不到。請安裝或更新 rustyfiles，或從 rustyfiles 啟動 RustyTree。",
  "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "編號序列中的一格：保留，否則序列會出現缺口。"
 }

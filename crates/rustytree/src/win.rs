@@ -2,7 +2,7 @@
 
 use std::ffi::OsStr;
 use std::io;
-use std::os::windows::ffi::OsStrExt;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 
@@ -171,10 +171,61 @@ fn portable_root_of(me: &Path, there: impl Fn(&Path) -> bool) -> Option<PathBuf>
     (addons.ends_with("addons") && data.ends_with("data") && there(&root.join(".portable"))).then(|| root.into())
 }
 
-/// The rustyfiles this program belongs to, else the installed one. Only these two places, both this user's own: nothing is searched for.
-pub fn rustyfiles() -> Option<PathBuf> {
-    let in_folder = |root: PathBuf| Some(root.join(r"current\rustyfiles.exe")).filter(|p| p.exists());
-    portable_root().and_then(in_folder).or_else(|| in_folder(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("rustyfiles")))
+/// The rustyfiles that started this program, as it was at the start: it may be closed by the time it is asked for.
+static STARTED_BY: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+
+/// Call it first thing, while the program that started this one is most likely still there.
+pub fn remember_who_started_it() {
+    STARTED_BY.get_or_init(|| parent(std::process::id()).filter(|p| is_rustyfiles(p)));
+}
+
+fn is_rustyfiles(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("rustyfiles.exe"))
+}
+
+/// The program that started the process `id`. Windows gives the number of one that has ended to another: whoever is younger is not it.
+fn parent(id: u32) -> Option<PathBuf> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+    let from = unsafe {
+        let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if all == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..std::mem::zeroed() };
+        let mut more = Process32FirstW(all, &mut e) != 0;
+        while more && e.th32ProcessID != id {
+            more = Process32NextW(all, &mut e) != 0;
+        }
+        CloseHandle(all);
+        more.then_some(e.th32ParentProcessID)?
+    };
+    let look = |id: u32| unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id);
+        if h.is_null() {
+            return None;
+        }
+        let (mut born, mut end, mut kernel, mut user) = std::mem::zeroed::<(FILETIME, FILETIME, FILETIME, FILETIME)>();
+        let (mut name, mut n) = (vec![0u16; 32_768], 32_768);
+        let ok = GetProcessTimes(h, &mut born, &mut end, &mut kernel, &mut user) != 0 && QueryFullProcessImageNameW(h, 0, name.as_mut_ptr(), &mut n) != 0;
+        CloseHandle(h);
+        ok.then(|| ((born.dwHighDateTime as u64) << 32 | born.dwLowDateTime as u64, PathBuf::from(std::ffi::OsString::from_wide(&name[..n as usize]))))
+    };
+    let (born, path) = look(from)?;
+    (born <= look(id)?.0).then_some(path)
+}
+
+/// The rustyfiles to work with, the first that `fits`: the one that started this program, the portable one this program is an add-on of,
+/// the installed one. Only these, all of them this user's own: nothing is searched for.
+pub fn rustyfiles(fits: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    let in_folder = |root: PathBuf| root.join(r"current\rustyfiles.exe");
+    let installed = std::env::var_os("LOCALAPPDATA").map(|l| in_folder(PathBuf::from(l).join("rustyfiles")));
+    first_that(STARTED_BY.get().cloned().flatten(), portable_root().map(in_folder), installed, |p| p.is_file() && fits(p))
+}
+
+fn first_that(started_by: Option<PathBuf>, portable: Option<PathBuf>, installed: Option<PathBuf>, fits: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    [started_by, portable, installed].into_iter().flatten().find(|p| fits(p))
 }
 
 /// What another program is given to show an entry: itself, or the nearest folder around it whose path names nothing else. Windows cuts a
@@ -184,7 +235,7 @@ fn to_show(p: &Path, dir: bool) -> (&Path, bool) {
     if !odd(p) { (p, dir) } else { (p.ancestors().find(|a| !odd(a)).unwrap_or(p), true) }
 }
 
-/// Shows the entry where it lies: in rustyfiles when it is installed, else in Explorer.
+/// Shows the entry where it lies: in rustyfiles when there is one, else in Explorer.
 pub fn show(p: &Path, dir: bool) {
     // (a program started from here would have this one's rights)
     if is_admin() {
@@ -192,7 +243,7 @@ pub fn show(p: &Path, dir: bool) {
     }
     let (p, dir) = to_show(p, dir);
     let folder = if dir { p } else { p.parent().unwrap_or(p) };
-    match rustyfiles() {
+    match rustyfiles(|_| true) {
         Some(r) => _ = std::process::Command::new(r).arg(folder).spawn(),
         None => {
             let Some(windows) = std::env::var_os("SystemRoot") else { return };
@@ -436,6 +487,29 @@ mod tests {
         let root = |me: &str| portable_root_of(Path::new(me), |p| p == Path::new(r"E:\rusty\.portable"));
         assert_eq!(root(r"E:\rusty\data\addons\rustytree\1.0\rustytree.exe"), Some(r"E:\rusty".into()));
         assert_eq!([r"E:\other\data\addons\rustytree\1.0\rustytree.exe", r"E:\rusty\data\x\rustytree\1.0\rustytree.exe", r"E:\rusty\rustytree.exe"].map(root), [None, None, None]);
+    }
+
+    #[test]
+    fn the_rustyfiles_that_started_it_comes_first() {
+        let [by, portable, installed] = [r"D:\trial\rustyfiles.exe", r"E:\rusty\current\rustyfiles.exe", r"C:\Users\x\AppData\Local\rustyfiles\current\rustyfiles.exe"].map(PathBuf::from);
+        // (which of the three fit: one that is gone or too old does not)
+        let first = |fit: [bool; 3]| {
+            let all = [&by, &portable, &installed];
+            first_that(Some(by.clone()), Some(portable.clone()), Some(installed.clone()), |p| all.iter().position(|x| *x == p).is_some_and(|i| fit[i]))
+        };
+        assert_eq!([[true; 3], [false, true, true], [false, false, true], [false; 3]].map(first), [Some(by.clone()), Some(portable.clone()), Some(installed.clone()), None]);
+        assert_eq!(first_that(None, None, Some(installed.clone()), |_| true), Some(installed));
+        assert!(is_rustyfiles(&by) && is_rustyfiles(Path::new(r"D:\a\RustyFiles.EXE")) && !is_rustyfiles(Path::new(r"C:\Windows\explorer.exe")) && !is_rustyfiles(Path::new(r"D:\rustyfiles.exe\cmd.exe")));
+    }
+
+    #[test]
+    fn the_program_that_started_another_is_found() {
+        let mut child = std::process::Command::new("cmd").args(["/c", "pause"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let (found, me) = (parent(child.id()), std::env::current_exe().unwrap());
+        drop(child.stdin.take());
+        let _ = child.wait();
+        assert_eq!(found.and_then(|p| p.canonicalize().ok()), me.canonicalize().ok());
+        assert_eq!(parent(u32::MAX), None);
     }
 
     #[test]

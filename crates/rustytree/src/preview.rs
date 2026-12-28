@@ -199,7 +199,7 @@ impl Worker {
         }
         self.end(None);
         if self.program.is_none() {
-            self.program = crate::win::rustyfiles().filter(|p| version(p).is_some_and(|v| v >= FIRST));
+            self.program = crate::win::rustyfiles(|p| version(p).is_some_and(|v| v >= FIRST));
             if self.program.is_some() {
                 listen(self.tell.clone(), self.pid.clone());
             }

@@ -56,6 +56,7 @@ fn args(list: impl Iterator<Item = std::ffi::OsString>) -> Args {
 }
 
 fn main() {
+    win::remember_who_started_it();
     let a = args(std::env::args_os().skip(1));
     if a.uninstall {
         let ok = win::set_menu(false, "").is_ok();

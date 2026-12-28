@@ -175,6 +175,6 @@
  "Preview (Space)": "پیش‌نمایش (Space)",
  "There is no preview in a window with administrator rights.": "در پنجره‌ای با دسترسی مدیر، پیش‌نمایش وجود ندارد.",
  "This file is only in the cloud. A preview would download it.": "این فایل فقط در فضای ابری است. پیش‌نمایش آن را دانلود می‌کند.",
- "The preview needs rustyfiles 1.3.3 or later, and it was not found.": "پیش‌نمایش به rustyfiles 1.3.3 یا جدیدتر نیاز دارد و پیدا نشد.",
+ "The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it.": "پیش‌نمایش به rustyfiles 1.3.3 یا جدیدتر نیاز دارد و پیدا نشد. rustyfiles را نصب یا به‌روز کنید، یا RustyTree را از آن اجرا کنید.",
  "A frame of a numbered sequence: it stays, or the sequence would have a gap.": "یک فریم از دنبالهٔ شماره‌دار: می‌ماند، وگرنه دنباله جای خالی پیدا می‌کند."
 }
