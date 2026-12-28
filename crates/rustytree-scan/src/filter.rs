@@ -2,7 +2,9 @@
 //!
 //! The words are those of rustyfiles' search (its `crates/rf-core/src/{namefilter,entry}.rs`, `crates/rf-win/src/search/matcher.rs` and
 //! `crates/rf-app/src/search_kinds.rs`, MIT, (c) 2026 Özer Güzel): a part of the name, or a pattern of the whole name when it holds `*`
-//! or `?`; `ext:mp4,mov`, `-ext:zip`, `kind:video`. That search has no word for size or date; here they are written as in Windows'
+//! or `?`; `ext:mp4,mov`, `-ext:zip`, `kind:video`. One thing differs: a word that is only `*.rar` means `ext:rar` here, so that
+//! `*.rar *.zip` finds both and `report *.pdf` the PDFs with "report" anywhere in the name; there the whole text is one pattern of the
+//! whole name, and `*.rar *.zip` finds nothing. That search has no word for size or date; here they are written as in Windows'
 //! Explorer: `size:>1gb`, `size:10mb..1gb`, `date:<2025-12-28`, `date:2025`. A minus before any other word leaves out what has it in its
 //! name.
 //!
@@ -143,6 +145,12 @@ fn like<T: Mark>(p: &[T], n: &[T]) -> bool {
 /// "kind" in the languages rustyfiles' search knows it in.
 const KINDS: [&str; 14] = ["kind", "type", "tür", "tur", "art", "typ", "tipo", "clase", "genre", "soort", "rodzaj", "вид", "тип", "نوع"];
 
+/// The extensions of a word like `*.rar` or `*.rar;*.zip`; none when any part of it is something else.
+fn ends_asked(word: &str) -> Vec<String> {
+    let parts = word.split([',', ';']).filter(|p| !p.is_empty());
+    parts.map(|p| p.strip_prefix("*.").filter(|e| !e.is_empty() && !e.contains(['*', '?'])).map(str::to_lowercase)).collect::<Option<_>>().unwrap_or_default()
+}
+
 impl Filter {
     pub fn parse(text: &str, day: Day) -> Filter {
         let mut f = Filter::default();
@@ -175,7 +183,7 @@ impl Filter {
                     // (`kind:` with a word nobody knows is a name, all of it)
                     if words.iter().any(|w| w.is_empty()) { Vec::new() } else { words.concat().iter().map(|e| e.to_string()).collect() }
                 }
-                _ => Vec::new(),
+                _ => ends_asked(bare),
             };
             match (exts.is_empty(), out) {
                 (false, false) => f.exts.extend(exts),
@@ -378,6 +386,21 @@ mod tests {
         }
         // not finished, or no such word: a name
         assert!(named("ext:", "ext: notes") && named("note: video", "a note: video") && named("kind:nothing", "kind:nothing"));
+    }
+
+    /// Two things a pattern found and this does not: a file that is called `.rar` and nothing else, and all that lies in a folder called
+    /// `old.rar` (the RAR files in it are found).
+    #[test]
+    fn a_star_and_an_extension_are_an_extension() {
+        for t in ["*.rar *.zip", "*.rar;*.zip", "*.rar,*.zip", "*.RAR; *.zip", "*.rar ext:zip"] {
+            assert!(named(t, "a.rar") && named(t, "B.ZIP") && !named(t, "a.pdf") && !named(t, "a.rar.txt"), "{t}");
+        }
+        assert!(named("report *.pdf", "May Report.pdf") && named("report *.pdf", "report may.PDF") && !named("report *.pdf", "report.docx") && !named("report *.pdf", "may.pdf"));
+        assert!(named("*.tar.gz", "Backup.TAR.GZ") && !named("*.tar.gz", "notes.gz") && named("*.żół", "a.ŻÓŁ"));
+        assert!(!named("-*.tmp", "a.TMP") && named("-*.tmp", "a.txt") && !named("-*.tmp;*.bak", "a.bak") && !named("*.pdf -*.pdf", "a.pdf"));
+        assert!(!named("*.rar", ".rar") && !Filter::parse("*.rar", &utc).folder(b"old.rar").0);
+        // still patterns of the whole name
+        assert!(named("a*.rar", "abc.rar") && !named("a*.rar", "b.rar") && named("*.r?r", "a.rar") && named("*.part*.rar", "x.part1.rar") && named("*.*", "a.b") && named("*.rar;x", "a.rar;x"));
     }
 
     #[test]

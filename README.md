@@ -16,7 +16,7 @@ rustyfiles already has Disk usage, with a list, a treemap and a duplicate finder
 
 - **Tree and map together.** The bigger the file, the bigger the tile. Click a tile and the tree opens at that file. Double-click to look at one folder alone.
 - **You watch it while it scans**, and can stop at any time. No administrator rights needed.
-- **Filter.** Type `ext:zip`, `kind:video`, `size:>1gb`, `date:<2024` or a part of a name, or pick from a list of ready ones. The map, the tree and the lists then show and count only what matches. Two file types mean "or"; different conditions mean "and". A folder that holds more than the filter shows is not deleted.
+- **Filter.** Type `ext:zip`, `kind:video`, `size:>1gb`, `date:<2024`, `*.rar *.zip` or a part of a name, or pick from a list of ready ones. The map, the tree and the lists then show and count only what matches. Two file types mean "or"; different conditions mean "and". A folder that holds more than the filter shows is not deleted.
 - **Numbered files as one.** Pictures such as `storm_0001.jpg` to `storm_0240.jpg` are one row and one tile, drawn as a stack. The row opens to the single files, and numbers that are missing are said ("238 of 240"). The photos of a camera stay single. A switch in the settings turns it off.
 - **Colours** by size (green to red), by file type or by depth.
 - **Lists** of the largest files and of the file types.
@@ -109,7 +109,9 @@ If something looks wrong, please open an issue and say which Windows you have.
 - Numbered files shown as one go to the bin together, after one question with their number. Every one of them is looked at before the
   question, with the room for all of them, and once more before its own move; if one cannot go, none does, and it is said which and why.
   With a filter only those shown go. A single file of the set can be moved alone.
-- What the filter takes: parts of a name (`*` and `?` too), `ext:`, `kind:`, `size:`, `date:`, and `-` in front for "not".
+- What the filter takes: parts of a name (`*` and `?` too), `ext:`, `kind:`, `size:`, `date:`, and `-` in front for "not". `*.rar *.zip` (also
+  with `;` or `,` between them) means the same as `ext:rar,zip`, and `report *.pdf` finds the PDFs with "report" in the name. rustyfiles' own search takes such a
+  text as one pattern of the whole name.
 - Windows, Program Files, ProgramData, the profile folders themselves and other people's files are never offered.
 - Files with the same content can be searched for (the tab "Clean up", then "Duplicates"): first their sizes are compared, then the start and the end of
   those of one size, then all of what is still alike. Two names of one file are no copies, and what lies only in the cloud is not
