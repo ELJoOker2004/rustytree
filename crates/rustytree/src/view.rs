@@ -233,6 +233,9 @@ pub struct View {
     alone: bool,
     hover: Option<NodeId>,
     hover_alone: bool,
+    /// The one under the pointer is on the map, and not a line of the tree; and it is the tile of the small things in that folder.
+    hover_map: bool,
+    hover_rest: bool,
     pointer: Point<Pixels>,
     /// A row to bring into sight once it is there.
     seek: Option<NodeId>,
@@ -344,6 +347,8 @@ impl View {
             numbered: Arc::default(),
             alone: false,
             hover_alone: false,
+            hover_map: false,
+            hover_rest: false,
             selected: None,
             in_list: false,
             preview,
@@ -669,6 +674,10 @@ impl View {
         // (into a folder and out of it that folder grows or shrinks; for anything else the tiles go to their new places)
         self.flow = if moves { into(drawn.clone()).or_else(|| Flow::new(drawn, &m.tiles, now)) } else { None }.map(Rc::new);
         (self.model_area, self.model, self.model_view) = (area, Rc::new(m), view);
+        // (tiles move while it scans: under a pointer that rests the frame stays on its tile, or goes; it does not jump from one to the next)
+        if self.hover_map && self.hover.is_some() && self.aimed(self.pointer) != self.lit() {
+            self.hover = None;
+        }
         self.sift_copies();
         self.lay_older();
     }
@@ -812,8 +821,9 @@ impl View {
                     let mut same = Same::new(&old, &new);
                     // (never another item that has its name now: the next key could be the one that deletes)
                     v.selected = v.selected.and_then(|n| same.of_itself(n));
+                    v.hover = v.hover.and_then(|n| same.of_itself(n));
                     drop(same);
-                    (v.hover, v.seek) = (None, None);
+                    v.seek = None;
                     (v.view, v.open, v.open_files, v.history, v.numbered) = (ask.view, ask.open, ask.open_files, history, ask.numbered);
                     v.tree = Some(new);
                     v.age.place();
@@ -1594,13 +1604,23 @@ impl View {
             "right" if gpui::layout_rtl() && !k.modifiers.alt => "left",
             key => key,
         };
+        // (whoever goes on with the arrows means what they choose, not what the pointer happens to rest on)
+        if self.hover_map && matches!(key, "up" | "down" | "left" | "right") {
+            self.hover = None;
+        }
         match key {
             "f5" => return self.scan_again(cx),
             "escape" if self.typing || !self.wanted.is_empty() => return self.show_everything(window, cx),
             "backspace" => return self.back(cx),
             "left" if k.modifiers.alt => return self.back(cx),
             "up" if k.modifiers.alt => return self.up(cx),
-            "space" if !e.is_held && !k.modifiers.modified() => return self.look_inside(cx),
+            "space" if !e.is_held && !k.modifiers.modified() => {
+                // (with the pointer on the map: what is lit there, as a click would take it)
+                if let Some((n, _)) = self.lit().filter(|k| self.preview.shown().is_none() && self.selected != Some(k.0)) {
+                    self.reveal(n, false, cx);
+                }
+                return self.look_inside(cx);
+            }
             "down" | "up" if self.step_in_list(k.key == "down", cx) => return,
             "down" | "up" => {
                 let first = (-f32::from(self.rows.0.borrow().base_handle.offset().y) / f32::from(self.px(ROW))).ceil().max(0.) as usize;
@@ -1876,7 +1896,7 @@ impl View {
         let selected = self.selected.is_some_and(|n| self.is_row_of(&r, n));
         // the row of what is under the pointer on the map, or of the folder around it that can be seen
         let pile = self.model.totals.pile(r.node);
-        let lit = !r.files && self.hover == Some(r.node) && (r.pile || pile.is_none());
+        let lit = !r.files && self.hover == Some(r.node) && !(self.hover_map && self.hover_rest) && (r.pile || pile.is_none());
         let pile = pile.filter(|_| r.pile);
         let state = tree.state(r.node).filter(|_| dir);
         let denied = matches!(state, Some(State::Denied | State::Failed | State::Offline));
@@ -1914,7 +1934,7 @@ impl View {
                 let want = (*on && !r.files).then_some(r.node);
                 v.hover_alone = !r.pile;
                 if v.tab == Tab::Map && v.hover != want && (*on || v.hover == Some(r.node)) {
-                    v.hover = want;
+                    (v.hover, v.hover_map, v.hover_rest) = (want, false, false);
                     cx.notify();
                 }
             }))
@@ -2020,15 +2040,20 @@ impl View {
         let settings = Settings { mark: self.settings.mark && shades.is_none(), ..self.settings.clone() };
         let map = Map { model: self.model.clone(), tree: tree.clone(), settings, look: self.look.clone(), font: window.text_style().font(), flow: self.flow.clone(), shades };
         let way = self.flow.as_ref().and_then(|f| f.at(std::time::Instant::now()).map(|at| (f, at)));
-        let frame = |n: Option<NodeId>, c: Hsla| {
+        let frame = |n: Option<NodeId>, rest: bool, calm: bool, c: Hsla| {
             // (one of the numbered files has no tile of its own)
             let n = n.map(|n| self.model.totals.piles().around(&tree, n).unwrap_or(n));
-            let (i, t) = self.model.tiles.iter().enumerate().find(|(_, t)| Some(t.node) == n && !matches!(t.what, What::Rest { .. }))?;
+            let (i, t) = self.model.tiles.iter().enumerate().find(|(_, t)| Some(t.node) == n && matches!(t.what, What::Rest { .. }) == rest)?;
             let (rect, seen) = way.map_or((t.rect, 1.), |(f, at)| f.tile(i, t, at));
             if seen < 0.5 {
                 return None;
             }
-            Some(div().absolute().left(px(rect.x)).top(px(rect.y)).w(px(rect.w)).h(px(rect.h)).rounded(px(self.settings.round.min(rect.w * 0.13).min(rect.h * 0.13))).border_2().border_color(c)
+            let d = div().absolute().left(px(rect.x)).top(px(rect.y)).w(px(rect.w)).h(px(rect.h)).rounded(px(self.settings.round.min(rect.w * 0.13).min(rect.h * 0.13)));
+            // (a folder is large: a fine line is enough)
+            if calm && matches!(t.what, What::Folder { .. }) {
+                return Some(d.border_1().border_color(c.opacity(0.6)));
+            }
+            Some(d.border_2().border_color(c)
                 // (a dark line inside it: the frame is seen on a tile of its own colour too)
                 .child(div().size_full().border_1().border_color(gpui::hsla(0., 0., 0., 0.75))))
         };
@@ -2038,28 +2063,28 @@ impl View {
             .child(canvas(|_, _, _| {}, move |b, _, window, cx| map.paint(b, window, cx)).absolute().size_full())
             .when(self.is_bare(), |d| d.child(div().absolute().size_full().flex().items_center().justify_center().child(div().max_w(self.px(360.)).text_center().text_color(l.ink2)
                 .child(say("Nothing here takes up space on the disk. Choose “{name}” to see the map.").replace("{name}", say("Size"))))))
-            .children(frame(self.selected, chosen))
-            .children(frame(self.hover, white))
+            .children(frame(self.selected, false, false, chosen))
+            .children(frame(self.hover, self.hover_map && self.hover_rest, true, white))
             .children(self.map_tip(&tree))
             .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, _, cx| {
-                let n = v.tile_at(e.position);
-                if n != v.hover || n.is_some() && v.pointer != e.position {
-                    (v.hover, v.hover_alone, v.pointer) = (n, false, e.position);
+                // (Windows sends one also when nothing moved)
+                if !v.hover_map || v.pointer != e.position {
+                    v.point(e.position);
                     cx.notify();
                 }
             }))
             .on_hover(cx.listener(|v, on: &bool, _, cx| {
                 if !on {
-                    v.hover = None;
+                    (v.hover, v.hover_map) = (None, false);
                     cx.notify();
                 }
             }))
             .on_click(cx.listener(|v, e: &ClickEvent, _, cx| {
-                let Some(n) = v.tile_at(e.position()) else { return };
+                let Some(n) = v.taken(e.position()) else { return };
                 if e.click_count() == 2 { v.enter(n, cx) } else { v.reveal(n, false, cx) }
             }))
             .on_mouse_down(MouseButton::Right, cx.listener(|v, e: &MouseDownEvent, _, cx| {
-                let Some(n) = v.tile_at(e.position) else { return };
+                let Some(n) = v.taken(e.position) else { return };
                 v.open_menu(n, false, e.position, true, cx);
             })))
     }
@@ -2077,20 +2102,43 @@ impl View {
         div().whitespace_nowrap().text_color(if p.missing > 0 { self.warning_ink() } else { l.ink3 }).child(words)
     }
 
-    fn tile_at(&self, p: Point<Pixels>) -> Option<NodeId> {
-        let (x, y) = (f32::from(p.x - self.area.origin.x), f32::from(p.y - self.area.origin.y));
-        map::hit(&self.model.tiles, x, y).filter(|_| self.age.takes_clicks()).map(|t| t.node)
+    /// The tile with the frame of the pointer.
+    fn lit(&self) -> Option<map::Key> {
+        self.hover.filter(|_| self.hover_map).map(|n| (n, self.hover_rest))
     }
 
-    /// What is under the pointer, beside it.
+    /// The tile the pointer means at `p`, coming from the one that is lit.
+    fn aimed(&self, p: Point<Pixels>) -> Option<map::Key> {
+        let (x, y) = (f32::from(p.x - self.area.origin.x), f32::from(p.y - self.area.origin.y));
+        map::aim(&self.model.tiles, x, y, 20. * self.look.text, self.lit()).map(map::Tile::key)
+    }
+
+    fn point(&mut self, p: Point<Pixels>) {
+        // (until a new scan is on the screen, what was lit stays)
+        if self.age.takes_clicks() {
+            let now = self.aimed(p);
+            (self.hover, self.hover_rest, self.hover_alone) = (now.map(|k| k.0), now.is_some_and(|k| k.1), false);
+        }
+        (self.hover_map, self.pointer) = (true, p);
+    }
+
+    /// What a click there means: exactly what is lit. (With nothing lit, what the pointer would light there.)
+    fn taken(&mut self, p: Point<Pixels>) -> Option<NodeId> {
+        if self.lit().is_none() || self.pointer != p {
+            self.point(p);
+        }
+        self.hover.filter(|_| self.age.takes_clicks())
+    }
+
     /// Files kept in the cloud, or empty inside, take nothing on the disk: an empty map alone looks like a mistake.
     fn is_bare(&self) -> bool {
         self.settings.by == By::OnDisk && self.scan.is_none() && self.model.tiles.is_empty() && self.model.shown.files > 0
     }
 
+    /// What is under the pointer, beside it.
     fn map_tip(&self, tree: &Tree) -> Option<Div> {
         let l = &self.look;
-        let n = self.hover.filter(|_| self.over.is_none())?;
+        let (n, rest) = self.lit().filter(|_| self.over.is_none())?;
         let (x, y) = (f32::from(self.pointer.x - self.area.origin.x), f32::from(self.pointer.y - self.area.origin.y));
         let (w, h) = (f32::from(self.area.size.width), f32::from(self.area.size.height));
         if x < 0. || y < 0. || x > w || y > h {
@@ -2101,11 +2149,14 @@ impl View {
         let m = self.settings.by.metric();
         let second = [Some(text::size(t.size)), up.map(|(_, u)| text::percent(m.of(&t), m.of(&u))), tree.is_dir(n).then(|| text::files(t.files as u64)).or_else(|| pile.map(text::numbered)), Some(text::date(t.mtime))];
         let second = second.into_iter().flatten().filter(|s| !s.is_empty()).enumerate().map(|(i, s)| h_flex().gap(px(4.)).when(i > 0, |d| d.child("·")).child(s));
-        let framed = self.model.tiles.iter().any(|t| t.node == n && paint::is_framed(t, tree, &self.model, &self.settings));
+        let small = self.model.tiles.iter().find_map(|t| match t.what { What::Rest { entries } if rest && t.node == n => Some(entries), _ => None });
+        let framed = small.is_none() && self.model.tiles.iter().any(|t| t.node == n && paint::is_framed(t, tree, &self.model, &self.settings));
         let wide = 300. * l.text;
         let d = v_flex().absolute().max_w(px(wide)).px(px(10.)).py(px(6.)).rounded(px(7.)).bg(opaque(l)).border_1().border_color(l.border).shadow_lg()
-            .child(div().font_weight(FontWeight::SEMIBOLD).overflow_hidden().text_ellipsis().whitespace_nowrap().child(self.model.name(tree, n, false).replace(char::is_control, " ")))
-            .child(h_flex().gap(px(4.)).text_color(l.ink2).whitespace_nowrap().children(second))
+            // (the small things in a folder: how many, and in which)
+            .children(small.map(|k| div().font_weight(FontWeight::SEMIBOLD).child(format!("+ {}", text::count(k as u64)))))
+            .child(div().when(small.is_none(), |d| d.font_weight(FontWeight::SEMIBOLD)).overflow_hidden().text_ellipsis().whitespace_nowrap().child(self.model.name(tree, n, false).replace(char::is_control, " ")))
+            .when(small.is_none(), |d| d.child(h_flex().gap(px(4.)).text_color(l.ink2).whitespace_nowrap().children(second)))
             .when(framed, |d| d.child(div().text_color(l.ink3).child(framed_words())));
         let d = if x + 16. + wide > w { d.right(px(w - x + 10.)) } else { d.left(px(x + 16.)) };
         Some(if y + if framed { 105. } else { 70. } > h { d.bottom(px(h - y + 8.)) } else { d.top(px(y + 18.)) })
@@ -2474,16 +2525,20 @@ impl View {
         let l = &self.look;
         let title = |s: &'static str| div().px(px(10.)).pt(px(8.)).pb(px(4.)).text_color(l.ink3).text_size(self.px(12.)).child(s);
         let line = |id: (&'static str, usize)| h_flex().id(id).w_full().px(px(10.)).py(px(7.)).gap(px(12.)).rounded(px(7.)).hover(|s| s.bg(l.hover));
+        let is_fast = |d: &win::Drive| d.fixed && d.fs == "NTFS" && !self.admin;
+        let shields = self.drives.iter().any(is_fast);
         let drives = self.drives.iter().enumerate().map(|(i, d)| {
             let used = d.all.saturating_sub(d.free);
             let letter = d.root.to_string_lossy().trim_end_matches('\\').to_string();
             let name = if d.label.is_empty() { letter } else { format!("{} ({letter})", d.label) };
             let sizes = free_words(d);
-            let (root, fast) = (d.root.clone(), d.fixed && d.fs == "NTFS" && !self.admin);
+            let (root, fast) = (d.root.clone(), is_fast(d));
             line(("drive", i)).child(Icon::new(if d.network { I::Network } else { I::HardDrive }).size(self.px(20.)).text_color(l.ink2))
                 .child(v_flex().flex_1().min_w_0().gap(px(5.))
                     .child(h_flex().justify_between().gap(px(12.)).child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(name)).child(div().flex_shrink_0().text_color(l.ink2).child(sizes)))
                     .child(h_flex().child(self.bar(used as f32 / d.all.max(1) as f32, l.accent))))
+                // (the place of the shield stays free, so that all bars are equally long)
+                .when(shields && !fast, |row| row.child(div().flex_shrink_0().w(self.px(16.) + px(14.)).h(self.px(30.))))
                 .when(fast, |row| {
                     let root = d.root.clone();
                     row.child(self.button("fast", Some(I::ShieldCheck), "", true).tooltip(Self::tip(say("Faster: reads the drive's file table. Windows asks for administrator rights."))).on_click(cx.listener(move |v, _, _, cx| {

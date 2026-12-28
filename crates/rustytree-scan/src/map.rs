@@ -30,6 +30,12 @@ impl Rect {
         x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
     }
 
+    /// How far a point lies from it; nothing inside.
+    fn far(&self, x: f32, y: f32) -> f32 {
+        let (dx, dy) = ((self.x - x).max(x - self.x - self.w).max(0.), (self.y - y).max(y - self.y - self.h).max(0.));
+        dx.hypot(dy)
+    }
+
     /// Smaller by `left`, `top`, `right`, `bottom`, never below nothing.
     fn less(&self, l: f32, t: f32, r: f32, b: f32) -> Rect {
         Rect { x: self.x + l, y: self.y + t, w: (self.w - l - r).max(0.), h: (self.h - t - b).max(0.) }
@@ -46,6 +52,9 @@ pub enum What {
     Rest { entries: u32 },
 }
 
+/// What makes it the same tile in another map: the file or folder, and whether it is that or the small things in it.
+pub type Key = (NodeId, bool);
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tile {
     pub node: NodeId,
@@ -53,6 +62,21 @@ pub struct Tile {
     /// 1 for what lies directly in the folder the map shows.
     pub depth: u8,
     pub what: What,
+}
+
+impl Tile {
+    pub fn key(&self) -> Key {
+        (self.node, matches!(self.what, What::Rest { .. }))
+    }
+
+    /// Where the pointer means this tile: a folder only on the strip with its name (`header` high), all else is what lies in it.
+    fn own(&self, header: f32) -> Option<Rect> {
+        match self.what {
+            What::Leaf | What::Rest { .. } => Some(self.rect),
+            What::Folder { header: true } => Some(Rect { h: self.rect.h.min(header), ..self.rect }),
+            What::Folder { header: false } => None,
+        }
+    }
 }
 
 /// Sizes in pixels.
@@ -158,6 +182,31 @@ fn depth(tree: &Tree, id: NodeId, folder: NodeId) -> u8 {
 /// The tile seen at a point.
 pub fn hit(tiles: &[Tile], x: f32, y: f32) -> Option<&Tile> {
     tiles.iter().rev().find(|t| t.rect.contains(x, y))
+}
+
+/// Wider than any space between two tiles, with the edges of the folders around them.
+const BETWEEN: f32 = 16.;
+
+/// The tile the pointer means. Between tiles it stays on the one it `was` on, else it takes the nearest file in that folder: the lines
+/// are a pixel or two wide, and the folder under them would light up at every step from file to file. A folder is meant only on its
+/// name; one without a name on the map never, but for its files; one with nothing drawn in it is one place, and meant all over. At the
+/// edge of the map, or between two folders, with a name nearest and none lit yet, nothing is meant.
+pub fn aim(tiles: &[Tile], x: f32, y: f32, header: f32, was: Option<Key>) -> Option<&Tile> {
+    let far = |t: &Tile| t.own(header).map(|r| r.far(x, y));
+    let under = tiles.iter().rposition(|t| t.rect.contains(x, y));
+    if let Some(t) = under.map(|i| &tiles[i]).filter(|t| t.own(header).is_some_and(|r| r.contains(x, y))) {
+        return Some(t);
+    }
+    // (a name is held on to only beside it, on the way to the next name; below it the files begin)
+    let holds = |t: &Tile| t.own(header).is_some_and(|r| r.far(x, y) <= BETWEEN && (!matches!(t.what, What::Folder { .. }) || y >= r.y && y < r.y + r.h));
+    if let Some(t) = was.and_then(|w| tiles.iter().find(|t| t.key() == w && holds(t))) {
+        return Some(t);
+    }
+    let is_folder = |t: &&Tile| matches!(t.what, What::Folder { .. });
+    let nearest = |a: &&Tile, b: &&Tile| far(a).unwrap_or(f32::MAX).total_cmp(&far(b).unwrap_or(f32::MAX));
+    let Some(i) = under else { return tiles.iter().min_by(nearest).filter(|t| !is_folder(t)) };
+    // (what is in a folder comes right after it, and is deeper)
+    tiles[i + 1..].iter().take_while(|t| t.depth > tiles[i].depth).filter(|t| !is_folder(t)).min_by(nearest).or(Some(&tiles[i]))
 }
 
 struct Layout<'a> {
@@ -302,5 +351,101 @@ mod tests {
         }
         assert!(rects(&[6, 6, 4, 3, 2, 2, 1], Rect::new(0., 0., 600., 400.)).iter().all(|r| (r.w / r.h).max(r.h / r.w) < 4.));
         assert_eq!(rects(&[1, 2], Rect::new(0., 0., 0., 9.)), [Rect::default(); 2]);
+    }
+
+    /// The files `first..` in `area`, with the usual lines between them.
+    fn files(first: NodeId, w: &[u64], area: Rect, depth: u8) -> Vec<Tile> {
+        let (before, after) = apart(gap(depth), 1.);
+        let items: Vec<_> = w.iter().map(|&w| (w, 0)).collect();
+        let mut out = Vec::new();
+        squarify(&items, area, 1., |k, r| out.push(Tile { node: first + k as NodeId, rect: r.less(after, after, before, before), depth, what: What::Leaf }));
+        out
+    }
+
+    /// Two folders side by side: 1 with files and the folder 2 in it, 3 with files. All have a strip with their name.
+    fn two_folders() -> Vec<Tile> {
+        let folder = |node, rect, depth| Tile { node, rect, depth, what: What::Folder { header: true } };
+        let mut t = vec![folder(1, Rect::new(1., 1., 398., 298.), 1)];
+        t.extend(files(10, &[9, 7, 5, 4, 3, 2, 2, 1], Rect::new(4., 21., 392., 175.), 2));
+        t.push(folder(2, Rect::new(5., 197., 390., 98.), 2));
+        t.extend(files(30, &[6, 5, 3], Rect::new(8., 217., 384., 75.), 3));
+        t.push(folder(3, Rect::new(402., 1., 197., 298.), 1));
+        t.extend(files(50, &[4, 4, 2, 1], Rect::new(405., 21., 191., 275.), 2));
+        t
+    }
+
+    /// Goes from point to point as the pointer does, a pixel at a time, and says what it was on.
+    fn walk(tiles: &[Tile], points: impl Iterator<Item = (f32, f32)>) -> Vec<Key> {
+        let (mut was, mut all) = (None, Vec::new());
+        for (x, y) in points {
+            was = aim(tiles, x, y, 20., was).map(Tile::key);
+            all.extend(was);
+        }
+        all
+    }
+
+    #[test]
+    fn from_file_to_file_no_folder_lights_up() {
+        let t = two_folders();
+        let on = |x: f32, y: f32| t.iter().any(|t| matches!(t.what, What::Folder { .. }) && t.own(20.).unwrap().contains(x, y));
+        let mut lines = 0;
+        for y in (22..196).chain(218..292) {
+            let row = || (6..394).map(|x| (x as f32, y as f32));
+            // (the tile that is drawn there would be the folder, on every line between two files)
+            lines += row().filter(|&(x, y)| matches!(hit(&t, x, y).unwrap().what, What::Folder { .. })).count();
+            let seen = walk(&t, row());
+            assert_eq!(seen.len(), 388);
+            assert!(seen.iter().all(|k| k.0 >= 10), "row {y}: {seen:?}");
+            // nothing comes twice: a tile that is left does not light up again
+            let mut turns = seen.clone();
+            turns.dedup();
+            let all: std::collections::HashSet<_> = turns.iter().collect();
+            assert_eq!(all.len(), turns.len(), "row {y}: {turns:?}");
+        }
+        assert!(lines > 500, "{lines}");
+        // down through both folders, and with every point by itself: a folder is on its name, or a line beside it
+        for x in 0..600 {
+            let mut was = None;
+            for y in 0..300 {
+                let (x, y) = (x as f32, y as f32);
+                let alone = aim(&t, x, y, 20., None);
+                assert!(alone.is_none_or(|t| t.node >= 10 || on(x, y)), "{x} {y}: {alone:?}");
+                // (nothing at all only at the edge of the map and between the two folders)
+                assert!(alone.is_some() || hit(&t, x, y).is_none(), "{x} {y}");
+                was = aim(&t, x, y, 20., was).map(Tile::key);
+                let Some(now) = t.iter().find(|t| Some(t.key()) == was) else { continue };
+                assert!(now.own(20.).unwrap().far(x, y) <= BETWEEN, "{x} {y}: {now:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_folder_is_meant_on_its_name() {
+        let mut t = two_folders();
+        let seen = walk(&t, (1..599).map(|x| (x as f32, 10.)));
+        // from one name to the other nothing else lights up
+        assert!(seen.iter().all(|k| k.0 == 1 || k.0 == 3) && seen.contains(&(1, false)) && seen.contains(&(3, false)));
+        // without a name on the map its files are meant everywhere, and nothing at all when the map is empty
+        t[0].what = What::Folder { header: false };
+        assert!(walk(&t, (2..398).map(|x| (x as f32, 10.))).iter().all(|k| k.0 >= 10));
+        assert!(aim(&[], 5., 5., 20., Some((1, false))).is_none());
+        // nothing is drawn in this one
+        assert_eq!(aim(&t[..1], 50., 150., 20., None).unwrap().node, 1);
+        // the small things in a folder are a tile like any other, and not the folder
+        t[2].what = What::Rest { entries: 7 };
+        t[2].node = 1;
+        let r = t[2].rect;
+        assert_eq!(aim(&t, r.x + 3., r.y + 3., 20., None).unwrap().key(), (1, true));
+    }
+
+    #[test]
+    fn a_tile_that_moved_away_is_let_go() {
+        let t = two_folders();
+        let r = t[1].rect;
+        let (x, y) = (r.x + r.w + 0.5, r.y + 5.);
+        assert_eq!(aim(&t, x, y, 20., Some(t[1].key())).unwrap().node, t[1].node);
+        let mut later = t.clone();
+        later[1].rect.w -= 40.;
+        assert_ne!(aim(&later, x, y, 20., Some(t[1].key())).unwrap().node, t[1].node);
     }
 }

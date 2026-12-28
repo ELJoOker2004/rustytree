@@ -97,11 +97,6 @@ impl Zoom {
     }
 }
 
-/// What makes it the same tile: the file or folder, and whether it is that or the small things in it.
-fn key(t: &Tile) -> (NodeId, bool) {
-    (t.node, matches!(t.what, What::Rest { .. }))
-}
-
 fn is_folder(t: &Tile) -> bool {
     matches!(t.what, What::Folder { .. })
 }
@@ -125,10 +120,10 @@ impl Flow {
         if old.is_empty() || new.is_empty() {
             return None;
         }
-        let mut before: HashMap<_, _> = old.iter().map(|(t, seen)| (key(t), (t.rect, *seen))).collect();
-        let from: Vec<_> = new.iter().map(|t| before.remove(&key(t)).unwrap_or((t.rect, 0.))).collect();
+        let mut before: HashMap<_, _> = old.iter().map(|(t, seen)| (t.key(), (t.rect, *seen))).collect();
+        let from: Vec<_> = new.iter().map(|t| before.remove(&t.key()).unwrap_or((t.rect, 0.))).collect();
         // (what is left in `before` has no tile any more)
-        let gone: Vec<_> = old.into_iter().filter(|(t, _)| before.contains_key(&key(t))).collect();
+        let gone: Vec<_> = old.into_iter().filter(|(t, _)| before.contains_key(&t.key())).collect();
         if gone.is_empty() && from.iter().zip(new).all(|((r, seen), t)| *r == t.rect && *seen >= 1.) {
             return None;
         }
