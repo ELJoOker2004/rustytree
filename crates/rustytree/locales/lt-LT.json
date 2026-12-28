@@ -144,5 +144,7 @@
  "Copy the whole list": "Kopijuoti visą sąrašą",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}“ dar yra {items} ({size}), kuriuos filtras slepia. Jie iškeliautų kartu. Pirmiausia parodykite viską, tada trinkite.",
  "This folder holds more than you see": "Šiame aplanke yra daugiau, nei matote",
- "Copy the {n} shown": "Kopijuoti rodomus ({n})"
+ "Copy the {n} shown": "Kopijuoti rodomus ({n})",
+ "Show numbered files as one": "Rodyti sunumeruotus failus kaip vieną",
+ "The filter hides more of them ({items}): those stay.": "Filtras slepia dar daugiau jų ({items}): jie lieka."
 }

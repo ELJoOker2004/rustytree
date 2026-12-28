@@ -6,6 +6,7 @@
 //!   a file with several names (hard links) counts once, links and junctions are shown but never followed, and a folder that could
 //!   not be read is marked and counted.
 //! - [`Filter`] says which files are asked for. [`Tree::totals_of`] counts only those, and whatever is given these totals shows only them.
+//! - [`frames`] says which numbered files belong together, and [`piles`] shows them as one thing in the map and the lists.
 //! - [`map`] lays the tree out as a treemap many levels deep, only what is big enough to be seen.
 //! - [`stats`] has the largest files and the file types.
 //! - [`dupes`] finds files with the same content.
@@ -13,9 +14,11 @@
 
 pub mod dupes;
 mod filter;
+pub mod frames;
 pub mod kind;
 pub mod map;
 pub mod mft;
+pub mod piles;
 pub mod same;
 mod scan;
 mod seg;

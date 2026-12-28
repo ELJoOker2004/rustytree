@@ -144,5 +144,7 @@
  "Copy the whole list": "Kopiér hele listen",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” indeholder også {items} ({size}), som filteret skjuler. De ryger med. Vis alt først, og slet derefter.",
  "This folder holds more than you see": "Denne mappe indeholder mere, end du ser",
- "Copy the {n} shown": "Kopiér de {n} viste"
+ "Copy the {n} shown": "Kopiér de {n} viste",
+ "Show numbered files as one": "Vis nummererede filer som én",
+ "The filter hides more of them ({items}): those stay.": "Filteret skjuler flere af dem ({items}): de bliver."
 }

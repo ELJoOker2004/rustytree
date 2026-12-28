@@ -144,5 +144,7 @@
  "Copy the whole list": "Copier toute la liste",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "« {name} » contient aussi {items} ({size}) que le filtre masque. Ils partiraient avec. Affichez d’abord tout, puis supprimez.",
  "This folder holds more than you see": "Ce dossier contient plus que ce que vous voyez",
- "Copy the {n} shown": "Copier les {n} affichés"
+ "Copy the {n} shown": "Copier les {n} affichés",
+ "Show numbered files as one": "Afficher les fichiers numérotés comme un seul",
+ "The filter hides more of them ({items}): those stay.": "Le filtre en masque d’autres ({items}) : ceux-là restent."
 }

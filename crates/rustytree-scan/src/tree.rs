@@ -15,6 +15,7 @@ use rayon::prelude::*;
 
 use crate::filter::{Filter, Hits};
 use crate::kind::Kind;
+use crate::piles::{Pile, Piles};
 use crate::seg::{Bits, NameWriter, Names, Seg, Zeroed, to_utf16};
 
 /// An entry's number in its tree. 0 is the folder that was scanned.
@@ -151,6 +152,8 @@ pub struct Totals {
     all: Vec<Total>,
     /// With a filter: the files that pass, and by their place the folders with such a file somewhere in them.
     hits: Option<(Hits, Vec<bool>)>,
+    /// Numbered files to show as one.
+    piles: Piles,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -339,7 +342,7 @@ impl Tree {
             largest: d.largest.load(Relaxed),
             ..Default::default()
         };
-        Totals { all: self.add_up(self.dirs.len(), own, None), hits: None }
+        Totals { all: self.add_up(self.dirs.len(), own, None), hits: None, piles: Piles::default() }
     }
 
     /// The totals of the files that pass `filter`. Every name is looked at, by all processors: not for the window's thread.
@@ -387,7 +390,7 @@ impl Tree {
             (t, some)
         }).unzip();
         let all = self.add_up(n, |i, _| own[i as usize], Some(&mut some));
-        Totals { all, hits: Some((hits, some)) }
+        Totals { all, hits: Some((hits, some)), piles: Piles::default() }
     }
 
     /// Adds what lies directly in each folder to the folders around it. `some`: which have a file that passes; the others do not count
@@ -542,6 +545,18 @@ impl Tree {
         (d != NONE).then(|| self.dirs.at(d).node.load(Relaxed))
     }
 
+    /// How many folders are known so far; they have the places below this number.
+    pub(crate) fn places(&self) -> u32 {
+        self.dirs.len()
+    }
+
+    /// The entries of the folder at `place`, once it is listed.
+    pub(crate) fn listed(&self, place: u32) -> Option<std::ops::Range<NodeId>> {
+        let d = self.dirs.at(place);
+        let first = (d.state.load(Acquire) > State::Waiting as u8).then(|| d.first.load(Relaxed))?;
+        Some(first..first + d.count.load(Relaxed))
+    }
+
     /// The entries directly in `id`, in no order; none for a file.
     pub fn children(&self, id: NodeId) -> std::ops::Range<NodeId> {
         let Some(p) = self.place(id) else { return 0..0 };
@@ -640,6 +655,30 @@ impl Totals {
             Some(p) => some.get(p as usize).copied().unwrap_or(false),
             None => hits.has(id),
         })
+    }
+
+    /// From now on the map and the lists show these as one thing each. The sums do not change.
+    pub fn show_as_one(&mut self, piles: Piles) {
+        self.piles = piles;
+    }
+
+    pub fn piles(&self) -> &Piles {
+        &self.piles
+    }
+
+    /// The numbered files that `id` stands for.
+    pub fn pile(&self, id: NodeId) -> Option<&Pile> {
+        self.piles.of(id)
+    }
+
+    /// The totals of an entry as it is shown: of a file that stands for a pile, those of the pile.
+    pub fn seen(&self, tree: &Tree, id: NodeId) -> Total {
+        self.pile(id).map_or_else(|| tree.total(id, self), |p| p.total)
+    }
+
+    /// What an entry weighs in the map and the lists: nothing for a file that another one stands for.
+    pub(crate) fn weight(&self, tree: &Tree, id: NodeId, m: Metric) -> u64 {
+        self.piles.weight(tree, id, self, m)
     }
 }
 

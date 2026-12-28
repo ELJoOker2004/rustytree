@@ -144,5 +144,7 @@
  "Copy the whole list": "Копіювати весь список",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "У «{name}» є ще {items} ({size}), приховані фільтром. Вони підуть разом із папкою. Спершу покажіть усе, потім видаляйте.",
  "This folder holds more than you see": "У цій папці більше, ніж ви бачите",
- "Copy the {n} shown": "Копіювати показані ({n})"
+ "Copy the {n} shown": "Копіювати показані ({n})",
+ "Show numbered files as one": "Показувати нумеровані файли як один",
+ "The filter hides more of them ({items}): those stay.": "Фільтр приховує ще частину з них ({items}): вони залишаться."
 }

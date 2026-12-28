@@ -144,5 +144,7 @@
  "Copy the whole list": "Kopjo gjithë listën",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” përmban edhe {items} ({size}) që filtri i fsheh. Do të iknin bashkë me të. Së pari shfaqni gjithçka, pastaj fshini.",
  "This folder holds more than you see": "Kjo dosje përmban më shumë se sa shihni",
- "Copy the {n} shown": "Kopjo {n} të shfaqurat"
+ "Copy the {n} shown": "Kopjo {n} të shfaqurat",
+ "Show numbered files as one": "Shfaq skedarët e numërtuar si një të vetëm",
+ "The filter hides more of them ({items}): those stay.": "Filtri fsheh të tjerë prej tyre ({items}): ata mbeten."
 }

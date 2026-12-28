@@ -144,5 +144,7 @@
  "Copy the whole list": "复制整个列表",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}”中还有被筛选隐藏的 {items}（{size}），它们会一并移走。请先显示全部，再删除。",
  "This folder holds more than you see": "此文件夹中的内容比您看到的更多",
- "Copy the {n} shown": "复制显示的 {n} 项"
+ "Copy the {n} shown": "复制显示的 {n} 项",
+ "Show numbered files as one": "将编号文件显示为一项",
+ "The filter hides more of them ({items}): those stay.": "筛选器还隐藏了其中的 {items}：这些会保留。"
 }

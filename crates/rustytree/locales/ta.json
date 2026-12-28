@@ -144,5 +144,7 @@
  "Copy the whole list": "முழுப் பட்டியலையும் நகலெடு",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” இல் வடிகட்டி மறைக்கும் {items} ({size}) உள்ளன. அவையும் உடன் செல்லும். முதலில் அனைத்தையும் காட்டி, பிறகு நீக்கவும்.",
  "This folder holds more than you see": "இந்தக் கோப்புறையில் நீங்கள் பார்ப்பதை விட அதிகம் உள்ளது",
- "Copy the {n} shown": "காட்டப்படும் {n}-ஐ நகலெடு"
+ "Copy the {n} shown": "காட்டப்படும் {n}-ஐ நகலெடு",
+ "Show numbered files as one": "எண்ணிட்ட கோப்புகளை ஒன்றாகக் காட்டு",
+ "The filter hides more of them ({items}): those stay.": "வடிகட்டி இவற்றில் மேலும் சிலவற்றை மறைக்கிறது ({items}): அவை அப்படியே இருக்கும்."
 }

@@ -144,5 +144,7 @@
  "Copy the whole list": "მთელი სიის კოპირება",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}“ შეიცავს კიდევ {items} ({size}), რომლებსაც ფილტრი მალავს. ისინიც მასთან ერთად წავა. ჯერ აჩვენეთ ყველაფერი, მერე წაშალეთ.",
  "This folder holds more than you see": "ამ საქაღალდეში მეტია, ვიდრე ხედავთ",
- "Copy the {n} shown": "ნაჩვენები {n}-ის კოპირება"
+ "Copy the {n} shown": "ნაჩვენები {n}-ის კოპირება",
+ "Show numbered files as one": "დანომრილი ფაილების ერთად ჩვენება",
+ "The filter hides more of them ({items}): those stay.": "ფილტრი მათგან კიდევ მალავს ({items}): ისინი რჩება."
 }

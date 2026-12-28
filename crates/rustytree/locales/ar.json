@@ -144,5 +144,7 @@
  "Copy the whole list": "نسخ القائمة كاملة",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "يحتوي “{name}” أيضًا على {items} ({size}) يخفيها المرشح، وستُنقل معه. أظهر الكل أولًا ثم احذف.",
  "This folder holds more than you see": "يحتوي هذا المجلد على أكثر مما تراه",
- "Copy the {n} shown": "نسخ العناصر المعروضة ({n})"
+ "Copy the {n} shown": "نسخ العناصر المعروضة ({n})",
+ "Show numbered files as one": "عرض الملفات المرقّمة كعنصر واحد",
+ "The filter hides more of them ({items}): those stay.": "يخفي عامل التصفية المزيد منها ({items})، وتلك تبقى في مكانها."
 }

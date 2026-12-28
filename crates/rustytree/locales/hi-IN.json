@@ -144,5 +144,7 @@
  "Copy the whole list": "पूरी सूची कॉपी करें",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” में {items} ({size}) और हैं जिन्हें फ़िल्टर छिपा रहा है। वे भी साथ जाएँगी। पहले सब कुछ दिखाएँ, फिर हटाएँ।",
  "This folder holds more than you see": "इस फ़ोल्डर में जितना दिख रहा है उससे ज़्यादा है",
- "Copy the {n} shown": "दिखाई गई {n} कॉपी करें"
+ "Copy the {n} shown": "दिखाई गई {n} कॉपी करें",
+ "Show numbered files as one": "क्रमांकित फ़ाइलों को एक के रूप में दिखाएँ",
+ "The filter hides more of them ({items}): those stay.": "फ़िल्टर इनमें से और भी छिपाता है ({items}): वे वहीं रहेंगी।"
 }

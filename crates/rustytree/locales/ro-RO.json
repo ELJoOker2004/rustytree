@@ -144,5 +144,7 @@
  "Copy the whole list": "Copiază toată lista",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}” mai conține {items} ({size}) pe care filtrul le ascunde. Ar pleca odată cu el. Afișați mai întâi tot, apoi ștergeți.",
  "This folder holds more than you see": "Acest dosar conține mai mult decât vedeți",
- "Copy the {n} shown": "Copiază cele {n} afișate"
+ "Copy the {n} shown": "Copiază cele {n} afișate",
+ "Show numbered files as one": "Arată fișierele numerotate ca unul singur",
+ "The filter hides more of them ({items}): those stay.": "Filtrul ascunde și altele dintre ele ({items}): acelea rămân."
 }

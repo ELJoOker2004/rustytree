@@ -144,5 +144,7 @@
  "Copy the whole list": "リスト全体をコピー",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "「{name}」には、フィルターで隠れている {items}（{size}）もあります。一緒に移動されます。先にすべてを表示してから削除してください。",
  "This folder holds more than you see": "このフォルダーには見えている以上のものがあります",
- "Copy the {n} shown": "表示中の {n} 件をコピー"
+ "Copy the {n} shown": "表示中の {n} 件をコピー",
+ "Show numbered files as one": "連番ファイルを 1 つにまとめて表示",
+ "The filter hides more of them ({items}): those stay.": "フィルターで隠れているものがほかにもあります ({items})。それらは残ります。"
 }

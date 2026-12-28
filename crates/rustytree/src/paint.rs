@@ -20,7 +20,15 @@ pub const FRAMED: u64 = 1;
 
 /// Whether a tile has that frame. (One too small for it has none.)
 pub fn is_framed(t: &Tile, tree: &Tree, m: &Model, s: &Settings) -> bool {
-    s.mark && t.what == What::Leaf && t.rect.w > 12. && t.rect.h > 12. && !tree.is_dir(t.node) && tree.total(t.node, &m.totals).size >= (m.root.size / 100 * FRAMED).max(1)
+    s.mark && t.what == What::Leaf && t.rect.w > 12. && t.rect.h > 12. && !tree.is_dir(t.node) && m.totals.seen(tree, t.node).size >= (m.root.size / 100 * FRAMED).max(1)
+}
+
+/// How far the sheets of a stack stand out.
+const STACK: f32 = 8.;
+
+/// Whether a tile is drawn as a stack: numbered files, with room for it.
+fn is_stack(t: &Tile, m: &Model) -> bool {
+    t.what == What::Leaf && t.rect.w > 30. && t.rect.h > 30. && m.totals.pile(t.node).is_some()
 }
 
 pub fn frame_color(look: &Look) -> Hsla {
@@ -118,7 +126,7 @@ impl Map {
             What::Folder { .. } => mix(ground(look), white, 0.05 + 0.022 * t.depth.min(6) as f32),
             What::Leaf => {
                 // (a folder too small to open is as strong as the largest file in it)
-                let by = strength(self.tree.total(t.node, &self.model.totals).largest, largest);
+                let by = strength(self.model.totals.pile(t.node).map_or_else(|| self.tree.total(t.node, &self.model.totals).largest, |p| p.total.size), largest);
                 match s.paint {
                     Paint::Size => heat(by.powf(1.7)),
                     _ => mix(ground(look), s.color(self.kind(t.node)), if s.mark { 0.5 + 0.5 * by } else { 0.9 }),
@@ -183,7 +191,16 @@ impl Map {
                     _ if t.rect.w >= 9. && t.rect.h >= 9. => (hair, mix(c, light, 0.17)),
                     _ => (0., c),
                 };
-                window.paint_quad(quad(bounds(area.origin, &rect), px(round), c.opacity(seen), px(edge), line.opacity(seen), BorderStyle::Solid));
+                let back = if is_stack(t, m) { mix(c, hsla(0., 0., 0., 1.), 0.35) } else { c };
+                window.paint_quad(quad(bounds(area.origin, &rect), px(round), back.opacity(seen), px(edge), line.opacity(seen), BorderStyle::Solid));
+                if is_stack(t, m) {
+                    // (sheets over one another, the front one with the words on it)
+                    let from = if edge > hair { edge } else { 0. };
+                    for (out, shade) in [(STACK / 2., 0.18), (STACK, 0.)] {
+                        let sheet = Rect::new(rect.x + from, rect.y + from, rect.w - 2. * from - out, rect.h - 2. * from - out);
+                        window.paint_quad(quad(bounds(area.origin, &sheet), px(round), mix(c, hsla(0., 0., 0., 1.), shade).opacity(seen), px(hair), mix(c, hsla(0., 0., 1., 1.), 0.45).opacity(seen), BorderStyle::Solid));
+                    }
+                }
             }
             gone(true, window);
         }
@@ -202,7 +219,7 @@ impl Map {
                     let _ = l.paint(at(dx, dy), line, TextAlign::Left, None, window, cx);
                 }
             };
-            let total = self.tree.total(t.node, &m.totals);
+            let (total, pile) = (m.totals.seen(&self.tree, t.node), m.totals.pile(t.node));
             let of = self.tree.parent(t.node).map_or(m.shown, |p| self.tree.total(p, &m.totals));
             let folder = matches!(t.what, What::Folder { .. });
             if let What::Rest { entries } = t.what {
@@ -221,7 +238,8 @@ impl Map {
             // the figures, the last ones dropped until they fit beside the name
             let mut parts = Vec::new();
             // (a tile as large as its number of files says that number, not a size that does not fit what is seen)
-            let counted = s.by == crate::settings::By::Files && self.tree.is_dir(t.node);
+            let many = pile.is_some() || self.tree.is_dir(t.node);
+            let counted = s.by == crate::settings::By::Files && many;
             if s.sizes {
                 parts.push(match s.by {
                     _ if counted => text::files(total.files as u64),
@@ -232,10 +250,10 @@ impl Map {
             if s.shares {
                 parts.push(text::percent(s.by.metric().of(&total), s.by.metric().of(&of)));
             }
-            if s.counts && self.tree.is_dir(t.node) && !(counted && s.sizes) {
+            if (s.counts && many || pile.is_some()) && !(counted && s.sizes) {
                 parts.push(text::files(total.files as u64));
             }
-            let room = r.w - if folder { 14. } else { 12. };
+            let room = r.w - if folder { 14. } else { 12. } - if is_stack(t, m) { STACK } else { 0. };
             let mut figures = None;
             while !parts.is_empty() {
                 let l = pen.line(parts.join(" · ").into(), false, ink.opacity(if folder { 0.68 } else { 0.95 }), window);
@@ -245,7 +263,7 @@ impl Map {
                 }
                 parts.pop();
             }
-            let name = || if s.full_paths { self.tree.path(t.node).to_string_lossy().into_owned() } else { self.tree.name(t.node).into_owned() };
+            let name = || if s.full_paths { m.path(&self.tree, t.node, false).to_string_lossy().into_owned() } else { m.name(&self.tree, t.node, false) };
             if folder {
                 let y = 2.;
                 let taken = figures.as_ref().map_or(0., |f| f32::from(f.width) + 8.);

@@ -144,5 +144,7 @@
  "Copy the whole list": "ចម្លងបញ្ជីទាំងមូល",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” ក៏មាន {items} ({size}) ដែលតម្រងលាក់ផងដែរ។ ពួកវានឹងទៅជាមួយគ្នា។ សូមបង្ហាញទាំងអស់សិន រួចសឹមលុប។",
  "This folder holds more than you see": "ថតនេះមានច្រើនជាងអ្វីដែលអ្នកឃើញ",
- "Copy the {n} shown": "ចម្លង {n} ដែលបានបង្ហាញ"
+ "Copy the {n} shown": "ចម្លង {n} ដែលបានបង្ហាញ",
+ "Show numbered files as one": "បង្ហាញឯកសារមានលេខរៀងជាធាតុតែមួយ",
+ "The filter hides more of them ({items}): those stay.": "តម្រងលាក់បន្ថែមទៀត ({items})៖ ទាំងនោះនៅដដែល។"
 }

@@ -144,5 +144,7 @@
  "Copy the whole list": "Kopioi koko luettelo",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "”{name}” sisältää myös {items} ({size}), jotka suodatin piilottaa. Ne lähtisivät mukana. Näytä ensin kaikki ja poista sitten.",
  "This folder holds more than you see": "Tässä kansiossa on enemmän kuin näet",
- "Copy the {n} shown": "Kopioi näkyvät ({n})"
+ "Copy the {n} shown": "Kopioi näkyvät ({n})",
+ "Show numbered files as one": "Näytä numeroidut tiedostot yhtenä",
+ "The filter hides more of them ({items}): those stay.": "Suodatin piilottaa niitä lisää ({items}): ne jäävät."
 }

@@ -38,7 +38,7 @@ impl Rect {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum What {
-    /// A file, or a folder too small to show what is in it.
+    /// A file, the numbered files it stands for ([`Totals::pile`]), or a folder too small to show what is in it.
     Leaf,
     /// A folder with its contents drawn inside; `header` when there is a strip for its name.
     Folder { header: bool },
@@ -117,9 +117,9 @@ pub fn layout_files(tree: &Tree, totals: &Totals, folder: NodeId, area: Rect, me
     while let Some(f) = open.pop() {
         for id in tree.children(f) {
             // (a folder with less in it than one visible tile has nothing to show: it is counted whole)
-            match tree.weight(id, totals, metric) {
+            match totals.weight(tree, id, metric) {
                 0 => {}
-                w if w < small => (rest, few) = (rest + w, few + tree.total(id, totals).files),
+                w if w < small => (rest, few) = (rest + w, few + totals.pile(id).map_or_else(|| tree.total(id, totals), |p| p.total).files),
                 _ if tree.is_dir(id) => open.push(id),
                 w => items.push((w, id)),
             }
@@ -183,7 +183,7 @@ impl Layout<'_> {
         items.clear();
         let (mut rest, mut few) = (0u64, 0u32);
         for id in self.tree.children(folder) {
-            match self.tree.weight(id, self.totals, self.metric) {
+            match self.totals.weight(self.tree, id, self.metric) {
                 0 => {}
                 w if w < small => (rest, few) = (rest + w, few + 1),
                 w => items.push((w, id)),

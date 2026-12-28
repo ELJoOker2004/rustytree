@@ -144,5 +144,7 @@
  "Copy the whole list": "Salin seluruh daftar",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” juga berisi {items} ({size}) yang disembunyikan filter. Semuanya akan ikut terhapus. Tampilkan semua dulu, lalu hapus.",
  "This folder holds more than you see": "Folder ini berisi lebih dari yang terlihat",
- "Copy the {n} shown": "Salin {n} yang ditampilkan"
+ "Copy the {n} shown": "Salin {n} yang ditampilkan",
+ "Show numbered files as one": "Tampilkan file bernomor sebagai satu",
+ "The filter hides more of them ({items}): those stay.": "Filter menyembunyikan lebih banyak lagi ({items}): yang itu tetap di tempatnya."
 }

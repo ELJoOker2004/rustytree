@@ -144,5 +144,7 @@
  "Copy the whole list": "Kopiraj cijeli popis",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}” sadrži i {items} ({size}) koje filtar skriva. Otišle bi zajedno s njom. Najprije prikažite sve, pa brišite.",
  "This folder holds more than you see": "U ovoj mapi ima više nego što vidite",
- "Copy the {n} shown": "Kopiraj prikazane ({n})"
+ "Copy the {n} shown": "Kopiraj prikazane ({n})",
+ "Show numbered files as one": "Prikaži numerirane datoteke kao jednu",
+ "The filter hides more of them ({items}): those stay.": "Filtar skriva još njih ({items}): one ostaju."
 }

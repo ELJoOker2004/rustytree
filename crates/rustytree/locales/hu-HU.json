@@ -144,5 +144,7 @@
  "Copy the whole list": "A teljes lista másolása",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "A(z) „{name}” mappában van még {items} ({size}), amelyet a szűrő elrejt. Ezek is vele mennének. Előbb jelenítsen meg mindent, aztán töröljön.",
  "This folder holds more than you see": "Ebben a mappában több van, mint amennyi látszik",
- "Copy the {n} shown": "A látható {n} másolása"
+ "Copy the {n} shown": "A látható {n} másolása",
+ "Show numbered files as one": "Számozott fájlok megjelenítése egyként",
+ "The filter hides more of them ({items}): those stay.": "A szűrő továbbiakat rejt el közülük ({items}): azok maradnak."
 }

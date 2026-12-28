@@ -60,6 +60,8 @@ pub struct Settings {
     pub shares: bool,
     pub counts: bool,
     pub full_paths: bool,
+    /// Numbered files that belong together are one row and one tile.
+    pub numbered: bool,
     /// A frame around the files that take 1% of the scan or more.
     pub mark: bool,
     /// The map moves to what it shows next (when Windows' own animations are on).
@@ -105,6 +107,7 @@ impl Default for Settings {
             shares: false,
             counts: false,
             full_paths: false,
+            numbered: true,
             mark: true,
             motion: true,
             round: 4.,

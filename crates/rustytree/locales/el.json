@@ -144,5 +144,7 @@
  "Copy the whole list": "Αντιγραφή ολόκληρης της λίστας",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "Το «{name}» περιέχει και {items} ({size}) που κρύβει το φίλτρο. Θα φύγουν μαζί του. Εμφανίστε πρώτα τα πάντα και μετά διαγράψτε.",
  "This folder holds more than you see": "Αυτός ο φάκελος περιέχει περισσότερα από όσα βλέπετε",
- "Copy the {n} shown": "Αντιγραφή των {n} που εμφανίζονται"
+ "Copy the {n} shown": "Αντιγραφή των {n} που εμφανίζονται",
+ "Show numbered files as one": "Εμφάνιση αριθμημένων αρχείων ως ένα",
+ "The filter hides more of them ({items}): those stay.": "Το φίλτρο κρύβει κι άλλα από αυτά ({items}): αυτά μένουν."
 }

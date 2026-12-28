@@ -144,5 +144,7 @@
  "Copy the whole list": "전체 목록 복사",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}”에는 필터가 숨긴 {items}({size})도 있으며 함께 이동됩니다. 먼저 모두 표시한 다음 삭제하세요.",
  "This folder holds more than you see": "이 폴더에는 보이는 것보다 더 많은 항목이 있습니다",
- "Copy the {n} shown": "표시된 {n}개 복사"
+ "Copy the {n} shown": "표시된 {n}개 복사",
+ "Show numbered files as one": "번호가 매겨진 파일을 하나로 표시",
+ "The filter hides more of them ({items}): those stay.": "필터가 나머지를 숨기고 있습니다({items}). 이 파일은 그대로 남습니다."
 }

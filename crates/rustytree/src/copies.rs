@@ -10,7 +10,7 @@ use std::time::Instant;
 use rustytree_scan::dupes::{self, Copy, Found, Group, Running};
 use rustytree_scan::{NodeId, Tree};
 
-use crate::recycle::{self, No};
+use crate::recycle::{self, Checked, No};
 
 pub enum State {
     /// Not searched yet, or stopped before anything was found.
@@ -258,6 +258,37 @@ pub fn move_marked(tree: &Tree, list: &[(Group, HashSet<NodeId>)], m: &Moving) -
     })
 }
 
+/// Moves the files of a question one after another, each looked at again like a single one.
+fn each_with(list: &[(NodeId, Checked)], m: &Moving, send: impl Fn(&Checked) -> Result<(), No>) -> Moved {
+    let mut out = Moved::default();
+    for (n, c) in list {
+        if m.stop.load(Relaxed) {
+            break;
+        }
+        let r = send(c);
+        m.done.fetch_add(1, Relaxed);
+        if matches!(r, Ok(()) | Err(No::Unsure)) {
+            out.gone.push(*n);
+        }
+        match r {
+            Ok(()) => out.freed += c.size,
+            Err(no) => {
+                let end = is_for_all(&no);
+                out.left.push((*n, no));
+                if end {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Moves these files to the Recycle Bin. Not on the interface thread.
+pub fn move_each(list: &[(NodeId, Checked)], m: &Moving) -> Moved {
+    each_with(list, m, recycle::recycle)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -294,6 +325,45 @@ mod tests {
         assert_eq!(sorted(&c), [2, 3]);
         c.clear();
         assert!(c.marks.is_empty());
+    }
+
+    #[test]
+    fn numbered_files_go_one_by_one() {
+        let d = std::env::temp_dir().join(format!("rustytree-each-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        for i in 1..=5 {
+            fs::write(d.join(format!("a_{i}.jpg")), vec![0; i]).unwrap();
+        }
+        let (tree, _) = Scan::start(&d, Options::default()).wait().unwrap();
+        // (looked at only: nothing of this test goes to the bin)
+        let list: Vec<(NodeId, Checked)> = (1..=5).filter_map(|i| {
+            let n = tree.find(&d.join(format!("a_{i}.jpg")))?;
+            Some((n, recycle::check(&tree.path(n), tree.file_id(n), false).ok()?))
+        }).collect();
+        if list.len() < 5 {
+            eprintln!("skipped: the bin of this drive takes nothing");
+            return fs::remove_dir_all(&d).unwrap();
+        }
+        let of = |i: usize| list[i].0;
+        // one that is in use stays, the others go on
+        let m = Moving::of(5);
+        let r = each_with(&list, &m, |c| if c.size == 2 { Err(No::Failed(5)) } else { Ok(()) });
+        assert_eq!((r.gone, r.freed, r.left.len(), m.done()), (vec![of(0), of(2), of(3), of(4)], 13, 1, 5));
+        // a bin that is full ends it, and so does "stop"
+        let r = each_with(&list, &Moving::of(5), |c| if c.size == 2 { Err(No::BinFull { size: 1, room: 0 }) } else { Ok(()) });
+        assert_eq!((r.gone, r.left.len()), (vec![of(0)], 1));
+        let m = Moving::of(5);
+        let r = each_with(&list, &m, |c| {
+            if c.size == 3 { m.stop() }
+            Ok(())
+        });
+        assert_eq!((r.gone.len(), r.left.len()), (3, 0));
+        // all together: one that changed stops the question
+        let mut asked: Vec<_> = list.iter().map(|(n, _)| (tree.path(*n), tree.file_id(*n))).collect();
+        assert_eq!(recycle::check_all(&asked).unwrap().iter().map(|c| c.size).sum::<u64>(), 15);
+        asked[3].1 = asked[2].1;
+        assert_eq!(recycle::check_all(&asked), Err((3, No::Changed)));
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

@@ -144,5 +144,7 @@
  "Copy the whole list": "Kopírovať celý zoznam",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}“ obsahuje aj {items} ({size}), ktoré filter skrýva. Zmizli by spolu s ním. Najprv zobrazte všetko, potom mažte.",
  "This folder holds more than you see": "V tomto priečinku je viac, ako vidíte",
- "Copy the {n} shown": "Kopírovať zobrazené ({n})"
+ "Copy the {n} shown": "Kopírovať zobrazené ({n})",
+ "Show numbered files as one": "Zobraziť číslované súbory ako jeden",
+ "The filter hides more of them ({items}): those stay.": "Filter skrýva ďalšie z nich ({items}): tie zostanú."
 }

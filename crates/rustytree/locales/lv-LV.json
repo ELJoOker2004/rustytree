@@ -144,5 +144,7 @@
  "Copy the whole list": "Kopēt visu sarakstu",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "Mapē “{name}” ir arī {items} ({size}), ko filtrs slēpj. Tie aizietu līdzi. Vispirms parādiet visu, tad dzēsiet.",
  "This folder holds more than you see": "Šajā mapē ir vairāk, nekā redzat",
- "Copy the {n} shown": "Kopēt redzamos ({n})"
+ "Copy the {n} shown": "Kopēt redzamos ({n})",
+ "Show numbered files as one": "Rādīt numurētos failus kā vienu",
+ "The filter hides more of them ({items}): those stay.": "Filtrs slēpj vēl citus no tiem ({items}): tie paliek."
 }

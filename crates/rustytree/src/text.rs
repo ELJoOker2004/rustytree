@@ -96,6 +96,15 @@ pub fn files(n: u64) -> String {
     say("{n} files").replace("{n}", &count(n))
 }
 
+/// How many of the numbered files are there: "240 files", with gaps "238 of 240 files".
+pub fn numbered(p: &rustytree_scan::piles::Pile) -> String {
+    let n = p.files.len() as u64;
+    match p.missing + p.hidden {
+        0 => files(n),
+        more => files_of(n, n.saturating_add(more)),
+    }
+}
+
 /// "8 of 1,811 files".
 pub fn files_of(part: u64, whole: u64) -> String {
     // (Polish has another ending here)

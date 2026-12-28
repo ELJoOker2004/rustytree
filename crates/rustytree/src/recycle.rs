@@ -594,6 +594,14 @@ fn count(seen: &Seen) -> Result<(u64, u64, u64), No> {
 
 /// Whether the entry the scan saw at `p` can go to the Recycle Bin now. Reads only. Not on the interface thread.
 pub fn check(p: &Path, known: Option<FileId>, dir: bool) -> Result<Checked, No> {
+    check_by(p, known, dir, &mut None)
+}
+
+/// What a drive's bin takes, and the limits of the user's own folders: asked for once in a question about many files. (Before each move
+/// it is read anew.)
+type Bins = Option<(String, Bin, Vec<Own>)>;
+
+fn check_by(p: &Path, known: Option<FileId>, dir: bool, bins: &mut Bins) -> Result<Checked, No> {
     if odd_name(p) {
         return Err(No::Name);
     }
@@ -633,17 +641,32 @@ pub fn check(p: &Path, known: Option<FileId>, dir: bool) -> Result<Checked, No> 
     if !ok || !String::from_utf16_lossy(&vol[..vol.iter().position(|&c| c == 0).unwrap_or(0)]).eq_ignore_ascii_case(root) {
         return Err(No::NoBin);
     }
-    let bin = read_bin(root)?;
-    bin.takes(0)?;
-    let own = read_own()?;
-    own_takes(&own, &seen.path, 0)?;
+    if bins.as_ref().is_none_or(|b| b.0 != root) {
+        let bin = read_bin(root)?;
+        bin.takes(0)?;
+        *bins = Some((root.to_string(), bin, read_own()?));
+    }
+    let Some((_, bin, own)) = bins else { return Err(No::BinUnknown) };
+    own_takes(own, &seen.path, 0)?;
     if seen.attrs & IN_THE_CLOUD != 0 {
         return Err(No::Cloud);
     }
     let (files, size, room) = count(&seen)?;
     bin.takes(room)?;
-    own_takes(&own, &seen.path, room)?;
+    own_takes(own, &seen.path, room)?;
     Ok(Checked { path: seen.path, id: seen.id, dir, size, files, room })
+}
+
+/// [`check`] for each of several files of one folder, and whether the bin has room for all of them together: else the last ones would push
+/// out the first. All or none: with the first that cannot go, its place in the list and why.
+pub fn check_all(files: &[(PathBuf, Option<FileId>)]) -> Result<Vec<Checked>, (usize, No)> {
+    let mut bins = None;
+    let list = files.iter().enumerate().map(|(i, (p, id))| check_by(p, *id, false, &mut bins).map_err(|no| (i, no))).collect::<Result<Vec<_>, _>>()?;
+    if let (Some(first), Some((_, bin, own))) = (list.first(), &bins) {
+        let room = list.iter().fold(0u64, |a, c| a.saturating_add(c.room));
+        bin.takes(room).and_then(|()| own_takes(own, &first.path, room)).map_err(|no| (0, no))?;
+    }
+    Ok(list)
 }
 
 /// Moves it to the Recycle Bin when it is still what the question showed. Not on the interface thread.

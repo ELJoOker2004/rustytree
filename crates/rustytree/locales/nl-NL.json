@@ -144,5 +144,7 @@
  "Copy the whole list": "Hele lijst kopiëren",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "‘{name}’ bevat ook {items} ({size}) die het filter verbergt. Die gaan dan mee. Toon eerst alles en verwijder daarna.",
  "This folder holds more than you see": "Deze map bevat meer dan je ziet",
- "Copy the {n} shown": "De {n} getoonde kopiëren"
+ "Copy the {n} shown": "De {n} getoonde kopiëren",
+ "Show numbered files as one": "Genummerde bestanden als één tonen",
+ "The filter hides more of them ({items}): those stay.": "Het filter verbergt er nog meer ({items}): die blijven."
 }

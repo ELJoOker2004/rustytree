@@ -144,5 +144,7 @@
  "Copy the whole list": "Պատճենել ամբողջ ցանկը",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "«{name}» պանակում կա նաև {items} ({size}), որ զտիչը թաքցնում է։ Դրանք կգնան նրա հետ։ Նախ ցույց տվեք ամեն ինչ, հետո ջնջեք։",
  "This folder holds more than you see": "Այս պանակում ավելին կա, քան տեսնում եք",
- "Copy the {n} shown": "Պատճենել ցուցադրվածները ({n})"
+ "Copy the {n} shown": "Պատճենել ցուցադրվածները ({n})",
+ "Show numbered files as one": "Ցուցադրել համարակալված ֆայլերը որպես մեկը",
+ "The filter hides more of them ({items}): those stay.": "Զտիչը թաքցնում է դրանցից ևս ({items}). դրանք մնում են։"
 }

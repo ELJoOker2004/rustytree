@@ -144,5 +144,7 @@
  "Copy the whole list": "העתק את כל הרשימה",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "גם {items} ({size}) שהמסנן מסתיר נמצאים ב-“{name}”, והם יעברו יחד איתה. הצג קודם הכול, ואז מחק.",
  "This folder holds more than you see": "בתיקייה הזו יש יותר ממה שרואים",
- "Copy the {n} shown": "העתק את {n} המוצגים"
+ "Copy the {n} shown": "העתק את {n} המוצגים",
+ "Show numbered files as one": "הצג קבצים ממוספרים כפריט אחד",
+ "The filter hides more of them ({items}): those stay.": "המסנן מסתיר עוד מהם ({items}): אלה נשארים."
 }

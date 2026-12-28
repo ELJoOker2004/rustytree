@@ -144,5 +144,7 @@
  "Copy the whole list": "Copia tota la llista",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "«{name}» també conté {items} ({size}) que el filtre amaga. Hi anirien també. Primer mostra-ho tot i després suprimeix.",
  "This folder holds more than you see": "Aquesta carpeta conté més del que veus",
- "Copy the {n} shown": "Copia els {n} que es mostren"
+ "Copy the {n} shown": "Copia els {n} que es mostren",
+ "Show numbered files as one": "Mostra els fitxers numerats com un de sol",
+ "The filter hides more of them ({items}): those stay.": "El filtre n'amaga més ({items}): aquests es queden."
 }

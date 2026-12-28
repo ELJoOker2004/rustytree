@@ -144,5 +144,7 @@
  "Copy the whole list": "Copy the whole list",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.",
  "This folder holds more than you see": "This folder holds more than you see",
- "Copy the {n} shown": "Copy the {n} shown"
+ "Copy the {n} shown": "Copy the {n} shown",
+ "Show numbered files as one": "Show numbered files as one",
+ "The filter hides more of them ({items}): those stay.": "The filter hides more of them ({items}): those stay."
 }

@@ -3,9 +3,11 @@
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use rustytree_scan::map::{self, Look, Rect, Tile};
+use rustytree_scan::piles::{Numbered, Pile};
 use rustytree_scan::stats::{self, Sum};
 use rustytree_scan::{Filter, Kind, Metric, NodeId, Total, Totals, Tree};
 
@@ -28,6 +30,7 @@ pub struct Ask {
     pub tree: Arc<Tree>,
     /// The folder shown; everything else is about what is in it.
     pub view: NodeId,
+    /// Folders, and the files that stand for numbered ones.
     pub open: HashSet<NodeId>,
     /// Folders whose files are listed one by one, not as one row.
     pub open_files: HashSet<NodeId>,
@@ -40,6 +43,9 @@ pub struct Ask {
     pub tab: Tab,
     /// Only the files that pass it are shown and counted.
     pub filter: Option<Arc<Filter>>,
+    /// Numbered files that belong together are shown as one; those of this tree found so far.
+    pub as_one: bool,
+    pub numbered: Arc<Mutex<Numbered>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -48,6 +54,8 @@ pub struct Row {
     pub node: NodeId,
     pub depth: u16,
     pub files: bool,
+    /// All the numbered files that `node` stands for.
+    pub pile: bool,
     pub total: Total,
     /// By what is measured, and the same of the folder it lies in.
     pub weight: u64,
@@ -65,6 +73,23 @@ pub struct Model {
     pub tiles: Vec<Tile>,
     pub largest: Vec<(NodeId, u64)>,
     pub types: Vec<(Kind, Sum, Vec<(String, Sum)>)>,
+}
+
+impl Model {
+    /// The pile that a chosen entry means; none for `alone`, the file itself.
+    pub fn pile(&self, id: NodeId, alone: bool) -> Option<&Pile> {
+        self.totals.pile(id).filter(|_| !alone)
+    }
+
+    pub fn name(&self, tree: &Tree, id: NodeId, alone: bool) -> String {
+        self.pile(id, alone).map_or_else(|| tree.name(id).into_owned(), |p| p.name.clone())
+    }
+
+    /// To be read: that of a pile is none on the disk.
+    pub fn path(&self, tree: &Tree, id: NodeId, alone: bool) -> PathBuf {
+        let p = tree.path(id);
+        self.pile(id, alone).map_or_else(|| p.clone(), |x| p.with_file_name(&x.name))
+    }
 }
 
 impl Ask {
@@ -86,9 +111,9 @@ impl Ask {
     fn rows(&self, totals: &Totals, node: NodeId, depth: u16, out: &mut Vec<Row>) {
         let whole = self.metric.of(&self.tree.total(node, totals));
         let (mut list, mut files) = (Vec::new(), Vec::new());
-        for id in self.tree.children(node).filter(|&id| !self.tree.is_gone(id) && totals.shows(&self.tree, id)) {
-            let total = self.tree.total(id, totals);
-            let r = Row { node: id, depth, files: false, total, weight: self.metric.of(&total), of: whole };
+        for id in self.tree.children(node).filter(|&id| !self.tree.is_gone(id) && totals.shows(&self.tree, id) && !totals.piles().hides(id)) {
+            let total = totals.seen(&self.tree, id);
+            let r = Row { node: id, depth, files: false, pile: totals.pile(id).is_some(), total, weight: self.metric.of(&total), of: whole };
             if self.tree.is_dir(id) { list.push(r) } else { files.push(r) }
         }
         let one_by_one = files.len() < 2 || list.is_empty() || self.open_files.contains(&node);
@@ -100,7 +125,7 @@ impl Ask {
                 t.files += f.total.files;
                 t.mtime = t.mtime.max(f.total.mtime);
             }
-            Row { node, depth, files: true, total: t, weight: self.metric.of(&t), of: whole }
+            Row { node, depth, files: true, pile: false, total: t, weight: self.metric.of(&t), of: whole }
         });
         match group {
             Some(g) => list.push(g),
@@ -111,11 +136,28 @@ impl Ask {
             out.push(r);
             if r.files && one_by_one {
                 self.sorted(&mut files);
-                out.extend(files.drain(..).map(|f| Row { depth: depth + 1, ..f }));
+                for f in files.drain(..) {
+                    let f = Row { depth: depth + 1, ..f };
+                    out.push(f);
+                    self.numbers(totals, &f, out);
+                }
+            } else if r.pile {
+                self.numbers(totals, &r, out);
             } else if !r.files && self.open.contains(&r.node) {
                 self.rows(totals, r.node, depth + 1, out);
             }
         }
+    }
+
+    /// The files of a pile that is open, by number whatever the order of the rest: so a gap is seen. (Nor is it the order of the letters
+    /// in "1, 2, 10".)
+    fn numbers(&self, totals: &Totals, pile: &Row, out: &mut Vec<Row>) {
+        let Some(p) = totals.pile(pile.node).filter(|_| pile.pile && self.open.contains(&pile.node)) else { return };
+        let list = p.files.iter().map(|&f| {
+            let total = self.tree.total(f, totals);
+            Row { node: f, depth: pile.depth + 1, files: false, pile: false, total, weight: self.metric.of(&total), of: pile.of }
+        });
+        if self.sort == Column::Name && self.descending { out.extend(list.rev()) } else { out.extend(list) }
     }
 
     fn sorted(&self, list: &mut [Row]) {
@@ -131,10 +173,15 @@ impl Ask {
     pub fn answer(&self) -> Model {
         let t = &*self.tree;
         let whole = self.filter.as_ref().map(|_| t.total(self.view, &t.totals()));
-        let totals = self.filter.as_ref().map_or_else(|| t.totals(), |f| t.totals_of(f));
+        let mut totals = self.filter.as_ref().map_or_else(|| t.totals(), |f| t.totals_of(f));
+        if self.as_one {
+            let mut n = self.numbered.lock().unwrap_or_else(|e| e.into_inner());
+            n.read(t);
+            totals.show_as_one(n.piles(t, &totals));
+        }
         let shown = t.total(self.view, &totals);
         let w = self.metric.of(&shown);
-        let mut m = Model { root: totals.root(), shown, whole, rows: vec![Row { node: self.view, depth: 0, files: false, total: shown, weight: w, of: w }], ..Default::default() };
+        let mut m = Model { root: totals.root(), shown, whole, rows: vec![Row { node: self.view, depth: 0, files: false, pile: false, total: shown, weight: w, of: w }], ..Default::default() };
         if self.open.contains(&self.view) {
             self.rows(&totals, self.view, 1, &mut m.rows);
         }
@@ -192,7 +239,7 @@ mod tests {
 
     fn ask(dir: &std::path::Path) -> Ask {
         let (tree, _) = Scan::start(dir, Options::default()).wait().unwrap();
-        Ask { tree, view: 0, open: HashSet::from([0]), open_files: HashSet::new(), sort: Column::Size, descending: true, metric: Metric::Size, flat: false, area: (600., 400.), look: Look::default(), tab: Tab::Map, filter: None }
+        Ask { tree, view: 0, open: HashSet::from([0]), open_files: HashSet::new(), sort: Column::Size, descending: true, metric: Metric::Size, flat: false, area: (600., 400.), look: Look::default(), tab: Tab::Map, filter: None, as_one: true, numbered: Default::default() }
     }
 
     #[test]
@@ -228,8 +275,58 @@ mod tests {
     }
 
     #[test]
+    fn numbered_files_are_one_row_until_it_is_opened() {
+        let d = std::env::temp_dir().join(format!("rustytree-numbered-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("Sub")).unwrap();
+        for (p, n) in [("Sub/c.txt", 1), ("z.txt", 3), ("sky_1.jpg", 10), ("sky_2.jpg", 40), ("sky_3.jpg", 10), ("sky_5.jpg", 10), ("sky_10.jpg", 20)] {
+            std::fs::write(d.join(p), vec![0; n]).unwrap();
+        }
+        let mut a = ask(&d);
+        let id = |a: &Ask, n: &str| a.tree.find(&d.join(n)).unwrap();
+        let names = |a: &Ask| {
+            let m = a.answer();
+            m.rows.iter().skip(1).map(|r| match m.totals.pile(r.node).filter(|_| r.pile) {
+                Some(p) => format!("{} {}", p.name, r.total.files),
+                None if r.files => format!("{} files", r.total.files),
+                None => a.tree.name(r.node).into_owned(),
+            }).collect::<Vec<_>>()
+        };
+        // the numbers of files are those on the disk
+        assert_eq!(names(&a), ["6 files", "Sub"]);
+        a.open_files.insert(0);
+        assert_eq!(names(&a), ["6 files", "sky_[1–10].jpg 5", "z.txt", "Sub"]);
+        a.open.insert(id(&a, "sky_1.jpg"));
+        assert_eq!(names(&a), ["6 files", "sky_[1–10].jpg 5", "sky_1.jpg", "sky_2.jpg", "sky_3.jpg", "sky_5.jpg", "sky_10.jpg", "z.txt", "Sub"]);
+        // by name: by their numbers, both ways
+        (a.sort, a.descending) = (Column::Name, false);
+        assert_eq!(names(&a)[3..8], ["sky_1.jpg", "sky_2.jpg", "sky_3.jpg", "sky_5.jpg", "sky_10.jpg"]);
+        a.descending = true;
+        assert!(names(&a).windows(2).any(|w| w == ["sky_10.jpg", "sky_5.jpg"]));
+        let m = a.answer();
+        let (row, first) = (m.rows.iter().find(|r| r.pile).unwrap(), id(&a, "sky_1.jpg"));
+        assert_eq!((row.node, row.total.size, m.shown.size, m.shown.files), (first, 90, 94, 7));
+        assert_eq!(m.totals.pile(first).map(|p| (p.missing, p.hidden)), Some((5, 0)));
+        assert_eq!((m.totals.piles().around(&a.tree, id(&a, "sky_3.jpg")), m.totals.piles().around(&a.tree, first)), (Some(first), None));
+        // one tile, and one line among the largest
+        assert_eq!(m.tiles.iter().filter(|t| t.node == first).count(), 1);
+        assert!(!m.tiles.iter().any(|t| t.node == id(&a, "sky_2.jpg")));
+        a.tab = Tab::Largest;
+        assert_eq!(a.answer().largest[0], (first, 90));
+        // what a filter hides is not missing
+        a.filter = Some(Arc::new(Filter::parse("size:>15", &|_, _, _| None)));
+        let m = a.answer();
+        let p = m.totals.pile(id(&a, "sky_2.jpg")).unwrap();
+        assert_eq!((p.files.len(), p.total.size, p.missing, p.hidden), (2, 60, 5, 3));
+        // switched off, each is a file as it was
+        (a.as_one, a.filter, a.tab) = (false, None, Tab::Map);
+        let m = a.answer();
+        assert_eq!((m.rows.iter().filter(|r| r.pile).count(), m.rows.len()), (0, 9));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn the_arrows_go_both_ways() {
-        let rows: Vec<Row> = [false, false, true, false, true].into_iter().enumerate().map(|(i, files)| Row { node: i as NodeId, depth: 1, files, total: Total::default(), weight: 0, of: 0 }).collect();
+        let rows: Vec<Row> = [false, false, true, false, true].into_iter().enumerate().map(|(i, files)| Row { node: i as NodeId, depth: 1, files, pile: false, total: Total::default(), weight: 0, of: 0 }).collect();
         let go = |at, down, first| step(&rows, at, down, first);
         assert_eq!([go(Some(0), true, 0), go(Some(1), true, 0), go(Some(3), true, 0)], [Some(1), Some(3), Some(3)]);
         assert_eq!([go(Some(3), false, 0), go(Some(1), false, 0), go(Some(0), false, 0)], [Some(1), Some(0), Some(0)]);

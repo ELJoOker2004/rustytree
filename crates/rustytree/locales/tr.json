@@ -144,5 +144,7 @@
  "Copy the whole list": "Listenin tamamını kopyala",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” içinde filtrenin gizlediği {items} ({size}) daha var. Onlar da birlikte gider. Önce her şeyi gösterin, sonra silin.",
  "This folder holds more than you see": "Bu klasörde gördüğünüzden fazlası var",
- "Copy the {n} shown": "Gösterilen {n} satırı kopyala"
+ "Copy the {n} shown": "Gösterilen {n} satırı kopyala",
+ "Show numbered files as one": "Numaralı dosyaları tek öğe olarak göster",
+ "The filter hides more of them ({items}): those stay.": "Filtre bunlardan daha fazlasını gizliyor ({items}): onlar yerinde kalır."
 }

@@ -144,5 +144,7 @@
  "Copy the whole list": "Копирај цео списак",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "„{name}“ садржи и {items} ({size}) које филтер скрива. Отишле би заједно с њом. Прво прикажите све, па бришите.",
  "This folder holds more than you see": "У овој фасцикли има више него што видите",
- "Copy the {n} shown": "Копирај приказане ({n})"
+ "Copy the {n} shown": "Копирај приказане ({n})",
+ "Show numbered files as one": "Прикажи нумерисане датотеке као једну",
+ "The filter hides more of them ({items}): those stay.": "Филтер скрива још њих ({items}): оне остају."
 }

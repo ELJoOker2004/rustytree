@@ -144,5 +144,7 @@
  "Copy the whole list": "Kopyahin ang buong listahan",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "May {items} ({size}) pa sa “{name}” na itinatago ng filter. Kasama silang mawawala. Ipakita muna ang lahat, saka magbura.",
  "This folder holds more than you see": "Mas marami ang laman ng folder na ito kaysa sa nakikita mo",
- "Copy the {n} shown": "Kopyahin ang {n} na ipinapakita"
+ "Copy the {n} shown": "Kopyahin ang {n} na ipinapakita",
+ "Show numbered files as one": "Ipakita bilang isa ang mga file na may numero",
+ "The filter hides more of them ({items}): those stay.": "May iba pang itinatago ang filter ({items}): mananatili ang mga iyon."
 }

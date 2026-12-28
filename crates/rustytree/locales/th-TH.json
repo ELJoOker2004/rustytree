@@ -144,5 +144,7 @@
  "Copy the whole list": "คัดลอกรายการทั้งหมด",
  "“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.": "“{name}” ยังมี {items} ({size}) ที่ตัวกรองซ่อนไว้ ซึ่งจะถูกย้ายไปด้วย ให้แสดงทั้งหมดก่อน แล้วค่อยลบ",
  "This folder holds more than you see": "โฟลเดอร์นี้มีมากกว่าที่คุณเห็น",
- "Copy the {n} shown": "คัดลอก {n} รายการที่แสดง"
+ "Copy the {n} shown": "คัดลอก {n} รายการที่แสดง",
+ "Show numbered files as one": "แสดงไฟล์ที่มีหมายเลขเป็นรายการเดียว",
+ "The filter hides more of them ({items}): those stay.": "ตัวกรองซ่อนไฟล์เหล่านี้ไว้อีก ({items}): ไฟล์ที่ซ่อนจะยังอยู่"
 }

@@ -8,7 +8,7 @@ use rayon::prelude::*;
 use crate::kind::{Kind, extension};
 use crate::tree::{Metric, NodeId, Totals, Tree};
 
-/// The `n` largest files below `folder`, largest first.
+/// The `n` largest files below `folder`, largest first; numbered files shown as one count as one.
 pub fn largest(tree: &Tree, totals: &Totals, folder: NodeId, n: usize, metric: Metric) -> Vec<(NodeId, u64)> {
     let add = |mut h: BinaryHeap<_>, (w, id)| {
         if h.len() < n {
@@ -19,7 +19,7 @@ pub fn largest(tree: &Tree, totals: &Totals, folder: NodeId, n: usize, metric: M
         }
         h
     };
-    let files = tree.below(folder).filter(|&id| !tree.is_dir(id)).map(|id| (tree.weight(id, totals, metric), id)).filter(|f| f.0 > 0);
+    let files = tree.below(folder).filter(|&id| !tree.is_dir(id)).map(|id| (totals.weight(tree, id, metric), id)).filter(|f| f.0 > 0);
     let best = files.fold(BinaryHeap::new, add).reduce(BinaryHeap::new, |a, b| b.into_iter().fold(a, |h, Reverse((w, Reverse(id)))| add(h, (w, id))));
     best.into_sorted_vec().into_iter().map(|Reverse((w, Reverse(id)))| (id, w)).collect()
 }
