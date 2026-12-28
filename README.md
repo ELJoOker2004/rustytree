@@ -4,7 +4,7 @@
 
 ![The map leads to a file in the tree, a folder grows to the whole map and shrinks back, and the colours show size or file type](docs/pictures/anim.gif)
 
-*A real recording. The pointer is drawn in afterwards, at the places of the real clicks, and the demo folder holds files with pretended sizes.*
+*A real recording. The pointer is drawn in afterwards, at the places of the real clicks, and the demo folder holds files with pretended sizes. It was recorded before the filter came.*
 
 ## Why
 
@@ -16,15 +16,21 @@ rustyfiles already has Disk usage, with a list, a treemap and a duplicate finder
 
 - **Tree and map together.** The bigger the file, the bigger the tile. Click a tile and the tree opens at that file. Double-click to look at one folder alone.
 - **You watch it while it scans**, and can stop at any time. No administrator rights needed.
+- **Filter.** Type `ext:zip`, `kind:video`, `size:>1gb`, `date:<2024` or a part of a name, or pick from a list of ready ones. The map, the tree and the lists then show and count only what matches. Two file types mean "or"; different conditions mean "and". A folder that holds more than the filter shows is not deleted.
+- **Numbered files as one.** Pictures such as `storm_0001.jpg` to `storm_0240.jpg` are one row and one tile, drawn as a stack. The row opens to the single files, and numbers that are missing are said ("238 of 240"). The photos of a camera stay single. A switch in the settings turns it off.
 - **Colours** by size (green to red), by file type or by depth.
 - **Lists** of the largest files and of the file types.
 - **Copies.** Finds files with the same content, by the whole content and not by name. Nothing is marked for you, and one copy of each file always stays.
 - **It notices changes.** A small scan is made anew by itself; for a larger one a line says that it is old.
 - **Careful deleting.** Only to the Recycle Bin, and only after asking. It first checks that the bin has room for the item. On network drives, memory sticks and anything else it cannot be sure about, it refuses and tells you why. Windows' own folders are never offered.
 - **Your look.** It follows rustyfiles' theme, accent colour, font, text size and glass.
-- **49 languages**, the ones of rustyfiles, also from right to left. 86 of the 131 texts are rustyfiles' own; the other 45 were translated by machine and not checked by speakers. Corrections are welcome.
+- **49 languages**, the ones of rustyfiles, also from right to left. 89 of the 148 texts are rustyfiles' own; the other 59 were translated by machine and not checked by speakers. Corrections are welcome.
 
 ![The same folder, coloured by file type](docs/pictures/map-by-type.png)
+
+![Two sets of numbered pictures: closed they are one row and one tile, open they show the single files](docs/pictures/numbered.png)
+
+![The filter with its list, set to videos and pictures](docs/pictures/filter.png)
 
 ![The settings](docs/pictures/settings.png)
 
@@ -49,13 +55,13 @@ From the makers' own pages, read on 27 December 2026. "Not stated" means I did n
 | Notices changes on the drive | yes, not on memory sticks | [deleted files](https://diskanalyzer.com/download) | not stated | yes | yes |
 | Fast NTFS scan (administrator) | yes, if you choose it | [yes](https://diskanalyzer.com/faq) | yes | yes | not stated |
 | Finds duplicates | yes, by content | yes | not stated | yes | not stated |
-| Search or filters | no | yes | yes | yes | yes |
+| Search or filters | a filter | yes | yes | yes | yes |
 | Saves the result to a file | no | yes | yes | yes | yes |
 | Languages | 49, partly by machine | [29](https://diskanalyzer.com/download) | [more than 20](https://manuals.jam-software.com/treesize_free/EN/tips__annotations.html) | many | not stated |
 | Open source | MIT | not stated | not stated | GPL v3 or later | no |
 | Use at work | free | [paid licence](https://diskanalyzer.com/donate) | [private use, says its page](https://www.jam-software.com/treesize_free); the licence that comes with it allows work too | free | [free](https://www.uderzo.it/main_products/space_sniffer/donate.html) |
 
-**Pick another one** if you need search, filters or export. WizTree is built around the fast scan of whole drives. WinDirStat is open source too and does far more.
+**Pick another one** if you need to save or export the result. WizTree is built around the fast scan of whole drives. WinDirStat is open source too and does far more.
 
 ## What it changes on your computer
 
@@ -72,6 +78,7 @@ The fast scan opens a window with administrator rights. That window only shows t
 - The fast scan of a whole real drive.
 - The menu entry in the real menu of folders: turning it on, and its going when the add-on is removed, were tried with a registry key of our own only.
 - Installing, updating and removing in a normally installed rustyfiles. It was tried in a copy with its own settings folder and a list on the disk; updating also in a portable copy. The lasting path that keeps the menu entry working right after an update was made by our test script there, not by rustyfiles.
+- Moving a whole set of numbered files to the Recycle Bin. The question before it was seen, and its parts were tested with a pretended move; a single file was really moved. How long thousands of files take is not known, and the line that says how far it is, with its Stop, was not seen on the screen.
 - Closing the window while a file is on its way to the Recycle Bin (tried with a pretended move only).
 - Most of the 49 languages on the screen: seen were English, Polish, German, Finnish and Arabic.
 
@@ -95,6 +102,10 @@ If something looks wrong, please open an issue and say which Windows you have.
   smaller limit for Downloads or Documents; then that one counts), for what is only in the cloud, and when the item or anything
   in it has a path too long for the bin or a name Windows could take for another. Afterwards it looks whether the bin has that very item; when
   that cannot be seen it says so.
+- Numbered files shown as one go to the bin together, after one question with their number. Every one of them is looked at before the
+  question, with the room for all of them, and once more before its own move; if one cannot go, none does, and it is said which and why.
+  With a filter only those shown go. A single file of the set can be moved alone.
+- What the filter takes: parts of a name (`*` and `?` too), `ext:`, `kind:`, `size:`, `date:`, and `-` in front for "not".
 - Windows, Program Files, ProgramData, the profile folders themselves and other people's files are never offered.
 - Files with the same content can be searched for (the tab "Duplicates"): first their sizes are compared, then the start and the end of
   those of one size, then all of what is still alike. Two names of one file are no copies, and what lies only in the cloud is not
@@ -113,8 +124,8 @@ If something looks wrong, please open an issue and say which Windows you have.
 
 ## Translations
 
-A language is one file, `crates/rustytree/locales/<code>.json`: the English text, then the translation. 86 of the 131 texts are
-rustyfiles' own translations. The other 45 were translated by machine and not checked by people who speak the language, so mistakes are
+A language is one file, `crates/rustytree/locales/<code>.json`: the English text, then the translation. 89 of the 148 texts are
+rustyfiles' own translations. The other 59 were translated by machine and not checked by people who speak the language, so mistakes are
 likely: correct the text in the file, keep the `{…}` marks, and `cargo test -p rustytree` says whether a text or a mark is missing.
 
 ## Building
