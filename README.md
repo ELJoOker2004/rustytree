@@ -26,7 +26,7 @@ rustyfiles already has Disk usage, with a list, a treemap and a duplicate finder
 - **It notices changes.** A small scan is made anew by itself; for a larger one a line says that it is old.
 - **Careful deleting.** Only to the Recycle Bin, and only after asking. It first checks that the bin has room for the item. On network drives, memory sticks and anything else it cannot be sure about, it refuses and tells you why. Windows' own folders are never offered.
 - **Your look.** It follows rustyfiles' theme, accent colour, font, text size and glass.
-- **49 languages**, the ones of rustyfiles, also from right to left. 89 of the 177 texts are rustyfiles' own; the other 88 were translated by machine and not checked by speakers. Corrections are welcome.
+- **49 languages**, the ones of rustyfiles, also from right to left. 89 of the 178 texts are rustyfiles' own; the other 89 were translated by machine and not checked by speakers. Corrections are welcome.
 
 ![The same folder, coloured by file type](docs/pictures/map-by-type.png)
 
@@ -155,8 +155,8 @@ If something looks wrong, please open an issue and say which Windows you have.
 
 ## Translations
 
-A language is one file, `crates/rustytree/locales/<code>.json`: the English text, then the translation. 89 of the 177 texts are
-rustyfiles' own translations. The other 88 were translated by machine and not checked by people who speak the language, so mistakes are
+A language is one file, `crates/rustytree/locales/<code>.json`: the English text, then the translation. 89 of the 178 texts are
+rustyfiles' own translations. The other 89 were translated by machine and not checked by people who speak the language, so mistakes are
 likely: correct the text in the file, keep the `{…}` marks, and `cargo test -p rustytree` says whether a text or a mark is missing.
 
 ## Building
