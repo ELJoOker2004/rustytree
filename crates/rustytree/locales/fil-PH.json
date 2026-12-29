@@ -217,5 +217,7 @@
  "Updated to {version}": "Na-update sa {version}",
  "Changed first: {path}": "Unang nagbago: {path}",
  "Found before this scan. Search again for new files.": "Nahanap bago ang scan na ito. Maghanap muli para sa mga bagong file.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "Mukhang hindi tapos ang {version}: {items} ({kind}), at ang {other} ay may {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "Mukhang hindi tapos ang {version}: {items} ({kind}), at ang {other} ay may {more}",
+ "Not available for these items": "Hindi available para sa mga item na ito",
+ "Normal window": "Normal na bintana"
 }

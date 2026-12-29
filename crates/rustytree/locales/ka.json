@@ -217,5 +217,7 @@
  "Updated to {version}": "განახლდა ვერსიამდე {version}",
  "Changed first: {path}": "პირველი ცვლილება: {path}",
  "Found before this scan. Search again for new files.": "ნაპოვნია ამ სკანირებამდე. ახალი ფაილებისთვის ხელახლა მოძებნეთ.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} დაუსრულებელს ჰგავს: {items} ({kind}), {other} კი შეიცავს {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} დაუსრულებელს ჰგავს: {items} ({kind}), {other} კი შეიცავს {more}",
+ "Not available for these items": "ამ ელემენტებისთვის მიუწვდომელია",
+ "Normal window": "ჩვეულებრივი ფანჯარა"
 }

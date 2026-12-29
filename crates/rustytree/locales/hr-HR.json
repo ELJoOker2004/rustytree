@@ -217,5 +217,7 @@
  "Updated to {version}": "Ažurirano na {version}",
  "Changed first: {path}": "Prva promjena: {path}",
  "Found before this scan. Search again for new files.": "Pronađeno prije ovog skeniranja. Za nove datoteke pretražite ponovno.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} izgleda nedovršeno: {items} ({kind}), a {other} ima {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} izgleda nedovršeno: {items} ({kind}), a {other} ima {more}",
+ "Not available for these items": "Nije dostupno za ove stavke",
+ "Normal window": "Normalan prozor"
 }

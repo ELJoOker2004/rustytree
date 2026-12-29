@@ -217,5 +217,7 @@
  "Updated to {version}": "Diperbarui ke {version}",
  "Changed first: {path}": "Pertama berubah: {path}",
  "Found before this scan. Search again for new files.": "Ditemukan sebelum pemindaian ini. Cari lagi untuk file baru.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} tampak belum selesai: {items} ({kind}), sedangkan {other} memiliki {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} tampak belum selesai: {items} ({kind}), sedangkan {other} memiliki {more}",
+ "Not available for these items": "Tidak tersedia untuk item ini",
+ "Normal window": "Jendela normal"
 }

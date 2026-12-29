@@ -217,5 +217,7 @@
  "Updated to {version}": "Actualizat la {version}",
  "Changed first: {path}": "Prima modificare: {path}",
  "Found before this scan. Search again for new files.": "Găsite înainte de această scanare. Căutați din nou pentru fișiere noi.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} pare neterminată: {items} ({kind}), iar {other} are {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} pare neterminată: {items} ({kind}), iar {other} are {more}",
+ "Not available for these items": "Indisponibil pentru aceste elemente",
+ "Normal window": "Fereastră normală"
 }

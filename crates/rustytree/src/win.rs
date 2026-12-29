@@ -337,6 +337,34 @@ pub fn restart_as_admin(p: &Path) -> bool {
     std::env::current_exe().is_ok_and(|me| shell("runas", me.as_os_str(), &format!("--fast {}", quoted(p))))
 }
 
+/// Starts this program for the signed-in user, without the administrator rights this window has: with the rights of the desktop's own
+/// process, which is also the right account where somebody else's password was typed for the rights. Not on the interface thread.
+pub fn start_without_admin(p: &Path) -> io::Result<()> {
+    use windows_sys::Win32::Security::{DuplicateTokenEx, SecurityImpersonation, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_QUERY, TokenPrimary};
+    use windows_sys::Win32::System::Threading::{CreateProcessWithTokenW, OpenProcessToken, PROCESS_INFORMATION, STARTUPINFOW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    /// From here on a process has administrator rights.
+    const HIGH: u32 = 0x3000;
+    let me = std::env::current_exe()?;
+    let done = |ok: i32| if ok != 0 { Ok(()) } else { Err(io::Error::last_os_error()) };
+    unsafe {
+        let mut id = 0;
+        GetWindowThreadProcessId(GetShellWindow(), &mut id);
+        let desktop = Process::open(id).filter(|d| d.rights().is_some_and(|r| r.1 < HIGH)).ok_or(io::ErrorKind::NotFound)?;
+        let mut t = null_mut();
+        done(OpenProcessToken(desktop.0, TOKEN_DUPLICATE | TOKEN_QUERY, &mut t))?;
+        let (t, mut own) = (Process(t), null_mut());
+        done(DuplicateTokenEx(t.0, TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID, null(), SecurityImpersonation, TokenPrimary, &mut own))?;
+        let own = Process(own);
+        let (exe, mut line) = (wide(&me), wide(format!("{} {}", quoted(&me), quoted(p))));
+        let start = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..std::mem::zeroed() };
+        let mut new: PROCESS_INFORMATION = std::mem::zeroed();
+        done(CreateProcessWithTokenW(own.0, 0, exe.as_ptr(), line.as_mut_ptr(), 0, null(), null(), &start, &mut new))?;
+        drop((Process(new.hProcess), Process(new.hThread)));
+    }
+    Ok(())
+}
+
 pub fn is_admin() -> bool {
     unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
 }

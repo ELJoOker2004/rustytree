@@ -217,5 +217,7 @@
  "Updated to {version}": "Atualizado para {version}",
  "Changed first: {path}": "Primeira mudança: {path}",
  "Found before this scan. Search again for new files.": "Encontrados antes desta análise. Busque novamente para achar arquivos novos.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} parece inacabada: {items} ({kind}), e {other} tem {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} parece inacabada: {items} ({kind}), e {other} tem {more}",
+ "Not available for these items": "Indisponível para estes itens",
+ "Normal window": "Janela normal"
 }

@@ -217,5 +217,7 @@
  "Updated to {version}": "Dikemas kini kepada {version}",
  "Changed first: {path}": "Mula-mula berubah: {path}",
  "Found before this scan. Search again for new files.": "Ditemui sebelum imbasan ini. Cari semula untuk fail baharu.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} nampak belum siap: {items} ({kind}), dan {other} mempunyai {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} nampak belum siap: {items} ({kind}), dan {other} mempunyai {more}",
+ "Not available for these items": "Tidak tersedia untuk item ini",
+ "Normal window": "Tetingkap biasa"
 }

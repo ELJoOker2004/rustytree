@@ -1590,7 +1590,41 @@ impl View {
     }
 
     fn can_delete(&self, n: NodeId) -> bool {
-        self.may_delete() && n != 0 && self.tree.as_ref().is_some_and(|t| !t.is_gone(n) && recycle::kept(&t.path(n)).is_none())
+        recycle::DELETING && self.tree.is_some() && self.why_not(n).is_none()
+    }
+
+    /// Why this entry cannot go to the bin now, in words. `None`: it can be asked about.
+    fn why_not(&self, n: NodeId) -> Option<String> {
+        let t = self.tree.as_ref()?;
+        if self.admin {
+            Some(No::Admin.why())
+        } else if self.scan.is_some() {
+            Some(say("Scanning files…").into())
+        } else if self.deleting {
+            Some(format!("{} …", say("Moving to Recycle Bin:")))
+        } else if t.is_gone(n) {
+            Some(No::Changed.why())
+        } else {
+            // (the folder that was scanned stays also where nothing needs it: the window is about it)
+            recycle::kept(&t.path(n)).map(|no| no.why()).or_else(|| (n == 0).then(|| say("Not available for these items").into()))
+        }
+    }
+
+    /// From the window with administrator rights, which deletes nothing, to one that can: it takes over with the same folder.
+    fn leave_admin(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = self.root.clone().filter(|_| self.admin) else { return };
+        self.over = None;
+        cx.spawn(async move |this, cx| {
+            let r = cx.background_spawn(async move { win::start_without_admin(&root) }).await;
+            let _ = this.update(cx, |v, cx| match r {
+                Ok(()) => cx.quit(),
+                Err(e) => {
+                    v.over = Some(Over::Problem(format!("{}: {e}", say("Error")).into()));
+                    cx.notify();
+                }
+            });
+        }).detach();
+        cx.notify();
     }
 
     /// Looks whether the Recycle Bin takes it, and then asks the user, or says why not.
@@ -2666,13 +2700,10 @@ impl View {
                 _ => return,
             },
             "enter" => return self.selected.into_iter().for_each(|n| self.enter(n, cx)),
-            "delete" => match (self.selected, self.tree.clone()) {
-                _ if !recycle::DELETING => return,
-                (Some(_), _) if self.admin => self.over = Some(Over::Problem(No::Admin.words().into())),
-                (Some(n), _) if self.can_delete(n) => return self.ask_delete(n, self.alone, cx),
-                (Some(n), Some(t)) if !t.is_gone(n) => match recycle::kept(&t.path(n)) {
-                    Some(no) => self.over = Some(Over::Problem(no.words().into())),
-                    None => return,
+            "delete" => match self.selected {
+                Some(n) if recycle::DELETING => match self.why_not(n) {
+                    None => return self.ask_delete(n, self.alone, cx),
+                    Some(why) => self.over = Some(Over::Problem(why.into())),
                 },
                 _ => return,
             },
@@ -4178,7 +4209,13 @@ impl View {
                 }
                 cx.notify();
             }))))
-            .when(self.can_delete(node), |d| d.child(div().my(px(4.)).h(px(1.)).bg(l.divider)).child(line("m-del", I::Trash, say("Move to the Recycle Bin").into()).on_click(cx.listener(move |v, _, _, cx| v.ask_delete(node, alone, cx)))))
+            .when(recycle::DELETING, |d| d.child(div().my(px(4.)).h(px(1.)).bg(l.divider)).map(|d| match self.why_not(node) {
+                None => d.child(line("m-del", I::Trash, say("Move to the Recycle Bin").into()).on_click(cx.listener(move |v, _, _, cx| v.ask_delete(node, alone, cx)))),
+                // (never left out without a word: it says why it cannot be pressed)
+                Some(why) => d.child(h_flex().w_full().items_start().px(px(10.)).py(px(7.)).gap(px(10.)).text_color(l.ink3).child(Icon::new(I::Trash).size(self.px(16.)).text_color(l.ink3))
+                    .child(v_flex().flex_1().min_w_0().child(say("Move to the Recycle Bin")).child(div().text_size(self.px(12.)).child(why)))),
+            }))
+            .when(self.admin, |d| d.child(line("m-normal", I::AppWindow, say("Normal window").into()).on_click(cx.listener(|v, _, _, cx| v.leave_admin(cx)))))
     }
 
     fn question(&self, title: String, body: String, buttons: Vec<Stateful<Div>>) -> Div {
@@ -4207,7 +4244,8 @@ impl View {
             Over::Menu { node, alone, at, in_map } => {
                 let size = window.viewport_size();
                 let x = at.x.min(size.width - self.px(282.)).max(px(4.));
-                let y = at.y.min(size.height - self.px(232.)).max(px(4.));
+                let more = if self.why_not(node).is_some() { 84. } else { 0. };
+                let y = at.y.min(size.height - self.px(252. + more)).max(px(4.));
                 whole.child(held(div().absolute().left(x).top(y)).child(self.menu(node, alone, in_map, cx)))
             }
             Over::Group { group, at } => {

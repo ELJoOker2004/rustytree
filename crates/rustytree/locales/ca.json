@@ -217,5 +217,7 @@
  "Updated to {version}": "S’ha actualitzat a {version}",
  "Changed first: {path}": "Primer canvi: {path}",
  "Found before this scan. Search again for new files.": "Trobats abans d’aquesta anàlisi. Torneu a cercar per trobar fitxers nous.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} sembla inacabada: {items} ({kind}), i {other} té {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} sembla inacabada: {items} ({kind}), i {other} té {more}",
+ "Not available for these items": "No disponible per a aquests elements",
+ "Normal window": "Finestra normal"
 }

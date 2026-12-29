@@ -217,5 +217,7 @@
  "Updated to {version}": "به {version} به‌روز شد",
  "Changed first: {path}": "نخستین تغییر: {path}",
  "Found before this scan. Search again for new files.": "پیش از این بررسی پیدا شده‌اند. برای فایل‌های جدید دوباره جستجو کنید.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ناتمام به نظر می‌رسد: {items} ({kind})، و {other} دارای {more} است"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ناتمام به نظر می‌رسد: {items} ({kind})، و {other} دارای {more} است",
+ "Not available for these items": "برای این موارد در دسترس نیست",
+ "Normal window": "پنجرهٔ عادی"
 }

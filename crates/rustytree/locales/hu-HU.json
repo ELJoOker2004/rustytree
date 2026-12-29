@@ -217,5 +217,7 @@
  "Updated to {version}": "Frissítve erre: {version}",
  "Changed first: {path}": "Elsőként változott: {path}",
  "Found before this scan. Search again for new files.": "A vizsgálat előtti találatok. Új fájlokhoz keressen újra.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "A(z) {version} befejezetlennek tűnik: {items} ({kind}), a(z) {other} pedig {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "A(z) {version} befejezetlennek tűnik: {items} ({kind}), a(z) {other} pedig {more}",
+ "Not available for these items": "Ezekhez az elemekhez nem érhető el",
+ "Normal window": "Normál ablak"
 }

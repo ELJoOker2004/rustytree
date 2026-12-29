@@ -217,5 +217,7 @@
  "Updated to {version}": "Aktualizováno na {version}",
  "Changed first: {path}": "První změna: {path}",
  "Found before this scan. Search again for new files.": "Nalezeno před tímto prohledáním. Nové soubory najdete novým hledáním.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} vypadá nedokončeně: {items} ({kind}), kdežto {other} má {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} vypadá nedokončeně: {items} ({kind}), kdežto {other} má {more}",
+ "Not available for these items": "Pro tyto položky není k dispozici",
+ "Normal window": "Normální okno"
 }

@@ -217,5 +217,7 @@
  "Updated to {version}": "{version}(으)로 업데이트됨",
  "Changed first: {path}": "처음 변경된 항목: {path}",
  "Found before this scan. Search again for new files.": "이번 검사 전에 찾은 항목입니다. 새 파일은 다시 검색하세요.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version}이(가) 미완성으로 보입니다: {items} ({kind}), {other}은(는) {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version}이(가) 미완성으로 보입니다: {items} ({kind}), {other}은(는) {more}",
+ "Not available for these items": "이 항목에는 사용할 수 없습니다.",
+ "Normal window": "일반 창"
 }

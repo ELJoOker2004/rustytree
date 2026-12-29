@@ -217,5 +217,7 @@
  "Updated to {version}": "تم التحديث إلى {version}",
  "Changed first: {path}": "أول ما تغيّر: {path}",
  "Found before this scan. Search again for new files.": "عُثر عليها قبل هذا الفحص. ابحث مجددًا عن الملفات الجديدة.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "يبدو {version} غير مكتمل: {items} ({kind})، أما {other} ففيه {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "يبدو {version} غير مكتمل: {items} ({kind})، أما {other} ففيه {more}",
+ "Not available for these items": "غير متاح لهذه العناصر",
+ "Normal window": "نافذة عادية"
 }

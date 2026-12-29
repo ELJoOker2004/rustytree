@@ -217,5 +217,7 @@
  "Updated to {version}": "U përditësua në {version}",
  "Changed first: {path}": "Ndryshimi i parë: {path}",
  "Found before this scan. Search again for new files.": "Gjetur para këtij skanimi. Kërkoni përsëri për skedarë të rinj.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} duket i papërfunduar: {items} ({kind}), dhe {other} ka {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} duket i papërfunduar: {items} ({kind}), dhe {other} ka {more}",
+ "Not available for these items": "Nuk disponohet për këto elemente",
+ "Normal window": "Dritare normale"
 }

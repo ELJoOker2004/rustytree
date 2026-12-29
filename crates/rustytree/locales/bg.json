@@ -217,5 +217,7 @@
  "Updated to {version}": "Обновено до {version}",
  "Changed first: {path}": "Първа промяна: {path}",
  "Found before this scan. Search again for new files.": "Намерени преди това сканиране. Потърсете отново за нови файлове.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} изглежда незавършена: {items} ({kind}), а {other} има {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} изглежда незавършена: {items} ({kind}), а {other} има {more}",
+ "Not available for these items": "Недостъпно за тези елементи",
+ "Normal window": "Нормален прозорец"
 }

@@ -217,5 +217,7 @@
  "Updated to {version}": "Updated to {version}",
  "Changed first: {path}": "Changed first: {path}",
  "Found before this scan. Search again for new files.": "Found before this scan. Search again for new files.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} looks unfinished: {items} of {kind}, and {other} has {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} looks unfinished: {items} of {kind}, and {other} has {more}",
+ "Not available for these items": "Not available for these items",
+ "Normal window": "Normal window"
 }

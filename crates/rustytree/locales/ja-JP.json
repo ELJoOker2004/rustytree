@@ -217,5 +217,7 @@
  "Updated to {version}": "{version} に更新しました",
  "Changed first: {path}": "最初の変更: {path}",
  "Found before this scan. Search again for new files.": "今回のスキャン前に見つかったものです。新しいファイルは再検索してください。",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} は未完成のようです: {items} ({kind})、{other} は {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} は未完成のようです: {items} ({kind})、{other} は {more}",
+ "Not available for these items": "これらの項目では利用できません",
+ "Normal window": "通常のウィンドウ"
 }

@@ -217,5 +217,7 @@
  "Updated to {version}": "Đã cập nhật lên {version}",
  "Changed first: {path}": "Thay đổi đầu tiên: {path}",
  "Found before this scan. Search again for new files.": "Được tìm thấy trước lần quét này. Hãy tìm lại để thấy tệp mới.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} có vẻ chưa hoàn thành: {items} ({kind}), còn {other} có {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} có vẻ chưa hoàn thành: {items} ({kind}), còn {other} có {more}",
+ "Not available for these items": "Không khả dụng cho các mục này",
+ "Normal window": "Cửa sổ thường"
 }

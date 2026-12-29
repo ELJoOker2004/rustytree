@@ -217,5 +217,7 @@
  "Updated to {version}": "Bijgewerkt naar {version}",
  "Changed first: {path}": "Eerst gewijzigd: {path}",
  "Found before this scan. Search again for new files.": "Gevonden vóór deze scan. Zoek opnieuw naar nieuwe bestanden.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} lijkt onaf: {items} ({kind}), en {other} heeft {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} lijkt onaf: {items} ({kind}), en {other} heeft {more}",
+ "Not available for these items": "Niet beschikbaar voor deze items",
+ "Normal window": "Normaal venster"
 }

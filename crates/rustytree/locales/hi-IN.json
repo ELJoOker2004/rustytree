@@ -217,5 +217,7 @@
  "Updated to {version}": "{version} में अपडेट किया गया",
  "Changed first: {path}": "सबसे पहले बदला: {path}",
  "Found before this scan. Search again for new files.": "इस स्कैन से पहले मिली थीं। नई फ़ाइलों के लिए फिर से खोजें।",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} अधूरा लगता है: {items} ({kind}), और {other} में {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} अधूरा लगता है: {items} ({kind}), और {other} में {more}",
+ "Not available for these items": "इन आइटम के लिए उपलब्ध नहीं",
+ "Normal window": "सामान्य विंडो"
 }

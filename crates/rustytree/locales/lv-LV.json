@@ -217,5 +217,7 @@
  "Updated to {version}": "Atjaunināts uz {version}",
  "Changed first: {path}": "Pirmās izmaiņas: {path}",
  "Found before this scan. Search again for new files.": "Atrasts pirms šīs skenēšanas. Meklējiet vēlreiz, lai atrastu jaunus failus.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} izskatās nepabeigta: {items} ({kind}), bet {other} ir {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} izskatās nepabeigta: {items} ({kind}), bet {other} ir {more}",
+ "Not available for these items": "Šiem vienumiem nav pieejams",
+ "Normal window": "Parasts logs"
 }

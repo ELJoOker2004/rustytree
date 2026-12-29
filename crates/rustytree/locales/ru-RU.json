@@ -217,5 +217,7 @@
  "Updated to {version}": "Обновлено до {version}",
  "Changed first: {path}": "Первое изменение: {path}",
  "Found before this scan. Search again for new files.": "Найдено до этого сканирования. Чтобы найти новые файлы, выполните поиск снова.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} выглядит незаконченной: {items} ({kind}), а у {other}: {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} выглядит незаконченной: {items} ({kind}), а у {other}: {more}",
+ "Not available for these items": "Недоступно для этих элементов",
+ "Normal window": "Обычное окно"
 }

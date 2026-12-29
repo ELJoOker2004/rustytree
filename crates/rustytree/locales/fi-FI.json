@@ -217,5 +217,7 @@
  "Updated to {version}": "Päivitetty versioon {version}",
  "Changed first: {path}": "Ensimmäinen muutos: {path}",
  "Found before this scan. Search again for new files.": "Löydetty ennen tätä skannausta. Etsi uudelleen löytääksesi uudet tiedostot.",
- "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} näyttää keskeneräiseltä: {items} ({kind}), ja {other}: {more}"
+ "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} näyttää keskeneräiseltä: {items} ({kind}), ja {other}: {more}",
+ "Not available for these items": "Ei käytettävissä näille kohteille",
+ "Normal window": "Normaali ikkuna"
 }
