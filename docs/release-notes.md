@@ -1,30 +1,23 @@
-Cleaning up is now something you watch and steer: older versions, duplicates, and a map that shows both.
+Deleting is easier to see and to reach, and the preview works without rustyfiles.
 
-**Older versions**
-- **One line for each group**, beside the map. A box marks a whole group; unfold it to choose single versions, and a version that is a folder unfolds to its largest files.
-- **The doubtful groups stand apart** and say why, for example when the newest version looks unfinished. Nothing in them is marked for you.
-- **"Keep the newest 1, 2 or 3"** marks nothing more in groups where you chose yourself.
+**The strip at the bottom**
+- **What is on its way to the Recycle Bin** is shown under every tab, with how far it is and a Stop.
+- **A button for the chosen file or folder** moves it to the Recycle Bin, after the same question as before.
+- **Collect first, move once.** Drag things from the tree, the map or a list to the strip. They stay where they are and can be taken out again; then one question moves them all.
+- **Windows' Recycle Bin**: what it holds, a way to open it, and one to empty it. RustyTree asks first, because what was emptied cannot be brought back.
 
-**Cleaning up**
-- **While files go to the Recycle Bin**, the tree, the map and the lists follow. Stop leaves the rest where it is.
-- **"Scan again" keeps your marks**, for duplicates too, as far as the files are still the same.
-- **Shift and a click** mark all lines from the one clicked before. The arrow keys go on in the list you clicked.
+**The menus**
+- **"Move to the Recycle Bin" is always there.** Where it cannot be used, it says why. The window with administrator rights still deletes nothing, and offers a normal window of the same folder.
+- **A group in "Clean up"** can be cleaned from its own menu: only what is marked in that group goes.
 
-**Looking**
-- **Space shows what is under the pointer**, without a click. Hold it and move, and the preview follows. Of a folder with frames it shows the first one.
-- **Space finds a rustyfiles that is running** in any folder.
-- **Pointing at a row lights its place on the map**, and the other way round.
-
-**The map**
-- **Colours by depth**, by type, by size or by how much of its folder a file takes. A fresh start begins with depth; your saved choice stays.
-- **Small files** one by one or as one tile. Sliders for corners, spacing and depth; a double click puts one back.
-- **Hold the mouse wheel and move** to scroll the tree and the lists. The edge between the map and the list can be dragged.
+**The preview without rustyfiles**
+- **Space asks** whether RustyTree may download the official portable rustyfiles (about 46 MB), and uses it for the preview only. It is started only if its checksum is the one GitHub names. Nothing is installed, and the settings say which folder to delete to remove it.
+- Without that yes RustyTree does not use the network.
 
 **And**
-- "Scan with RustyTree" in the right-click menu follows an update of the add-on. `rustytree.exe --menu on` and `--menu off` switch it without a window.
-- "What's new" at the bottom of the settings lists every change; so does [CHANGELOG.md](https://github.com/gad-ass/rustytree/blob/main/CHANGELOG.md).
-- 47 new texts in the 49 languages, translated by machine. Corrections are welcome.
+- 23 new texts in the 49 languages: 19 are rustyfiles' own, 4 were translated by machine. Corrections are welcome.
+- Every change is in [CHANGELOG.md](https://github.com/gad-ass/rustytree/blob/main/CHANGELOG.md).
 
-**Not checked yet:** following the files on their way to the Recycle Bin was seen with a pretended move only, not with a real one. The rest is in the list in the [README](https://github.com/gad-ass/rustytree#not-checked-yet).
+**Not checked yet:** moving collected things and emptying the bin were seen with a pretended bin only, and the download was not tried on Windows on ARM. The rest is in the list in the [README](https://github.com/gad-ass/rustytree#not-checked-yet).
 
 The zips are built by this repository's own workflow from the tag. The programs are not signed, so Windows may warn before the first start.

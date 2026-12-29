@@ -23,7 +23,7 @@ RustyTree is a window of its own, with the whole folder tree, a map deeper than 
 - **It notices changes.** A small scan is made anew by itself; for a larger one a line says that it is old and what changed first. "Scan again" keeps what you marked, as far as the files are still the same.
 - **Careful deleting.** Only to the Recycle Bin, and only after asking. It first checks that the bin has room for the item. On network drives, memory sticks and anything else it cannot be sure about, it refuses and tells you why. Windows' own folders are never offered. While files go, the tree, the map and the lists follow, and Stop leaves the rest where it is.
 - **Your look.** It follows rustyfiles' theme, accent colour, font, text size and glass.
-- **49 languages**, the ones of rustyfiles, also from right to left. 89 of the 219 texts are rustyfiles' own; the other 130 were translated by machine and not checked by speakers. Corrections are welcome.
+- **49 languages**, the ones of rustyfiles, also from right to left. 108 of the 242 texts are rustyfiles' own; the other 134 were translated by machine and not checked by speakers. Corrections are welcome.
 
 ## The finer points
 

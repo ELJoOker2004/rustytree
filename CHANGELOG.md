@@ -2,6 +2,19 @@
 
 The newest version comes first. A version's number is its date: year and month, day, and which one of that day. Not every version here was published as a release.
 
+## 2612.29.10 (29 December 2026)
+
+New
+- A strip at the bottom, the same under every tab, shows what is on its way to the Recycle Bin, how far it is, and a Stop.
+- The same strip has a button that moves the chosen file or folder to the Recycle Bin, after the question.
+- Things can be collected for the Recycle Bin: drag them to the strip from the tree, the map or a list, look through the list, and move them all after one question.
+- "Recycle Bin" at the bottom shows what Windows' bin holds, and opens or empties it. Emptying is asked about first and cannot be undone.
+- Space works without rustyfiles too: RustyTree asks whether it may download the official portable one for the preview. It uses the network for nothing else.
+- The menu of a group in "Clean up" can move what is marked in that group.
+
+Changed
+- "Move to the Recycle Bin" is always in the menu. Where it cannot be used, it says why. The window with administrator rights offers a normal window of the same folder.
+
 ## 2612.29.9 (29 December 2026)
 
 New

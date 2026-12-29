@@ -39,6 +39,8 @@ mod tests {
         assert_eq!(all.len(), ALL.lines().filter(|l| l.starts_with("## ")).count());
         assert_eq!(all.iter().flat_map(|v| &v.parts).map(|p| p.1.len()).sum::<usize>(), ALL.lines().filter(|l| l.starts_with("- ")).count());
         assert!(all.iter().all(|v| !v.day.is_empty() && !v.parts.is_empty() && v.parts.iter().all(|p| ["New", "Changed", "Fixed"].contains(&p.0) && !p.1.is_empty())));
-        assert!(all.windows(2).all(|v| v[0].number > v[1].number));
+        // (as numbers: as a text the tenth of a day would come before the ninth)
+        let of = |v: &Version| v.number.split('.').map(|n| n.parse::<u32>().unwrap()).collect::<Vec<_>>();
+        assert!(all.windows(2).all(|v| of(&v[0]) > of(&v[1])));
     }
 }
