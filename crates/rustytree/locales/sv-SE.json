@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Hittades före den här skanningen. Sök igen efter nya filer.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ser ofärdig ut: {items} ({kind}), och {other} har {more}",
  "Not available for these items": "Inte tillgängligt för de här objekten",
- "Normal window": "Normalt fönster"
+ "Normal window": "Normalt fönster",
+ "Select files first.": "Markera filer först."
 }

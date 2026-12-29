@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Знойдзена да гэтага сканіравання. Шукайце зноў, каб знайсці новыя файлы.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} выглядае няскончанай: {items} ({kind}), а {other} мае {more}",
  "Not available for these items": "Недаступна для гэтых элементаў",
- "Normal window": "Звычайнае акно"
+ "Normal window": "Звычайнае акно",
+ "Select files first.": "Спачатку выберыце файлы."
 }

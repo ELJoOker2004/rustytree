@@ -122,8 +122,8 @@ enum Over {
     DeleteNumbered(Rc<Going>),
     /// A folder that is not moved: the filter hides so many files in it, of that size.
     Hidden(NodeId, u64, u64),
-    /// Whether the marked copies go to the bin: how many, and what that frees.
-    DeleteCopies(u64, u64),
+    /// Whether the marked copies go to the bin, all or those of one group: how many, and what that frees.
+    DeleteCopies(u64, u64, Option<usize>),
     /// It is being looked at whether the bin takes the marked older versions, and then whether they go.
     CheckOlder,
     DeleteOlder(Rc<GoingOlder>),
@@ -285,6 +285,8 @@ enum GroupDo {
     NoneBelow,
     All,
     None,
+    /// What is marked in it goes to the bin, after the question.
+    Delete,
 }
 
 struct Nothing;
@@ -1593,15 +1595,24 @@ impl View {
         recycle::DELETING && self.tree.is_some() && self.why_not(n).is_none()
     }
 
-    /// Why this entry cannot go to the bin now, in words. `None`: it can be asked about.
-    fn why_not(&self, n: NodeId) -> Option<String> {
-        let t = self.tree.as_ref()?;
+    /// Why nothing at all can go to the bin now, in words.
+    fn why_nothing(&self) -> Option<String> {
         if self.admin {
             Some(No::Admin.why())
         } else if self.scan.is_some() {
             Some(say("Scanning files…").into())
         } else if self.deleting {
             Some(format!("{} …", say("Moving to Recycle Bin:")))
+        } else {
+            None
+        }
+    }
+
+    /// Why this entry cannot go to the bin now. `None`: it can be asked about.
+    fn why_not(&self, n: NodeId) -> Option<String> {
+        let t = self.tree.as_ref()?;
+        if let Some(why) = self.why_nothing() {
+            Some(why)
         } else if t.is_gone(n) {
             Some(No::Changed.why())
         } else {
@@ -2462,10 +2473,12 @@ impl View {
             (true, GroupDo::NoneBelow) => self.older.unmark_from(group),
             (true, GroupDo::All) => self.mark_older(cx),
             (true, GroupDo::None) => self.older.clear(),
+            (true, GroupDo::Delete) => self.ask_delete_older(Some(group), cx),
             (false, GroupDo::Only) => self.copies.mark_only(group),
             (false, GroupDo::NoneBelow) => self.copies.unmark_from(group),
             (false, GroupDo::All) => self.mark_copies(!self.copies.oldest, cx),
             (false, GroupDo::None) => self.copies.clear(),
+            (false, GroupDo::Delete) => self.ask_delete_copies(Some(group), cx),
         }
         cx.notify();
     }
@@ -2480,6 +2493,14 @@ impl View {
             .when(marked, |d| d.child(line("g-below", I::ArrowDown, say("Unmark this and all below"), GroupDo::NoneBelow)))
             .child(line("g-all", I::Check, say("Mark all"), GroupDo::All))
             .when(marked, |d| d.child(line("g-none", I::CircleX, say("Unmark all"), GroupDo::None)))
+            // (what is marked in this group, and nothing else: it marks nothing by itself)
+            .when(recycle::DELETING, |d| d.child(div().my(px(4.)).h(px(1.)).bg(l.divider)).map(|d| {
+                let of = if self.tab == Tab::Older { self.older.marked_in(group) } else { self.copies.marked_in(group) };
+                match self.why_nothing().or_else(|| (of == 0).then(|| say("Select files first.").into())) {
+                    None => d.child(line("g-del", I::Trash, say("Move to the Recycle Bin"), GroupDo::Delete)),
+                    Some(why) => d.child(self.no_delete(why)),
+                }
+            }))
     }
 
     fn mark_older(&mut self, cx: &mut Context<Self>) {
@@ -2491,9 +2512,12 @@ impl View {
         cx.notify();
     }
 
-    fn ask_delete_older(&mut self, cx: &mut Context<Self>) {
+    fn ask_delete_older(&mut self, only: Option<usize>, cx: &mut Context<Self>) {
         let Some(t) = self.tree.clone().filter(|_| self.may_delete() && self.older.has_marks()) else { return };
-        let going = self.older.to_move(&t);
+        let going = self.older.to_move(&t, only);
+        if going.is_empty() {
+            return;
+        }
         // (a list shows them whole, but what the filter hides was not seen)
         for g in &going {
             let hidden = if g.is_dir { self.hidden_in(g.ids[0]) } else {
@@ -2506,7 +2530,7 @@ impl View {
             }
         }
         self.over = Some(Over::CheckOlder);
-        let (doubts, asked) = (self.older.doubts(), self.age.now());
+        let (doubts, asked) = (self.older.doubts(only), self.age.now());
         cx.spawn(async move |this, cx| {
             let r = cx.background_spawn(async move {
                 let (mut ids, mut files, mut stay) = (Vec::new(), Vec::new(), Vec::new());
@@ -2553,10 +2577,18 @@ impl View {
         cx.notify();
     }
 
-    fn move_copies(&mut self, cx: &mut Context<Self>) {
+    fn ask_delete_copies(&mut self, only: Option<usize>, cx: &mut Context<Self>) {
+        let (n, frees) = self.copies.marked_for(only);
+        if n > 0 && self.may_delete() {
+            self.over = Some(Over::DeleteCopies(n, frees, only));
+            cx.notify();
+        }
+    }
+
+    fn move_copies(&mut self, only: Option<usize>, cx: &mut Context<Self>) {
         let Some(tree) = self.tree.clone().filter(|_| self.may_delete()) else { return };
-        let list = self.copies.to_move();
-        let moving = Arc::new(Moving::of(list.iter().map(|l| l.1.len() as u64).sum()).sized(self.copies.marked().1));
+        let list = self.copies.to_move(only);
+        let moving = Arc::new(Moving::of(list.iter().map(|l| l.1.len() as u64).sum()).sized(self.copies.marked_for(only).1));
         self.copies.note = None;
         let (number, how) = (self.number, moving.clone());
         self.age.send();
@@ -3458,11 +3490,7 @@ impl View {
         })).size_full().px(px(4.)).track_scroll(&self.copies_list);
         whole.child(head).child(div().relative().flex_1().min_h_0().py(px(4.)).child(list).child(Scrollbar::list("copies-bar", &self.copies_list, ScrollbarMode::Scrolling)))
             .children(self.copies_parts(cx))
-            .when((marked > 0 || self.deleting) && recycle::DELETING && !self.admin, |d| d.child(self.go_row("copies-go", marked, frees, cx, |v, cx| if v.may_delete() {
-                let (n, frees) = v.copies.marked();
-                v.over = Some(Over::DeleteCopies(n, frees));
-                cx.notify();
-            })))
+            .when((marked > 0 || self.deleting) && recycle::DELETING && !self.admin, |d| d.child(self.go_row("copies-go", marked, frees, cx, |v, cx| v.ask_delete_copies(None, cx))))
     }
 
     /// A tab of "Clean up": the map shows where the files are, the list beside it which they are. In a narrow window the map is above.
@@ -3719,7 +3747,7 @@ impl View {
         })).size_full().px(px(4.)).track_scroll(&self.older_list);
         whole.child(head).child(div().relative().flex_1().min_h_0().py(px(4.)).child(list).child(Scrollbar::list("older-bar", &self.older_list, ScrollbarMode::Scrolling)))
             .children(self.older_doubts(sums.frees.1, cx))
-            .when((marked > 0 || self.deleting) && recycle::DELETING && !self.admin, |d| d.child(self.go_row("older-go", marked, size, cx, Self::ask_delete_older)))
+            .when((marked > 0 || self.deleting) && recycle::DELETING && !self.admin, |d| d.child(self.go_row("older-go", marked, size, cx, |v, cx| v.ask_delete_older(None, cx))))
     }
 
     /// Under the list: the groups in which something does not fit together, in one line until somebody asks for them.
@@ -4234,11 +4262,16 @@ impl View {
             }))))
             .when(recycle::DELETING, |d| d.child(div().my(px(4.)).h(px(1.)).bg(l.divider)).map(|d| match self.why_not(node) {
                 None => d.child(line("m-del", I::Trash, say("Move to the Recycle Bin").into()).on_click(cx.listener(move |v, _, _, cx| v.ask_delete(node, alone, cx)))),
-                // (never left out without a word: it says why it cannot be pressed)
-                Some(why) => d.child(h_flex().w_full().items_start().px(px(10.)).py(px(7.)).gap(px(10.)).text_color(l.ink3).child(Icon::new(I::Trash).size(self.px(16.)).text_color(l.ink3))
-                    .child(v_flex().flex_1().min_w_0().child(say("Move to the Recycle Bin")).child(div().text_size(self.px(12.)).child(why)))),
+                Some(why) => d.child(self.no_delete(why)),
             }))
             .when(self.admin, |d| d.child(line("m-normal", I::AppWindow, say("Normal window").into()).on_click(cx.listener(|v, _, _, cx| v.leave_admin(cx)))))
+    }
+
+    /// The line of a menu that would delete, where it cannot be pressed. (Never left out without a word: it says why.)
+    fn no_delete(&self, why: String) -> Div {
+        let l = &self.look;
+        h_flex().w_full().items_start().px(px(10.)).py(px(7.)).gap(px(10.)).text_color(l.ink3).child(Icon::new(I::Trash).size(self.px(16.)).text_color(l.ink3))
+            .child(v_flex().flex_1().min_w_0().child(say("Move to the Recycle Bin")).child(div().text_size(self.px(12.)).child(why)))
     }
 
     fn question(&self, title: String, body: String, buttons: Vec<Stateful<Div>>) -> Div {
@@ -4273,7 +4306,7 @@ impl View {
             }
             Over::Group { group, at } => {
                 let size = window.viewport_size();
-                whole.child(held(div().absolute().left(at.x.min(size.width - self.px(282.)).max(px(4.))).top(at.y.min(size.height - self.px(146.)).max(px(4.)))).child(self.group_menu(group, cx)))
+                whole.child(held(div().absolute().left(at.x.min(size.width - self.px(282.)).max(px(4.))).top(at.y.min(size.height - self.px(232.)).max(px(4.)))).child(self.group_menu(group, cx)))
             }
             Over::Check(n, alone) => {
                 let name = self.model.path(self.tree.as_ref()?, n, alone).display().to_string();
@@ -4343,15 +4376,15 @@ impl View {
                     })),
                 ])))
             }
-            Over::DeleteCopies(n, frees) => {
+            Over::DeleteCopies(n, frees, only) => {
                 let what = say("{items} ({size}) will be moved to the Recycle Bin. One copy of each file stays where it is.").replace("{items}", &text::files(n)).replace("{size}", &text::size(frees));
                 let how = say("Right before each move it is checked that the file and a copy that stays are unchanged.");
                 let after = say("It can be put back from there. The space is free only once the bin is emptied.");
                 shade(whole).child(held(div()).child(self.question(say("Move the copies to the Recycle Bin?").into(), format!("{what}\n\n{how}\n\n{after}"), vec![
                     self.close("dc-no", say("Cancel"), cx),
-                    self.strong_button("dc-yes", say("Move to the Recycle Bin")).on_click(cx.listener(|v, e: &ClickEvent, _, cx| {
+                    self.strong_button("dc-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
                         if e.click_count() == 1 {
-                            v.move_copies(cx);
+                            v.move_copies(only, cx);
                         }
                     })),
                 ])))

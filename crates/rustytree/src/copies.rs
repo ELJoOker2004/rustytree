@@ -644,10 +644,17 @@ impl Copies {
         self.sums().marked
     }
 
-    /// The groups with something marked, and the files of it: of a sequence all.
-    pub fn to_move(&self) -> Vec<(Group, HashSet<NodeId>)> {
+    /// The groups with something marked (or `only` this one), and the files of it: of a sequence all.
+    pub fn to_move(&self, only: Option<usize>) -> Vec<(Group, HashSet<NodeId>)> {
         let of = |g: &Group| g.files.iter().filter(|c| self.is_marked(c)).flat_map(Copy::nodes).collect::<HashSet<_>>();
-        self.groups().map(|(_, g)| (g.clone(), of(g))).filter(|x| !x.1.is_empty()).collect()
+        self.groups().filter(|(i, _)| only.is_none_or(|o| o == *i)).map(|(_, g)| (g.clone(), of(g))).filter(|x| !x.1.is_empty()).collect()
+    }
+
+    /// How many files that is, and what it frees.
+    pub fn marked_for(&self, only: Option<usize>) -> (u64, u64) {
+        let Some(g) = only else { return self.marked() };
+        let marked = self.found().and_then(|f| f.groups.get(g)).into_iter().flat_map(|g| g.files.iter().filter(|c| self.is_marked(c)).map(|c| (c.count(), if c.frees() { g.size } else { 0 })));
+        marked.fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
     }
 
     /// Leaves out the files that were deleted meanwhile, here or elsewhere in the window; a file without copies is none to list.
@@ -852,7 +859,7 @@ mod tests {
     #[test]
     fn nothing_is_marked_at_first_and_the_last_copy_never_is() {
         let mut c = with(vec![Group { size: 10, files: vec![copy(1, 5), copy(2, 9), copy(3, 5)] }]);
-        assert!(c.marks.is_empty() && c.marked() == (0, 0) && c.to_move().is_empty());
+        assert!(c.marks.is_empty() && c.marked() == (0, 0) && c.to_move(None).is_empty());
         assert_eq!(c.lines, [Line::Head(0)]);
         assert!(c.toggle(0, 0) && c.toggle(0, 1));
         assert!(!c.toggle(0, 2));
@@ -1040,6 +1047,11 @@ mod tests {
         assert_eq!(sorted(&c), [2, 3]);
         c.mark_only(1);
         assert_eq!(sorted(&c), [5]);
+        // from the menu of a group only its own marks go
+        assert!(c.set(0, 0, true));
+        assert_eq!((c.to_move(None).len(), c.marked_for(None)), (2, (2, 50)));
+        let one = c.to_move(Some(1));
+        assert_eq!((one.len(), &one[0].1, c.marked_for(Some(1)), c.to_move(Some(2)).len()), (1, &HashSet::from([5]), (1, 20), 0));
         c.mark_all(!c.oldest);
         assert_eq!(sorted(&c), [2, 3, 5]);
     }
@@ -1056,7 +1068,7 @@ mod tests {
         c.mark_all(true);
         assert_eq!((sorted(&c), c.marked(), c.marked_in(0)), (vec![1], (3, 30), 1));
         assert!(!c.toggle(0, 1));
-        let list = c.to_move();
+        let list = c.to_move(None);
         assert_eq!(list[0].1, HashSet::from([1, 2, 3]));
         let go = |m: &Moving, same: &dyn Fn(&Copy) -> bool, bad: NodeId| move_with(&list, m, |_, c| same(c), |size, c| {
             assert_eq!(size, 10);
@@ -1087,7 +1099,7 @@ mod tests {
         for (newest, all) in [(true, [1, 7, 8]), (false, [4, 7, 8])] {
             c.mark_all(newest);
             assert_eq!((sorted(&c), c.marked(), c.marked_in(1)), (all.to_vec(), (5, 50), 2));
-            assert_eq!(c.to_move()[1].1, HashSet::from([7, 8]));
+            assert_eq!(c.to_move(None)[1].1, HashSet::from([7, 8]));
         }
         assert!(!c.toggle(1, 0) && c.set(1, 0, true) && !c.is_marked(&frame(1)));
         assert_eq!((c.group_of(1), c.group_of(7)), (Some(0), Some(1)));
@@ -1122,7 +1134,7 @@ mod tests {
         for (newest, all) in [(true, [7, 10, 13]), (false, [8, 11, 14])] {
             assert_eq!(c.mark_all(newest), 6);
             assert_eq!(sorted(&c), all);
-            assert!(c.to_move().iter().all(|(g, going)| g.files.iter().all(|x| !x.part || !going.contains(&x.node))));
+            assert!(c.to_move(None).iter().all(|(g, going)| g.files.iter().all(|x| !x.part || !going.contains(&x.node))));
         }
         // whoever knows better marks them by hand, and one stays then too
         c.clear();
@@ -1184,7 +1196,7 @@ mod tests {
         assert!(c.toggle(2, 0) && c.toggle(0, 0));
         assert_eq!(c.marked(), (2, 40));
         assert!(!c.toggle_parts(tree.clone()));
-        assert_eq!((c.lines.len(), sorted(&c), c.to_move().len(), c.group_of(5)), (2, vec![1], 1, None));
+        assert_eq!((c.lines.len(), sorted(&c), c.to_move(None).len(), c.group_of(5)), (2, vec![1], 1, None));
         // open again nothing is read a second time; a group of the user's that is gone does not make a part one of theirs
         assert!(!c.toggle_parts(tree.clone()));
         if let State::Done(f) = &mut c.state {
@@ -1207,7 +1219,7 @@ mod tests {
         assert_eq!((sorted(&c), c.marked()), (vec![1, 3, 5], (3, 60)));
         // one copy passes: its group is listed whole, and the marks of the others are gone
         c.sift(|n| n == 4 || n == 6);
-        assert_eq!((sorted(&c), c.marked(), c.to_move().len()), (vec![3, 5], (2, 30), 2));
+        assert_eq!((sorted(&c), c.marked(), c.to_move(None).len()), (vec![3, 5], (2, 30), 2));
         assert_eq!(c.lines, [Line::Head(1), Line::Head(2)]);
         c.mark_all(false);
         assert_eq!(sorted(&c), [4, 6]);
@@ -1404,7 +1416,7 @@ mod tests {
         // (by hand, for no button marks them)
         assert_eq!((c.mark_all(true), c.marked()), (3, (0, 0)));
         assert!(c.toggle(0, 1) && c.toggle(0, 2) && !c.toggle(0, 0));
-        let list = c.to_move();
+        let list = c.to_move(None);
         assert_eq!(list[0].1.len(), 2);
         // the one that stays was changed: not one goes
         let stay = list[0].0.files.iter().find(|x| !c.is_marked(x)).unwrap();

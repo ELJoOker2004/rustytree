@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Βρέθηκαν πριν από αυτή τη σάρωση. Κάντε νέα αναζήτηση για νέα αρχεία.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "Το {version} μοιάζει ημιτελές: {items} ({kind}), ενώ το {other} έχει {more}",
  "Not available for these items": "Δεν είναι διαθέσιμο για αυτά τα στοιχεία",
- "Normal window": "Κανονικό παράθυρο"
+ "Normal window": "Κανονικό παράθυρο",
+ "Select files first.": "Επιλέξτε πρώτα αρχεία."
 }

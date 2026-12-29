@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Fundet før denne scanning. Søg igen for at finde nye filer.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ser ufærdig ud: {items} ({kind}), og {other} har {more}",
  "Not available for these items": "Ikke tilgængelig for disse elementer",
- "Normal window": "Normalt vindue"
+ "Normal window": "Normalt vindue",
+ "Select files first.": "Markér filer først."
 }

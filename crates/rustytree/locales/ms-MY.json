@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Ditemui sebelum imbasan ini. Cari semula untuk fail baharu.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} nampak belum siap: {items} ({kind}), dan {other} mempunyai {more}",
  "Not available for these items": "Tidak tersedia untuk item ini",
- "Normal window": "Tetingkap biasa"
+ "Normal window": "Tetingkap biasa",
+ "Select files first.": "Pilih fail dahulu."
 }

@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "נמצאו לפני הסריקה הזו. יש לחפש שוב כדי למצוא קבצים חדשים.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} נראית לא גמורה: {items} ({kind}), וב-{other} יש {more}",
  "Not available for these items": "לא זמין עבור פריטים אלה",
- "Normal window": "חלון רגיל"
+ "Normal window": "חלון רגיל",
+ "Select files first.": "בחר קבצים תחילה."
 }

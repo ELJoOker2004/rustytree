@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Գտնվել են այս սկանավորումից առաջ։ Նոր ֆայլերի համար կրկին որոնեք։",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version}-ն անավարտ է թվում՝ {items} ({kind}), իսկ {other}-ն ունի {more}",
  "Not available for these items": "Անհասանելի է այս տարրերի համար",
- "Normal window": "Սովորական պատուհան"
+ "Normal window": "Սովորական պատուհան",
+ "Select files first.": "Նախ ընտրեք նիշքեր:"
 }

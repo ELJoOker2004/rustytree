@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Trouvés avant cette analyse. Relancez la recherche pour les nouveaux fichiers.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} semble inachevée : {items} ({kind}), et {other} a {more}",
  "Not available for these items": "Indisponible pour ces éléments",
- "Normal window": "Fenêtre normale"
+ "Normal window": "Fenêtre normale",
+ "Select files first.": "Sélectionnez d'abord des fichiers."
 }

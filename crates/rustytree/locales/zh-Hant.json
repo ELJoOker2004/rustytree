@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "這些是本次掃描之前找到的。若要尋找新檔案，請重新搜尋。",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} 似乎未完成：{items} ({kind})，而 {other} 有 {more}",
  "Not available for these items": "不適用於這些項目",
- "Normal window": "一般視窗"
+ "Normal window": "一般視窗",
+ "Select files first.": "請先選取檔案。"
 }

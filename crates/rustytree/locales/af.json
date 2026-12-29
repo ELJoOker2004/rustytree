@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Voor hierdie skandering gevind. Soek weer vir nuwe lêers.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} lyk onvoltooid: {items} ({kind}), en {other} het {more}",
  "Not available for these items": "Nie beskikbaar vir hierdie items nie",
- "Normal window": "Normale venster"
+ "Normal window": "Normale venster",
+ "Select files first.": "Kies eers lêers."
 }

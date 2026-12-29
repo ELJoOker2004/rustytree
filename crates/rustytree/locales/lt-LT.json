@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Rasta prieš šį nuskaitymą. Naujų failų ieškokite iš naujo.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} atrodo nebaigta: {items} ({kind}), o {other} turi {more}",
  "Not available for these items": "Šiems elementams nepasiekiama",
- "Normal window": "Įprastas langas"
+ "Normal window": "Įprastas langas",
+ "Select files first.": "Pirmiausia pažymėkite failus."
 }

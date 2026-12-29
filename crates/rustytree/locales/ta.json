@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "இந்த ஆராய்வுக்கு முன் கண்டறியப்பட்டவை. புதிய கோப்புகளுக்கு மீண்டும் தேடவும்.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} முடிவடையாதது போல் தெரிகிறது: {items} ({kind}), {other} இல் {more}",
  "Not available for these items": "இந்த உருப்படிகளுக்குக் கிடைக்கவில்லை",
- "Normal window": "சாதாரண சாளரம்"
+ "Normal window": "சாதாரண சாளரம்",
+ "Select files first.": "முதலில் கோப்புகளைத் தேர்ந்தெடு."
 }

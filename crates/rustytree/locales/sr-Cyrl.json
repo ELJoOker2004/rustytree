@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Пронађено пре овог скенирања. За нове датотеке претражите поново.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} изгледа недовршено: {items} ({kind}), а {other} има {more}",
  "Not available for these items": "Није доступно за ове ставке",
- "Normal window": "Нормалан прозор"
+ "Normal window": "Нормалан прозор",
+ "Select files first.": "Прво изаберите датотеке."
 }

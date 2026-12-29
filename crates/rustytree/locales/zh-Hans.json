@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "这些是本次扫描之前找到的。要查找新文件，请重新搜索。",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} 似乎未完成：{items} ({kind})，而 {other} 有 {more}",
  "Not available for these items": "对这些项目不可用",
- "Normal window": "普通窗口"
+ "Normal window": "普通窗口",
+ "Select files first.": "请先选择文件。"
 }

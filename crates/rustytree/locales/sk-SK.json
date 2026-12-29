@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Nájdené pred týmto skenovaním. Nové súbory nájdete novým hľadaním.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} vyzerá nedokončene: {items} ({kind}), kým {other} má {more}",
  "Not available for these items": "Pre tieto položky nie je dostupné",
- "Normal window": "Normálne okno"
+ "Normal window": "Normálne okno",
+ "Select files first.": "Najprv vyberte súbory."
 }

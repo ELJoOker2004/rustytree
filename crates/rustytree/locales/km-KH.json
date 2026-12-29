@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "បានរកឃើញមុនការស្កេននេះ។ ស្វែងរកម្ដងទៀតដើម្បីរកឯកសារថ្មី។",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ហាក់ដូចជាមិនទាន់ចប់៖ {items} ({kind}) ហើយ {other} មាន {more}",
  "Not available for these items": "មិនមានសម្រាប់ធាតុទាំងនេះ",
- "Normal window": "បង្អួចធម្មតា"
+ "Normal window": "បង្អួចធម្មតា",
+ "Select files first.": "សូមជ្រើសរើសឯកសារមុនសិន។"
 }

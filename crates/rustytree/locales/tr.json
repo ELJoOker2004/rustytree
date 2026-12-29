@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "Bu taramadan önce bulundu. Yeni dosyalar için yeniden arayın.",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} yarım kalmış görünüyor: {items} ({kind}), {other} ise {more}",
  "Not available for these items": "Bu öğeler için kullanılamıyor",
- "Normal window": "Normal pencere"
+ "Normal window": "Normal pencere",
+ "Select files first.": "Önce dosyaları seçin."
 }

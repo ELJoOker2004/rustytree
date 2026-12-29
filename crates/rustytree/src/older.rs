@@ -650,7 +650,11 @@ impl Older {
     }
 
     fn marked_ones(&self) -> impl Iterator<Item = (&Found, Vec<usize>)> {
-        self.listed.iter().filter_map(|&i| {
+        self.marked_in_groups(None)
+    }
+
+    fn marked_in_groups(&self, only: Option<usize>) -> impl Iterator<Item = (&Found, Vec<usize>)> {
+        self.listed.iter().filter(move |&&i| only.is_none_or(|o| o == i)).filter_map(|&i| {
             let of: Vec<usize> = (0..self.found.get(i)?.group.versions.len()).filter(|&v| self.is_marked(i, v)).collect();
             (!of.is_empty()).then(|| (&self.found[i], of))
         })
@@ -672,10 +676,10 @@ impl Older {
         self.listed.len()
     }
 
-    /// The marked versions.
-    pub fn to_move(&self, tree: &Tree) -> Vec<Going> {
+    /// The marked versions, of all groups or `only` of this one.
+    pub fn to_move(&self, tree: &Tree, only: Option<usize>) -> Vec<Going> {
         let (mut out, totals) = (Vec::new(), tree.totals());
-        for (f, of) in self.marked_ones() {
+        for (f, of) in self.marked_in_groups(only) {
             let stay: Vec<_> = f.group.versions.iter().enumerate().filter(|(i, _)| !of.contains(i)).filter_map(|(_, v)| {
                 let n = *v.ids.first()?;
                 Some((tree.path(n), tree.file_id(n), (!v.is_dir).then(|| tree.total(n, &totals).size)))
@@ -686,8 +690,8 @@ impl Older {
     }
 
     /// What does not fit in the groups with a mark, for the question before the bin.
-    pub fn doubts(&self) -> Vec<String> {
-        self.marked_ones().flat_map(|(f, _)| f.group.warnings.iter().filter(|w| w.blocks()).map(|w| format!("{}: {}", f.group.title, words(w)))).collect()
+    pub fn doubts(&self, only: Option<usize>) -> Vec<String> {
+        self.marked_in_groups(only).flat_map(|(f, _)| f.group.warnings.iter().filter(|w| w.blocks()).map(|w| format!("{}: {}", f.group.title, words(w)))).collect()
     }
 
     /// For the map, where whatever is marked stands out.
@@ -838,9 +842,9 @@ mod tests {
         assert_eq!(o.sums(2).to_mark, None, "no button that does nothing");
         assert_eq!((marks(&o), o.marked()), (vec![3, 9], (2, 2, 20)));
         // by hand it can be marked, and then the question says what is wrong
-        assert!(o.doubts().is_empty());
+        assert!(o.doubts(None).is_empty());
         assert!(o.set(1, 2, true));
-        assert_eq!((marks(&o), o.doubts()), (vec![3, 6, 9], vec!["a_v#.mp4: v3 and v03 are the same number".to_string()]));
+        assert_eq!((marks(&o), o.doubts(None)), (vec![3, 6, 9], vec!["a_v#.mp4: v3 and v03 are the same number".to_string()]));
         o.clear();
         assert!(!o.has_marks());
     }

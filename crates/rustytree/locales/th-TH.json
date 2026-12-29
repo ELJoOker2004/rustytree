@@ -219,5 +219,6 @@
  "Found before this scan. Search again for new files.": "พบก่อนการสแกนครั้งนี้ ค้นหาอีกครั้งเพื่อหาไฟล์ใหม่",
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ดูเหมือนยังไม่เสร็จ: {items} ({kind}) ส่วน {other} มี {more}",
  "Not available for these items": "ใช้ไม่ได้กับรายการเหล่านี้",
- "Normal window": "หน้าต่างปกติ"
+ "Normal window": "หน้าต่างปกติ",
+ "Select files first.": "เลือกไฟล์ก่อน"
 }
