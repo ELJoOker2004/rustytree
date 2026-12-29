@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} נראית לא גמורה: {items} ({kind}), וב-{other} יש {more}",
  "Not available for these items": "לא זמין עבור פריטים אלה",
  "Normal window": "חלון רגיל",
- "Select files first.": "בחר קבצים תחילה."
+ "Select files first.": "בחר קבצים תחילה.",
+ "Recycle Bin": "סל המיחזור",
+ "Open": "פתח",
+ "All": "הכול",
+ "{n} items": "{n} פריטים",
+ "{n} item": "{n} פריט",
+ "The Recycle Bin is empty": "סל המיחזור ריק",
+ "Empty the Recycle Bin?": "לרוקן את סל המחזור?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "כל מה שבסל ימחק לצמיתות. לא ניתן לבטל פעולה זו.",
+ "Empty Recycle Bin": "רוקן את סל המיחזור"
 }

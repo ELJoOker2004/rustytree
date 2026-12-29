@@ -331,6 +331,11 @@ pub fn show(p: &Path, dir: bool) {
     }
 }
 
+/// Windows' own Recycle Bin, for looking into it and putting things back.
+pub fn open_bin() {
+    shell("open", OsStr::new("shell:RecycleBinFolder"), "");
+}
+
 /// Starts this program again as administrator, for the fast scan. Windows asks the user, and this waits for the
 /// answer: not on the interface thread. False when they say no.
 pub fn restart_as_admin(p: &Path) -> bool {

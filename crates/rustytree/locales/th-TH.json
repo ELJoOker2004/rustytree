@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ดูเหมือนยังไม่เสร็จ: {items} ({kind}) ส่วน {other} มี {more}",
  "Not available for these items": "ใช้ไม่ได้กับรายการเหล่านี้",
  "Normal window": "หน้าต่างปกติ",
- "Select files first.": "เลือกไฟล์ก่อน"
+ "Select files first.": "เลือกไฟล์ก่อน",
+ "Recycle Bin": "ถังขยะ",
+ "Open": "เปิด",
+ "All": "ทั้งหมด",
+ "{n} items": "{n} รายการ",
+ "{n} item": "{n} รายการ",
+ "The Recycle Bin is empty": "ถังรีไซเคิลว่างเปล่า",
+ "Empty the Recycle Bin?": "ล้างถังรีไซเคิลหรือไม่?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "ทุกอย่างในถังจะถูกลบถาวร และไม่สามารถยกเลิกได้",
+ "Empty Recycle Bin": "ล้างข้อมูลในถังรีไซเคิล"
 }

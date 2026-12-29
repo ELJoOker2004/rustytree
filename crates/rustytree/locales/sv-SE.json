@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ser ofärdig ut: {items} ({kind}), och {other} har {more}",
  "Not available for these items": "Inte tillgängligt för de här objekten",
  "Normal window": "Normalt fönster",
- "Select files first.": "Markera filer först."
+ "Select files first.": "Markera filer först.",
+ "Recycle Bin": "Papperskorgen",
+ "Open": "Öppna",
+ "All": "Alla",
+ "{n} items": "{n} objekt",
+ "{n} item": "{n} objekt",
+ "The Recycle Bin is empty": "Papperskorgen är tom",
+ "Empty the Recycle Bin?": "Töm Papperskorgen?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Allt i papperskorgen tas bort permanent. Det kan inte ångras.",
+ "Empty Recycle Bin": "Töm papperskorgen"
 }

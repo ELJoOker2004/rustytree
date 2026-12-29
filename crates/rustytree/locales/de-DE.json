@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} sieht unfertig aus: {items} ({kind}), und {other} hat {more}",
  "Not available for these items": "Für diese Elemente nicht verfügbar",
  "Normal window": "Normales Fenster",
- "Select files first.": "Wählen Sie zuerst Dateien aus."
+ "Select files first.": "Wählen Sie zuerst Dateien aus.",
+ "Recycle Bin": "Papierkorb",
+ "Open": "Öffnen",
+ "All": "Alle",
+ "{n} items": "{n} Elemente",
+ "{n} item": "{n} Element",
+ "The Recycle Bin is empty": "Der Papierkorb ist leer",
+ "Empty the Recycle Bin?": "Papierkorb leeren?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Alles im Papierkorb wird dauerhaft gelöscht. Das kann nicht rückgängig gemacht werden.",
+ "Empty Recycle Bin": "Papierkorb leeren"
 }

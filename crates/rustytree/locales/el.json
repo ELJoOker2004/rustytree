@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "Το {version} μοιάζει ημιτελές: {items} ({kind}), ενώ το {other} έχει {more}",
  "Not available for these items": "Δεν είναι διαθέσιμο για αυτά τα στοιχεία",
  "Normal window": "Κανονικό παράθυρο",
- "Select files first.": "Επιλέξτε πρώτα αρχεία."
+ "Select files first.": "Επιλέξτε πρώτα αρχεία.",
+ "Recycle Bin": "Κάδος Ανακύκλωσης",
+ "Open": "Άνοιγμα",
+ "All": "Όλα",
+ "{n} items": "{n} στοιχεία",
+ "{n} item": "{n} στοιχείο",
+ "The Recycle Bin is empty": "Ο Κάδος Ανακύκλωσης είναι κενός",
+ "Empty the Recycle Bin?": "Άδειασμα του Κάδου Ανακύκλωσης;",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Όλα τα στοιχεία του κάδου θα διαγραφούν οριστικά. Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.",
+ "Empty Recycle Bin": "Άδειασμα του κάδου ανακύκλωσης"
 }

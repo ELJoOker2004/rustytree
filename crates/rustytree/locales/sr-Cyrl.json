@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} изгледа недовршено: {items} ({kind}), а {other} има {more}",
  "Not available for these items": "Није доступно за ове ставке",
  "Normal window": "Нормалан прозор",
- "Select files first.": "Прво изаберите датотеке."
+ "Select files first.": "Прво изаберите датотеке.",
+ "Recycle Bin": "Корпа за отпатке",
+ "Open": "Отвори",
+ "All": "Све",
+ "{n} items": "{n} ставки",
+ "{n} item": "{n} ставка",
+ "The Recycle Bin is empty": "Корпа за отпатке је празна",
+ "Empty the Recycle Bin?": "Испразнити Корпу за отпатке?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Све у корпи биће трајно обрисано. Ово се не може поништити.",
+ "Empty Recycle Bin": "Испразни корпу за отпатке"
 }

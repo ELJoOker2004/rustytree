@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "A(z) {version} befejezetlennek tűnik: {items} ({kind}), a(z) {other} pedig {more}",
  "Not available for these items": "Ezekhez az elemekhez nem érhető el",
  "Normal window": "Normál ablak",
- "Select files first.": "Előbb jelöljön ki fájlokat."
+ "Select files first.": "Előbb jelöljön ki fájlokat.",
+ "Recycle Bin": "Lomtár",
+ "Open": "Megnyitás",
+ "All": "Összes",
+ "{n} items": "{n} elem",
+ "{n} item": "{n} elem",
+ "The Recycle Bin is empty": "A Lomtár üres",
+ "Empty the Recycle Bin?": "Kiürítsük a Lomtárat?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "A Lomtárban minden elem véglegesen törlődik. Ez nem vonható vissza.",
+ "Empty Recycle Bin": "Lomtár ürítése"
 }

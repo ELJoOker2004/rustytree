@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} parece sin terminar: {items} ({kind}), y {other} tiene {more}",
  "Not available for these items": "No disponible para estos elementos",
  "Normal window": "Ventana normal",
- "Select files first.": "Selecciona primero archivos."
+ "Select files first.": "Selecciona primero archivos.",
+ "Recycle Bin": "Papelera de reciclaje",
+ "Open": "Abrir",
+ "All": "Todo",
+ "{n} items": "{n} elementos",
+ "{n} item": "{n} elemento",
+ "The Recycle Bin is empty": "La Papelera de reciclaje está vacía",
+ "Empty the Recycle Bin?": "¿Vaciar la Papelera de reciclaje?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Todo lo que hay en la papelera se eliminará de forma permanente. Esta acción no se puede deshacer.",
+ "Empty Recycle Bin": "Vaciar papelera de reciclaje"
 }

@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} выглядит незаконченной: {items} ({kind}), а у {other}: {more}",
  "Not available for these items": "Недоступно для этих элементов",
  "Normal window": "Обычное окно",
- "Select files first.": "Сначала выберите файлы."
+ "Select files first.": "Сначала выберите файлы.",
+ "Recycle Bin": "Корзина",
+ "Open": "Открыть",
+ "All": "Все",
+ "{n} items": "{n} элементов",
+ "{n} item": "{n} элемент",
+ "The Recycle Bin is empty": "Корзина пуста",
+ "Empty the Recycle Bin?": "Очистить Корзину?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Всё содержимое Корзины будет удалено безвозвратно. Отменить это действие нельзя.",
+ "Empty Recycle Bin": "Очистить корзину"
 }

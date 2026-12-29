@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} semble inachevée : {items} ({kind}), et {other} a {more}",
  "Not available for these items": "Indisponible pour ces éléments",
  "Normal window": "Fenêtre normale",
- "Select files first.": "Sélectionnez d'abord des fichiers."
+ "Select files first.": "Sélectionnez d'abord des fichiers.",
+ "Recycle Bin": "Corbeille",
+ "Open": "Ouvrir",
+ "All": "Tout",
+ "{n} items": "{n} éléments",
+ "{n} item": "{n} élément",
+ "The Recycle Bin is empty": "La corbeille est vide",
+ "Empty the Recycle Bin?": "Vider la Corbeille ?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Tous les éléments de la Corbeille seront supprimés définitivement. Cette action est irréversible.",
+ "Empty Recycle Bin": "Vider la corbeille"
 }

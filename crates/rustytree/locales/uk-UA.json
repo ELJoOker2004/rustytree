@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} виглядає незавершеною: {items} ({kind}), а {other} має {more}",
  "Not available for these items": "Недоступно для цих елементів",
  "Normal window": "Звичайне вікно",
- "Select files first.": "Спочатку виберіть файли."
+ "Select files first.": "Спочатку виберіть файли.",
+ "Recycle Bin": "Кошик",
+ "Open": "Відкрити",
+ "All": "Усі",
+ "{n} items": "{n} елементів",
+ "{n} item": "{n} елемент",
+ "The Recycle Bin is empty": "Кошик порожній",
+ "Empty the Recycle Bin?": "Очистити Кошик?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Усе в кошику буде видалено остаточно. Цю дію не можна скасувати.",
+ "Empty Recycle Bin": "Очистити кошик"
 }

@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} lijkt onaf: {items} ({kind}), en {other} heeft {more}",
  "Not available for these items": "Niet beschikbaar voor deze items",
  "Normal window": "Normaal venster",
- "Select files first.": "Selecteer eerst bestanden."
+ "Select files first.": "Selecteer eerst bestanden.",
+ "Recycle Bin": "Prullenbak",
+ "Open": "Openen",
+ "All": "Alle",
+ "{n} items": "{n} items",
+ "{n} item": "{n} item",
+ "The Recycle Bin is empty": "De Prullenbak is leeg",
+ "Empty the Recycle Bin?": "De Prullenbak leegmaken?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Alles in de prullenbak wordt definitief verwijderd. Dit kan niet ongedaan worden gemaakt.",
+ "Empty Recycle Bin": "Prullenbak leegmaken"
 }

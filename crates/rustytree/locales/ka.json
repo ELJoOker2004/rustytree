@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} დაუსრულებელს ჰგავს: {items} ({kind}), {other} კი შეიცავს {more}",
  "Not available for these items": "ამ ელემენტებისთვის მიუწვდომელია",
  "Normal window": "ჩვეულებრივი ფანჯარა",
- "Select files first.": "ჯერ აირჩიეთ ფაილები."
+ "Select files first.": "ჯერ აირჩიეთ ფაილები.",
+ "Recycle Bin": "ნაგვის ურნა",
+ "Open": "გახსნა",
+ "All": "ყველა",
+ "{n} items": "{n} ელემენტი",
+ "{n} item": "{n} ელემენტი",
+ "The Recycle Bin is empty": "ნაგვის ურნა ცარიელია",
+ "Empty the Recycle Bin?": "დავცალოთ გადამუშავების ურნა?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "ურნაში ყველაფერი სამუდამოდ წაიშლება. ამის გაუქმება შეუძლებელია.",
+ "Empty Recycle Bin": "სანაგვე ყუთის გასუფთავება"
 }

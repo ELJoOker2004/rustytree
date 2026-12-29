@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} は未完成のようです: {items} ({kind})、{other} は {more}",
  "Not available for these items": "これらの項目では利用できません",
  "Normal window": "通常のウィンドウ",
- "Select files first.": "先にファイルを選択してください。"
+ "Select files first.": "先にファイルを選択してください。",
+ "Recycle Bin": "ごみ箱",
+ "Open": "開く",
+ "All": "すべて",
+ "{n} items": "{n} 個の項目",
+ "{n} item": "{n} 個の項目",
+ "The Recycle Bin is empty": "ごみ箱は空です",
+ "Empty the Recycle Bin?": "ごみ箱を空にしますか？",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "ごみ箱の中のすべての項目が完全に削除されます。この操作は元に戻せません。",
+ "Empty Recycle Bin": "ごみ箱を空にする"
 }

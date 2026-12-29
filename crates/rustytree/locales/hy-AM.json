@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version}-ն անավարտ է թվում՝ {items} ({kind}), իսկ {other}-ն ունի {more}",
  "Not available for these items": "Անհասանելի է այս տարրերի համար",
  "Normal window": "Սովորական պատուհան",
- "Select files first.": "Նախ ընտրեք նիշքեր:"
+ "Select files first.": "Նախ ընտրեք նիշքեր:",
+ "Recycle Bin": "Աղբաման",
+ "Open": "Բացել",
+ "All": "Բոլորը",
+ "{n} items": "{n} տարր",
+ "{n} item": "{n} տարր",
+ "The Recycle Bin is empty": "Աղբամանը դատարկ է",
+ "Empty the Recycle Bin?": "Դատարկե՞լ սեղանի սեղմատախտակը",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Սեղանի սեղմատախտակի ամեն ինչ կջնջվի մշտապես։ Սա հնարավոր չէ չեղարկել։",
+ "Empty Recycle Bin": "Դատարկել աղբարկղը"
 }

@@ -40,6 +40,9 @@ RustyTree is a window of its own, with the whole folder tree, a map deeper than 
   smaller limit for Downloads or Documents; then that one counts), for what is only in the cloud, and when the item or anything
   in it has a path too long for the bin or a name Windows could take for another. Afterwards it looks whether the bin has that very item; when
   that cannot be seen it says so.
+- "Recycle Bin" at the bottom shows what the bin holds, of the scanned drive and of all drives, and opens or empties it. Before it is
+  emptied RustyTree asks, with the drive, the number of items and their size, and it cannot be undone. When something else is in the bin by
+  then, it asks again. While things are on their way to the bin it cannot be emptied, and the window with administrator rights never empties it.
 - Numbered files shown as one go to the bin together, after one question with their number. Every one of them is looked at before the
   question, with the room for all of them, and once more before its own move; if one cannot go, none does, and it is said which and why.
   With a filter only those shown go. A single file of the set can be moved alone.

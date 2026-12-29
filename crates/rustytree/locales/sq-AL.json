@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} duket i papërfunduar: {items} ({kind}), dhe {other} ka {more}",
  "Not available for these items": "Nuk disponohet për këto elemente",
  "Normal window": "Dritare normale",
- "Select files first.": "Zgjidhni fillimisht skedarë."
+ "Select files first.": "Zgjidhni fillimisht skedarë.",
+ "Recycle Bin": "Koshi i riciklimit",
+ "Open": "Hap",
+ "All": "Të gjitha",
+ "{n} items": "{n} artikuj",
+ "{n} item": "{n} artikull",
+ "The Recycle Bin is empty": "Koshi i riciklimit është bosh",
+ "Empty the Recycle Bin?": "Të zbrazet Shporta e riciklimit?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Gjithçka në shportë do të fshihet përgjithmonë. Kjo nuk mund të zhbëhet.",
+ "Empty Recycle Bin": "Kosh riciklimi bosh"
 }

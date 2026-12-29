@@ -85,6 +85,10 @@ pub fn percent(part: u64, whole: u64) -> String {
 }
 
 /// "3 files". Polish has three forms; the other languages keep to the one that rustyfiles has.
+pub fn items(n: u64) -> String {
+    (if n == 1 { say("{n} item") } else { say("{n} items") }).replace("{n}", &count(n))
+}
+
 pub fn files(n: u64) -> String {
     if n == 1 {
         return say("1 file").to_string();

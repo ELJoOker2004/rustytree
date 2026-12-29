@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ناتمام به نظر می‌رسد: {items} ({kind})، و {other} دارای {more} است",
  "Not available for these items": "برای این موارد در دسترس نیست",
  "Normal window": "پنجرهٔ عادی",
- "Select files first.": "ابتدا پرونده‌ها را انتخاب کنید."
+ "Select files first.": "ابتدا پرونده‌ها را انتخاب کنید.",
+ "Recycle Bin": "سطل بازیافت",
+ "Open": "باز",
+ "All": "همه",
+ "{n} items": "{n} مورد",
+ "{n} item": "{n} مورد",
+ "The Recycle Bin is empty": "سطل بازیافت خالی است",
+ "Empty the Recycle Bin?": "سطل بازیافت خالی شود؟",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "همه موارد داخل سطل برای همیشه حذف می‌شوند. این کار قابل بازگشت نیست.",
+ "Empty Recycle Bin": "خالی کردن سطل بازیافت"
 }

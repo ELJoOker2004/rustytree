@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} pare neterminată: {items} ({kind}), iar {other} are {more}",
  "Not available for these items": "Indisponibil pentru aceste elemente",
  "Normal window": "Fereastră normală",
- "Select files first.": "Selectați mai întâi fișiere."
+ "Select files first.": "Selectați mai întâi fișiere.",
+ "Recycle Bin": "Coș de Reciclare",
+ "Open": "Deschidere",
+ "All": "Toate",
+ "{n} items": "{n} elemente",
+ "{n} item": "{n} element",
+ "The Recycle Bin is empty": "Coșul de reciclare este gol",
+ "Empty the Recycle Bin?": "Goliți Coșul de reciclare?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Tot ce se află în coș va fi șters definitiv. Acest lucru nu poate fi anulat.",
+ "Empty Recycle Bin": "Golire Coș de Reciclare"
 }

@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} izskatās nepabeigta: {items} ({kind}), bet {other} ir {more}",
  "Not available for these items": "Šiem vienumiem nav pieejams",
  "Normal window": "Parasts logs",
- "Select files first.": "Vispirms atlasiet failus."
+ "Select files first.": "Vispirms atlasiet failus.",
+ "Recycle Bin": "Atkritne",
+ "Open": "Atvērt",
+ "All": "Visi",
+ "{n} items": "{n} vienumi",
+ "{n} item": "{n} vienums",
+ "The Recycle Bin is empty": "Atkritne ir tukša",
+ "Empty the Recycle Bin?": "Iztukšot atkritni?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Viss atkritnē esošais tiks neatgriezeniski dzēsts. To nevar atsaukt.",
+ "Empty Recycle Bin": "Iztukšot atkritni"
 }

@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} näyttää keskeneräiseltä: {items} ({kind}), ja {other}: {more}",
  "Not available for these items": "Ei käytettävissä näille kohteille",
  "Normal window": "Normaali ikkuna",
- "Select files first.": "Valitse ensin tiedostot."
+ "Select files first.": "Valitse ensin tiedostot.",
+ "Recycle Bin": "Roskakori",
+ "Open": "Avaa",
+ "All": "Kaikki",
+ "{n} items": "{n} kohdetta",
+ "{n} item": "{n} kohde",
+ "The Recycle Bin is empty": "Roskakori on tyhjä",
+ "Empty the Recycle Bin?": "Tyhjennetäänkö Roskakori?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Kaikki roskakorissa oleva poistetaan pysyvästi. Tätä ei voi peruuttaa.",
+ "Empty Recycle Bin": "Tyhjennä roskakori"
 }

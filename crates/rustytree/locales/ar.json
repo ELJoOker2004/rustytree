@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "يبدو {version} غير مكتمل: {items} ({kind})، أما {other} ففيه {more}",
  "Not available for these items": "غير متاح لهذه العناصر",
  "Normal window": "نافذة عادية",
- "Select files first.": "حدّد الملفات أولًا."
+ "Select files first.": "حدّد الملفات أولًا.",
+ "Recycle Bin": "سلة المهملات",
+ "Open": "فتح",
+ "All": "الكل",
+ "{n} items": "{n} عناصر",
+ "{n} item": "{n} عنصر",
+ "The Recycle Bin is empty": "سلة المهملات فارغة",
+ "Empty the Recycle Bin?": "إفراغ سلة المحذوفات؟",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "سيُحذف كل ما في السلة نهائياً. ولا يمكن التراجع عن ذلك.",
+ "Empty Recycle Bin": "إفراغ سلة المهملات"
 }

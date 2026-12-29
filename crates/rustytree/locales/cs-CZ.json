@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} vypadá nedokončeně: {items} ({kind}), kdežto {other} má {more}",
  "Not available for these items": "Pro tyto položky není k dispozici",
  "Normal window": "Normální okno",
- "Select files first.": "Nejprve vyberte soubory."
+ "Select files first.": "Nejprve vyberte soubory.",
+ "Recycle Bin": "Koš",
+ "Open": "Otevřít",
+ "All": "Vše",
+ "{n} items": "{n} položek",
+ "{n} item": "{n} položka",
+ "The Recycle Bin is empty": "Koš je prázdný",
+ "Empty the Recycle Bin?": "Vyprázdnit Koš?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Vše v Koši bude trvale odstraněno. Tuto akci nelze vrátit zpět.",
+ "Empty Recycle Bin": "Vyprázdnit koš"
 }

@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} lyk onvoltooid: {items} ({kind}), en {other} het {more}",
  "Not available for these items": "Nie beskikbaar vir hierdie items nie",
  "Normal window": "Normale venster",
- "Select files first.": "Kies eers lêers."
+ "Select files first.": "Kies eers lêers.",
+ "Recycle Bin": "Asblik",
+ "Open": "Maak oop",
+ "All": "Almal",
+ "{n} items": "{n} items",
+ "{n} item": "{n} item",
+ "The Recycle Bin is empty": "Die Herwinningsblik is leeg",
+ "Empty the Recycle Bin?": "Asblik leegmaak?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Alles in die asblik sal permanent uitgevee word. Dit kan nie ongedaan gemaak word nie.",
+ "Empty Recycle Bin": "Maak herwin bin leeg"
 }

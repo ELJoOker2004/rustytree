@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} parece inacabada: {items} ({kind}), e {other} tem {more}",
  "Not available for these items": "Indisponível para estes itens",
  "Normal window": "Janela normal",
- "Select files first.": "Selecione arquivos primeiro."
+ "Select files first.": "Selecione arquivos primeiro.",
+ "Recycle Bin": "Lixeira",
+ "Open": "Abrir",
+ "All": "Todos",
+ "{n} items": "{n} itens",
+ "{n} item": "{n} item",
+ "The Recycle Bin is empty": "A Lixeira está vazia",
+ "Empty the Recycle Bin?": "Esvaziar a Lixeira?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Tudo que está na lixeira será excluído permanentemente. Isso não pode ser desfeito.",
+ "Empty Recycle Bin": "Esvaziar lixeira"
 }

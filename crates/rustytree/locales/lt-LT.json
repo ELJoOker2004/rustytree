@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} atrodo nebaigta: {items} ({kind}), o {other} turi {more}",
  "Not available for these items": "Šiems elementams nepasiekiama",
  "Normal window": "Įprastas langas",
- "Select files first.": "Pirmiausia pažymėkite failus."
+ "Select files first.": "Pirmiausia pažymėkite failus.",
+ "Recycle Bin": "Šiukšliadėžė",
+ "Open": "Atidaryti",
+ "All": "Visi",
+ "{n} items": "{n} elementų",
+ "{n} item": "{n} elementas",
+ "The Recycle Bin is empty": "Šiukšliadėžė tuščia",
+ "Empty the Recycle Bin?": "Ištuštinti šiukšlinę?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Visi šiukšlinės elementai bus ištrinti visam laikui. To atšaukti nebus galima.",
+ "Empty Recycle Bin": "Tuščia šiukšlių dėžė"
 }

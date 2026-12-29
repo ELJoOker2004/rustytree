@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} tampak belum selesai: {items} ({kind}), sedangkan {other} memiliki {more}",
  "Not available for these items": "Tidak tersedia untuk item ini",
  "Normal window": "Jendela normal",
- "Select files first.": "Pilih file terlebih dahulu."
+ "Select files first.": "Pilih file terlebih dahulu.",
+ "Recycle Bin": "Keranjang Sampah",
+ "Open": "Buka",
+ "All": "Semua",
+ "{n} items": "{n} item",
+ "{n} item": "{n} item",
+ "The Recycle Bin is empty": "Keranjang Sampah kosong",
+ "Empty the Recycle Bin?": "Kosongkan Recycle Bin?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Semua isi tong akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.",
+ "Empty Recycle Bin": "Kosongkan keranjang sampah"
 }

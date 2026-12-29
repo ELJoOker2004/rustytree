@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} अधूरा लगता है: {items} ({kind}), और {other} में {more}",
  "Not available for these items": "इन आइटम के लिए उपलब्ध नहीं",
  "Normal window": "सामान्य विंडो",
- "Select files first.": "पहले फ़ाइलें चुनें।"
+ "Select files first.": "पहले फ़ाइलें चुनें।",
+ "Recycle Bin": "रीसायकल बिन",
+ "Open": "खोलें",
+ "All": "सभी",
+ "{n} items": "{n} आइटम",
+ "{n} item": "{n} आइटम",
+ "The Recycle Bin is empty": "रीसायकल बिन खाली है",
+ "Empty the Recycle Bin?": "रीसायकल बिन खाली करें?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "बिन की हर चीज़ स्थायी रूप से मिट जाएगी। इसे वापस नहीं किया जा सकता।",
+ "Empty Recycle Bin": "रीसायकल बिन खाली करें"
 }

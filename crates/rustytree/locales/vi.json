@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} có vẻ chưa hoàn thành: {items} ({kind}), còn {other} có {more}",
  "Not available for these items": "Không khả dụng cho các mục này",
  "Normal window": "Cửa sổ thường",
- "Select files first.": "Hãy chọn tệp trước."
+ "Select files first.": "Hãy chọn tệp trước.",
+ "Recycle Bin": "Thùng rác",
+ "Open": "Mở",
+ "All": "Tất cả",
+ "{n} items": "{n} khoản mục",
+ "{n} item": "{n} khoản mục",
+ "The Recycle Bin is empty": "Thùng rác trống",
+ "Empty the Recycle Bin?": "Làm trống Thùng rác?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Mọi thứ trong thùng rác sẽ bị xóa vĩnh viễn. Không thể hoàn tác.",
+ "Empty Recycle Bin": "Dọn sạch thùng rác"
 }

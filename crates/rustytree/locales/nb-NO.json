@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ser uferdig ut: {items} ({kind}), og {other} har {more}",
  "Not available for these items": "Ikke tilgjengelig for disse elementene",
  "Normal window": "Normalt vindu",
- "Select files first.": "Velg filer først."
+ "Select files first.": "Velg filer først.",
+ "Recycle Bin": "Papirkurv",
+ "Open": "Åpne",
+ "All": "Alle",
+ "{n} items": "{n} elementer",
+ "{n} item": "{n} element",
+ "The Recycle Bin is empty": "Papirkurven er tom",
+ "Empty the Recycle Bin?": "Tømme papirkurven?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Alt i papirkurven slettes permanent. Dette kan ikke angres.",
+ "Empty Recycle Bin": "Tøm papirkurven"
 }

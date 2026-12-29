@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} nampak belum siap: {items} ({kind}), dan {other} mempunyai {more}",
  "Not available for these items": "Tidak tersedia untuk item ini",
  "Normal window": "Tetingkap biasa",
- "Select files first.": "Pilih fail dahulu."
+ "Select files first.": "Pilih fail dahulu.",
+ "Recycle Bin": "Tong Kitar Semula",
+ "Open": "Buka",
+ "All": "Semua",
+ "{n} items": "{n} item",
+ "{n} item": "{n} item",
+ "The Recycle Bin is empty": "Tong Kitar Semula kosong",
+ "Empty the Recycle Bin?": "Kosongkan Tong Kitar Semula?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Semua dalam tong akan dipadam kekal. Tindakan ini tidak boleh dibatalkan.",
+ "Empty Recycle Bin": "Kosongkan tong kitar semula"
 }

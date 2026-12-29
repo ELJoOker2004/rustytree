@@ -25,7 +25,7 @@ use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_DWORD, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW};
-use windows_sys::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_LocalAppDataLow, FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_Public, FOLDERID_RoamingAppData, FOLDERID_UserProfiles, FOLDERID_Windows, SHGetKnownFolderPath, SHQUERYRBINFO, SHQueryRecycleBinW};
+use windows_sys::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_LocalAppDataLow, FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_Public, FOLDERID_RoamingAppData, FOLDERID_UserProfiles, FOLDERID_Windows, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW, SHGetKnownFolderPath, SHQUERYRBINFO, SHQueryRecycleBinW};
 
 use crate::lang::say;
 use crate::text;
@@ -163,7 +163,7 @@ pub struct Checked {
 }
 
 /// What a failure's number means. The engine has numbers of its own, for which Windows has no words.
-fn reason(code: i32) -> String {
+pub fn reason(code: i32) -> String {
     match code as u32 {
         // COPYENGINE_E_SHARING_VIOLATION_SRC and _DEST, and the same said plainly
         0x8027_0027 | 0x8027_0028 | 0x8007_0020 => say("It can't be deleted because it is open in another program.").into(),
@@ -175,6 +175,60 @@ fn reason(code: i32) -> String {
 
 fn wide(p: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
     p.as_ref().encode_wide().chain([0]).collect()
+}
+
+/// What lies in the bin of a drive, or in all of them: this user's part of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Held {
+    pub items: u64,
+    pub size: u64,
+}
+
+/// `None`, for all drives together, or a drive's root. Not on the interface thread.
+pub fn held(root: Option<&Path>) -> Option<Held> {
+    let w = root.map(wide);
+    let mut i = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, i64Size: 0, i64NumItems: 0 };
+    let ok = unsafe { SHQueryRecycleBinW(w.as_ref().map_or(null(), |w| w.as_ptr()), &mut i) } == 0;
+    ok.then_some(Held { items: i.i64NumItems.max(0) as u64, size: i.i64Size.max(0) as u64 })
+}
+
+/// Why the bin was not emptied, or not all of it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Full {
+    Admin,
+    /// Something else is in it than the question said: to be asked again, with this.
+    Other(Held),
+    Failed(i32),
+}
+
+/// Empties the bin of a drive, or all of them, when there is still in it what the question said. It cannot be taken back. Not on the
+/// interface thread.
+pub fn empty(root: Option<&Path>, asked: Held) -> Result<(), Full> {
+    empty_by(crate::win::is_admin(), asked, || held(root), || {
+        let w = root.map(wide);
+        unsafe { SHEmptyRecycleBinW(null_mut(), w.as_ref().map_or(null(), |w| w.as_ptr()), SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND) }
+    })
+}
+
+/// [`empty`], with the two questions to Windows given: a test never calls the real one.
+fn empty_by(admin: bool, asked: Held, held: impl Fn() -> Option<Held>, call: impl FnOnce() -> i32) -> Result<(), Full> {
+    if admin {
+        return Err(Full::Admin);
+    }
+    match held() {
+        Some(now) if now == asked => {}
+        // (somebody else emptied it: then it is as it was to be)
+        Some(Held { items: 0, .. }) => return Ok(()),
+        Some(now) => return Err(Full::Other(now)),
+        None => return Err(Full::Failed(0x8000_4005_u32 as i32)),
+    }
+    let code = call();
+    // (what counts is what is left, not the number: Windows says "done" also when a file in use stayed)
+    match held() {
+        Some(Held { items: 0, .. }) => Ok(()),
+        _ if code < 0 => Err(Full::Failed(code)),
+        _ => Err(Full::Failed(0x8007_0020_u32 as i32)),
+    }
 }
 
 /// The path that Windows takes letter by letter.
@@ -925,6 +979,30 @@ mod tests {
         // an old setting of the drive does not lift what a policy says, nor the other way round
         assert_eq!((limit(Some(50 * GB), Some(20 * GB), 1000 * GB), limit(Some(5 * GB), Some(20 * GB), 1000 * GB)), (20 * GB, 5 * GB));
         assert_eq!((limit(None, Some(GB), 40 * GB), limit(None, None, 40 * GB)), (GB, 4 * GB));
+    }
+
+    #[test]
+    fn the_bin_is_emptied_only_as_it_was_asked_about() {
+        use std::cell::Cell;
+        let of = |items| Held { items, size: items * 10 };
+        let go = |admin, before: Option<Held>, after: u64, code| {
+            let (now, called) = (Cell::new(before), Cell::new(false));
+            let r = empty_by(admin, of(3), || now.get(), || {
+                called.set(true);
+                now.set(Some(of(after)));
+                code
+            });
+            (r, called.get())
+        };
+        assert_eq!(go(false, Some(of(3)), 0, 0), (Ok(()), true));
+        // the window with administrator rights empties nothing, and nothing goes that nobody saw
+        assert_eq!(go(true, Some(of(3)), 0, 0), (Err(Full::Admin), false));
+        assert_eq!(go(false, Some(of(4)), 0, 0), (Err(Full::Other(of(4))), false));
+        assert!(!go(false, None, 0, 0).1);
+        assert_eq!(go(false, Some(of(0)), 0, 0), (Ok(()), false));
+        // what stayed is said, whatever Windows answers
+        assert!(matches!(go(false, Some(of(3)), 1, 0), (Err(Full::Failed(_)), true)));
+        assert_eq!(go(false, Some(of(3)), 3, -5), (Err(Full::Failed(-5)), true));
     }
 
     #[test]

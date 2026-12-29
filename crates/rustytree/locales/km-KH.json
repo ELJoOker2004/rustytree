@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} ហាក់ដូចជាមិនទាន់ចប់៖ {items} ({kind}) ហើយ {other} មាន {more}",
  "Not available for these items": "មិនមានសម្រាប់ធាតុទាំងនេះ",
  "Normal window": "បង្អួចធម្មតា",
- "Select files first.": "សូមជ្រើសរើសឯកសារមុនសិន។"
+ "Select files first.": "សូមជ្រើសរើសឯកសារមុនសិន។",
+ "Recycle Bin": "ធុងសម្រាម",
+ "Open": "បើក",
+ "All": "ទាំងអស់",
+ "{n} items": "{n} ធាតុ",
+ "{n} item": "{n} ធាតុ",
+ "The Recycle Bin is empty": "ធុងសម្រាមទទេ",
+ "Empty the Recycle Bin?": "បោះចោលធាតុទាំងអស់នៅក្នុងធុងចោលឬ?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "រាល់អ្វីនៅក្នុងធុងចោលនឹងត្រូវលុបជាអចិន្ត្រៃយ៍។ មិនអាចត្រឡប់វិញបានទេ។",
+ "Empty Recycle Bin": "ទទេរធុងសំរាម"
 }

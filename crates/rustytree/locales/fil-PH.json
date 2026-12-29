@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "Mukhang hindi tapos ang {version}: {items} ({kind}), at ang {other} ay may {more}",
  "Not available for these items": "Hindi available para sa mga item na ito",
  "Normal window": "Normal na bintana",
- "Select files first.": "Pumili muna ng mga file."
+ "Select files first.": "Pumili muna ng mga file.",
+ "Recycle Bin": "Recycle Bin",
+ "Open": "Buksan",
+ "All": "Lahat",
+ "{n} items": "{n} item",
+ "{n} item": "{n} item",
+ "The Recycle Bin is empty": "Walang laman ang Recycle Bin",
+ "Empty the Recycle Bin?": "Walang laman ang Recycle Bin?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Permanenteng made-delete ang lahat ng nasa bin. Hindi na ito maibabalik.",
+ "Empty Recycle Bin": "Basyuhin ang recycle bin"
 }

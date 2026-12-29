@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} sembla inacabada: {items} ({kind}), i {other} té {more}",
  "Not available for these items": "No disponible per a aquests elements",
  "Normal window": "Finestra normal",
- "Select files first.": "Seleccioneu primer fitxers."
+ "Select files first.": "Seleccioneu primer fitxers.",
+ "Recycle Bin": "Paperera de reciclatge",
+ "Open": "Obre",
+ "All": "Tot",
+ "{n} items": "{n} elements",
+ "{n} item": "{n} element",
+ "The Recycle Bin is empty": "La paperera de reciclatge és buida",
+ "Empty the Recycle Bin?": "Voleu buidar la Paperera de reciclatge?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Tot el que hi ha a la paperera se suprimirà de manera permanent. Això no es pot desfer.",
+ "Empty Recycle Bin": "Buida la papelera"
 }

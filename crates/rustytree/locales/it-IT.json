@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} sembra incompleta: {items} ({kind}), e {other} ha {more}",
  "Not available for these items": "Non disponibile per questi elementi",
  "Normal window": "Finestra normale",
- "Select files first.": "Seleziona prima dei file."
+ "Select files first.": "Seleziona prima dei file.",
+ "Recycle Bin": "Cestino",
+ "Open": "Apri",
+ "All": "Tutte",
+ "{n} items": "{n} elementi",
+ "{n} item": "{n} elemento",
+ "The Recycle Bin is empty": "Il Cestino è vuoto",
+ "Empty the Recycle Bin?": "Svuotare il Cestino?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Tutti gli elementi nel Cestino verranno eliminati definitivamente. Non si può annullare.",
+ "Empty Recycle Bin": "Svuota il cestino"
 }

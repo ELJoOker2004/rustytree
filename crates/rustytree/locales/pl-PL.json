@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} wygląda na niedokończoną: {items} ({kind}), a {other} ma {more}",
  "Not available for these items": "Niedostępne dla tych elementów",
  "Normal window": "Normalne okno",
- "Select files first.": "Najpierw zaznacz pliki."
+ "Select files first.": "Najpierw zaznacz pliki.",
+ "Recycle Bin": "Kosz",
+ "Open": "Otwórz",
+ "All": "Wszystkie",
+ "{n} items": "{n} elementów",
+ "{n} item": "{n} element",
+ "The Recycle Bin is empty": "Kosz jest pusty",
+ "Empty the Recycle Bin?": "Opróżnić Kosz?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Wszystko z Kosza zostanie usunięte na stałe. Nie można tego cofnąć.",
+ "Empty Recycle Bin": "Opróżnij kosz"
 }

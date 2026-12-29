@@ -128,6 +128,10 @@ enum Over {
     CheckOlder,
     DeleteOlder(Rc<GoingOlder>),
     Problem(SharedString),
+    /// What is in Windows' bin, and the way to empty it.
+    Bin,
+    /// Whether the bin of a drive, or of all, is emptied; `true`: asked again, because something else is in it now.
+    EmptyBin(Option<PathBuf>, recycle::Held, bool),
     /// What changed in the last versions.
     News,
     /// Asked once, at the first start: whether to add the entry to the menu of folders.
@@ -421,6 +425,10 @@ pub struct View {
     /// The list of languages is open in the settings.
     naming: bool,
     deleting: bool,
+    /// What the bins hold: of each drive that has something, and of all.
+    bins: Vec<(PathBuf, recycle::Held)>,
+    all_bins: recycle::Held,
+    emptying: bool,
     /// How long the last answer about the scan took.
     answer_took: Duration,
     /// What changed first since the scan.
@@ -569,6 +577,9 @@ impl View {
             slider_focus: std::array::from_fn(|_| cx.focus_handle()),
             naming: false,
             deleting: false,
+            bins: Vec::new(),
+            all_bins: Default::default(),
+            emptying: false,
             answer_took: Duration::ZERO,
             stale_by: None,
             updated: false,
@@ -595,7 +606,11 @@ impl View {
             older_list: UniformListScrollHandle::new(),
             focus,
         };
-        cx.observe_window_activation(window, |v, window, _| if window.is_window_active() { v.preview.raise() }).detach();
+        cx.observe_window_activation(window, |v, window, cx| if window.is_window_active() {
+            v.preview.raise();
+            // (it can have been emptied in Windows meanwhile)
+            v.read_bins(cx);
+        }).detach();
         v.read_drives(cx);
         v.read_menu(cx);
         if let Some(f) = a.folder {
@@ -762,6 +777,71 @@ impl View {
                 });
             }
         }).detach();
+    }
+
+    /// The drive the scanned folder is on.
+    fn own_drive(&self) -> Option<PathBuf> {
+        self.root.as_deref().and_then(Path::components_drive).filter(|d| d.len() == 2).map(|d| format!("{d}\\").into())
+    }
+
+    fn read_bins(&self, cx: &mut Context<Self>) {
+        let own = self.own_drive();
+        cx.spawn(async move |this, cx| {
+            let (bins, all) = cx.background_spawn(async move {
+                let mut roots: Vec<PathBuf> = win::drives(false).into_iter().map(|d| d.root).collect();
+                roots.extend(own.filter(|o| !roots.contains(o)));
+                let bins: Vec<_> = roots.into_iter().filter_map(|r| recycle::held(Some(&r)).filter(|h| h.items > 0).map(|h| (r, h))).collect();
+                (bins, recycle::held(None).unwrap_or_default())
+            }).await;
+            let _ = this.update(cx, |v, cx| if (&v.bins, v.all_bins) != (&bins, all) {
+                (v.bins, v.all_bins) = (bins, all);
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn held_on(&self, root: &Path) -> recycle::Held {
+        self.bins.iter().find(|b| b.0 == root).map(|b| b.1).unwrap_or_default()
+    }
+
+    fn open_bin(&mut self, cx: &mut Context<Self>) {
+        self.over = if matches!(self.over, Some(Over::Bin)) { None } else { Some(Over::Bin) };
+        self.read_bins(cx);
+        cx.notify();
+    }
+
+    /// Whether the bin can be emptied now: not while something is on its way into it.
+    fn may_empty(&self) -> bool {
+        recycle::DELETING && !self.admin && !self.deleting && !self.emptying
+    }
+
+    fn empty_bin(&mut self, root: Option<PathBuf>, asked: recycle::Held, cx: &mut Context<Self>) {
+        if !self.may_empty() {
+            return;
+        }
+        (self.over, self.emptying) = (None, true);
+        let busy = recycle::Busy::new();
+        cx.spawn(async move |this, cx| {
+            let (root, r) = cx.background_spawn(async move {
+                let _busy = busy;
+                let r = recycle::empty(root.as_deref(), asked);
+                (root, r)
+            }).await;
+            let _ = this.update(cx, |v, cx| {
+                v.emptying = false;
+                match r {
+                    Ok(()) => {}
+                    Err(recycle::Full::Other(now)) => v.over = Some(Over::EmptyBin(root, now, true)),
+                    Err(recycle::Full::Admin) => v.over = Some(Over::Problem(No::Admin.why().into())),
+                    Err(recycle::Full::Failed(code)) => v.over = Some(Over::Problem(format!("{}\n{}", say("Recycle Bin"), recycle::reason(code)).into())),
+                }
+                // (with the free space, which is what it was emptied for)
+                v.read_drives(cx);
+                v.read_bins(cx);
+                cx.notify();
+            });
+        }).detach();
+        cx.notify();
     }
 
     // ---- scanning
@@ -1588,7 +1668,7 @@ impl View {
 
     /// Whether this window deletes anything just now.
     fn may_delete(&self) -> bool {
-        recycle::DELETING && !self.admin && self.scan.is_none() && !self.deleting
+        recycle::DELETING && !self.admin && self.scan.is_none() && !self.deleting && !self.emptying
     }
 
     fn can_delete(&self, n: NodeId) -> bool {
@@ -1603,6 +1683,9 @@ impl View {
             Some(say("Scanning files…").into())
         } else if self.deleting {
             Some(format!("{} …", say("Moving to Recycle Bin:")))
+        } else if self.emptying {
+            // (what came into it now would go with the rest)
+            Some(format!("{} …", say("Empty Recycle Bin")))
         } else {
             None
         }
@@ -1718,7 +1801,7 @@ impl View {
                 let gone: HashSet<NodeId> = r.gone.iter().copied().collect();
                 let left: Vec<PathBuf> = list.iter().filter(|(n, _)| !gone.contains(n)).map(|(n, _)| tree.path(*n)).collect();
                 v.watch.iter().for_each(|w| w.are_not_own(&left));
-                v.moved(&tree, &r);
+                v.moved(&tree, &r, cx);
                 v.take_away(&tree, &how_far.take_gone(), v.number == number, cx);
                 if v.number == number {
                     v.find_older(cx);
@@ -1839,8 +1922,9 @@ impl View {
     }
 
     /// They are there: what is gone leaves the scan, and what stayed is said.
-    fn moved(&mut self, t: &Tree, r: &copies::Moved) {
+    fn moved(&mut self, t: &Tree, r: &copies::Moved, cx: &mut Context<Self>) {
         (self.deleting, self.copies.moving) = (false, None);
+        self.read_bins(cx);
         if !r.left.is_empty() {
             let some: Vec<_> = r.left.iter().take(4).map(|(n, no)| format!("{}\n{}", t.name(*n).replace(char::is_control, " "), no.why())).collect();
             let head = say("Moved: {n}. Not moved: {m}.").replace("{n}", &text::count(r.gone.len() as u64)).replace("{m}", &text::count(r.left.len() as u64));
@@ -1871,6 +1955,7 @@ impl View {
             }).await;
             let _ = this.update(cx, |v, cx| {
                 (v.deleting, v.copies.moving) = (false, None);
+                v.read_bins(cx);
                 if matches!(r, Some(Ok(()) | Err(No::Unsure))) {
                     t.forget(n);
                     if v.number == number {
@@ -2607,7 +2692,7 @@ impl View {
                 v.take_away(&t, &how_far.take_gone(), v.number == number, cx);
                 // (a sequence that stopped halfway: the frames that went)
                 v.take_away(&t, &r.gone.iter().copied().filter(|&n| !t.is_gone(n)).collect::<Vec<_>>(), v.number == number, cx);
-                v.copies_moved(&t, r, v.number == number);
+                v.copies_moved(&t, r, v.number == number, cx);
                 if v.number == number {
                     v.find_older(cx);
                 }
@@ -2617,10 +2702,10 @@ impl View {
         self.show_moving(moving, cx);
     }
 
-    fn copies_moved(&mut self, t: &Tree, r: copies::Moved, same_scan: bool) {
+    fn copies_moved(&mut self, t: &Tree, r: copies::Moved, same_scan: bool, cx: &mut Context<Self>) {
         let left: Vec<PathBuf> = r.left.iter().map(|(n, _)| t.path(*n)).collect();
         self.watch.iter().for_each(|w| w.are_not_own(&left));
-        self.moved(t, &r);
+        self.moved(t, &r, cx);
         if !same_scan {
             return;
         }
@@ -3996,7 +4081,46 @@ impl View {
             Some(m) => self.on_its_way(m, cx),
             None => self.chosen(cx),
         };
-        h_flex().flex_shrink_0().h(self.px(44.)).px(px(12.)).gap(px(12.)).border_t_1().border_color(l.divider).bg(l.content).child(left)
+        h_flex().flex_shrink_0().h(self.px(44.)).px(px(12.)).gap(px(12.)).border_t_1().border_color(l.divider).bg(l.content).child(left).child(self.bin_button(cx))
+    }
+
+    /// Windows' bin, with what it holds of the scanned drive.
+    fn bin_button(&self, cx: &Context<Self>) -> Stateful<Div> {
+        let l = &self.look;
+        let own = self.own_drive().map(|d| self.held_on(&d)).unwrap_or(self.all_bins);
+        let name = if self.wide / l.text >= 900. { say("Recycle Bin") } else { "" };
+        self.button("bin", Some(I::Trash), name, true).tooltip(Self::tip(say("Recycle Bin")))
+            .child(div().text_color(l.ink3).child(if self.emptying { "…".to_string() } else { text::size(own.size) }))
+            .child(Icon::new(I::ChevronUp).size(px(13.)).text_color(l.ink3))
+            .on_click(cx.listener(|v, _, _, cx| v.open_bin(cx)))
+    }
+
+    /// What the bin holds, of the scanned drive and of all, and what can be done with it.
+    fn bin(&self, cx: &Context<Self>) -> Div {
+        let l = &self.look;
+        let can = self.may_empty();
+        let own = self.own_drive().map(|d| (d.to_string_lossy().trim_end_matches('\\').to_string(), self.held_on(&d), Some(d)));
+        let all = (own.as_ref().is_none_or(|o| o.1 != self.all_bins)).then(|| (say("All").to_string(), self.all_bins, None));
+        let rows = own.into_iter().chain(all).enumerate().map(|(i, (name, h, root))| {
+            let on = can && h.items > 0;
+            let what = if h.items == 0 { say("The Recycle Bin is empty").to_string() } else { format!("{} · {}", text::items(h.items), text::size(h.size)) };
+            h_flex().w_full().px(px(10.)).py(px(4.)).gap(px(12.)).child(div().w(self.px(64.)).flex_shrink_0().overflow_hidden().text_ellipsis().whitespace_nowrap().font_weight(FontWeight::SEMIBOLD).child(name))
+                .child(div().flex_1().min_w_0().text_color(l.ink2).child(what))
+                .child(self.button(["bin-own", "bin-all"][i.min(1)], None, say("Empty Recycle Bin"), on).border_1().border_color(if on { l.border } else { l.divider })
+                    .when(self.admin, |d| d.tooltip(Self::tip(No::Admin.why())))
+                    .on_click(cx.listener(move |v, _, _, cx| if on && v.may_empty() {
+                        v.over = Some(Over::EmptyBin(root.clone(), h, false));
+                        cx.notify();
+                    })))
+        });
+        self.panel().p(px(6.)).w(self.px(470.)).child(div().px(px(10.)).pt(px(8.)).pb(px(4.)).text_color(l.ink3).text_size(self.px(12.)).child(say("Recycle Bin"))).children(rows)
+            // (what is opened from the window with administrator rights would have them too)
+            .when(!self.admin, |d| d.child(div().my(px(4.)).h(px(1.)).bg(l.divider)).child(h_flex().id("bin-open").w_full().h(self.px(32.)).px(px(10.)).gap(px(10.)).rounded(px(6.)).hover(|s| s.bg(l.hover))
+                .child(Icon::new(I::FolderOpen).size(self.px(16.)).text_color(l.ink2)).child(say("Open")).on_click(cx.listener(|v, _, _, cx| {
+                    v.over = None;
+                    cx.background_spawn(async { win::open_bin() }).detach();
+                    cx.notify();
+                }))))
     }
 
     /// How far the scan is, along the top: known for a drive, whose used space is known.
@@ -4399,6 +4523,21 @@ impl View {
                         v.do_menu(cx, |label| win::answer_menu(true, label));
                     })),
                 ]))),
+            Over::Bin => whole.child(held(at_end(div().absolute(), px(12.)).bottom(self.px(76.))).child(self.bin(cx))),
+            Over::EmptyBin(root, h, again) => {
+                let name = |p: &Path| p.to_string_lossy().trim_end_matches('\\').to_string();
+                let which = root.as_deref().map_or_else(|| self.bins.iter().map(|b| name(&b.0)).collect::<Vec<_>>().join(", "), name);
+                let changed = if again { format!("\n{}", say("Changed since it was planned")) } else { String::new() };
+                let what = format!("{which}\n{} · {}{changed}\n\n{}", text::items(h.items), text::size(h.size), say("Everything in the bin will be deleted permanently. This cannot be undone."));
+                shade(whole).child(held(div()).child(self.question(say("Empty the Recycle Bin?").into(), what, vec![
+                    self.close("e-no", say("Cancel"), cx),
+                    self.strong_button("e-yes", say("Empty Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
+                        if e.click_count() == 1 {
+                            v.empty_bin(root.clone(), h, cx);
+                        }
+                    })),
+                ])))
+            }
             Over::News => shade(whole).child(held(div().size_full().flex().items_center().justify_center()).child(self.news(cx))),
             Over::Problem(p) => shade(whole).child(held(div()).child(self.question("RustyTree".into(), p.to_string(), vec![self.close("p-ok", "OK", cx)]))),
         })

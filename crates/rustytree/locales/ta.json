@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} முடிவடையாதது போல் தெரிகிறது: {items} ({kind}), {other} இல் {more}",
  "Not available for these items": "இந்த உருப்படிகளுக்குக் கிடைக்கவில்லை",
  "Normal window": "சாதாரண சாளரம்",
- "Select files first.": "முதலில் கோப்புகளைத் தேர்ந்தெடு."
+ "Select files first.": "முதலில் கோப்புகளைத் தேர்ந்தெடு.",
+ "Recycle Bin": "மறுசுழற்சி தொட்டி",
+ "Open": "திற",
+ "All": "அனைத்தும்",
+ "{n} items": "{n} உருப்படிகள்",
+ "{n} item": "{n} உருப்படி",
+ "The Recycle Bin is empty": "மறுசுழற்சி தொட்டி காலியாக உள்ளது",
+ "Empty the Recycle Bin?": "மறுசுழற்சி தொட்டியை காலி செய்யவா?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "தொட்டியில் உள்ள அனைத்தும் நிரந்தரமாக நீக்கப்படும். இதைத் திரும்பப் பெற முடியாது.",
+ "Empty Recycle Bin": "மறுசுழற்சி தொட்டியைக் காலி செய்"
 }

@@ -52,6 +52,8 @@ RustyTree finds files that were saved again and again (`cut_v1`, `cut_v2`, `cut_
 
 Files only go to the Recycle Bin, and only after a question. If the bin has no room, or the file is on a network drive or a memory stick, RustyTree refuses and says why. It never offers Windows' own folders.
 
+The bin itself is at the bottom of the window: what it holds, a way to open it, and one to empty it, after a question of its own. What was emptied cannot be brought back.
+
 ![The question before 24 numbered files go to the Recycle Bin](docs/pictures/question.png)
 
 There is more, and how each thing works: [RustyTree in detail](docs/details.md).
@@ -76,6 +78,7 @@ RustyTree is young. These were never tried for real:
 - Deleting on a real network drive or memory stick (it should refuse).
 - The fast scan of a whole real drive, the one that asks for administrator rights.
 - Moving older versions or a whole set of numbered pictures to the real Recycle Bin. That was only tried with a pretended move; a single file was really moved.
+- Emptying the real Recycle Bin. That was only tried with a pretended bin.
 - The translations: 130 of the 219 texts were translated by machine, and no speaker has read them.
 
 [The full list](docs/not-checked.md). If something looks wrong, please [open an issue](https://github.com/gad-ass/rustytree/issues) and say which Windows you have.

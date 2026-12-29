@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} parece inacabada: {items} ({kind}), e {other} tem {more}",
  "Not available for these items": "Não disponível para estes itens",
  "Normal window": "Janela normal",
- "Select files first.": "Selecione primeiro os ficheiros."
+ "Select files first.": "Selecione primeiro os ficheiros.",
+ "Recycle Bin": "Reciclagem",
+ "Open": "Abrir",
+ "All": "Todos",
+ "{n} items": "{n} itens",
+ "{n} item": "{n} item",
+ "The Recycle Bin is empty": "A Reciclagem está vazia",
+ "Empty the Recycle Bin?": "Esvaziar a Reciclagem?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Tudo o que está na Reciclagem será eliminado permanentemente. Esta ação não pode ser anulada.",
+ "Empty Recycle Bin": "Esvaziar reciclagem"
 }

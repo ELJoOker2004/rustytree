@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} looks unfinished: {items} of {kind}, and {other} has {more}",
  "Not available for these items": "Not available for these items",
  "Normal window": "Normal window",
- "Select files first.": "Select files first."
+ "Select files first.": "Select files first.",
+ "Recycle Bin": "Recycle Bin",
+ "Open": "Open",
+ "All": "All",
+ "{n} items": "{n} items",
+ "{n} item": "{n} item",
+ "The Recycle Bin is empty": "The Recycle Bin is empty",
+ "Empty the Recycle Bin?": "Empty the Recycle Bin?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Everything in the bin will be deleted permanently. This cannot be undone.",
+ "Empty Recycle Bin": "Empty Recycle Bin"
 }

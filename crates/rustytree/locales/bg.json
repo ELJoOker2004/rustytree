@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} изглежда незавършена: {items} ({kind}), а {other} има {more}",
  "Not available for these items": "Недостъпно за тези елементи",
  "Normal window": "Нормален прозорец",
- "Select files first.": "Първо изберете файлове."
+ "Select files first.": "Първо изберете файлове.",
+ "Recycle Bin": "Кошче",
+ "Open": "Отвори",
+ "All": "Всички",
+ "{n} items": "{n} елемента",
+ "{n} item": "{n} елемент",
+ "The Recycle Bin is empty": "Кошчето е празно",
+ "Empty the Recycle Bin?": "Да се изпразни ли Кошчето?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Всичко в Кошчето ще бъде изтрито окончателно. Това не може да се отмени.",
+ "Empty Recycle Bin": "Изпразване на кошчето"
 }

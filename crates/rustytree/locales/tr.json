@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} yarım kalmış görünüyor: {items} ({kind}), {other} ise {more}",
  "Not available for these items": "Bu öğeler için kullanılamıyor",
  "Normal window": "Normal pencere",
- "Select files first.": "Önce dosyaları seçin."
+ "Select files first.": "Önce dosyaları seçin.",
+ "Recycle Bin": "Geri dönüşüm kutusu",
+ "Open": "Aç",
+ "All": "Tümü",
+ "{n} items": "{n} öğe",
+ "{n} item": "{n} öğe",
+ "The Recycle Bin is empty": "Geri dönüşüm kutusu boş",
+ "Empty the Recycle Bin?": "Geri Dönüşüm Kutusu boşaltılsın mı?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Kutudaki tüm öğeler kalıcı olarak silinecek. Bu geri alınamaz.",
+ "Empty Recycle Bin": "Kutuyu boşalt"
 }

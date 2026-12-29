@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} выглядае няскончанай: {items} ({kind}), а {other} мае {more}",
  "Not available for these items": "Недаступна для гэтых элементаў",
  "Normal window": "Звычайнае акно",
- "Select files first.": "Спачатку выберыце файлы."
+ "Select files first.": "Спачатку выберыце файлы.",
+ "Recycle Bin": "Кошык",
+ "Open": "Адкрыць",
+ "All": "Усе",
+ "{n} items": "{n} элементаў",
+ "{n} item": "{n} элемент",
+ "The Recycle Bin is empty": "Сметніца пустая",
+ "Empty the Recycle Bin?": "Ачысціць Кошык?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Усе элементы ў Кошыку будуць выдалены назаўсёды. Гэта нельга адмяніць.",
+ "Empty Recycle Bin": "Ачыстка сметніцы"
 }

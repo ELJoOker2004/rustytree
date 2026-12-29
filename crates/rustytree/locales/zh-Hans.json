@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} 似乎未完成：{items} ({kind})，而 {other} 有 {more}",
  "Not available for these items": "对这些项目不可用",
  "Normal window": "普通窗口",
- "Select files first.": "请先选择文件。"
+ "Select files first.": "请先选择文件。",
+ "Recycle Bin": "回收站",
+ "Open": "打开",
+ "All": "全部",
+ "{n} items": "{n} 项",
+ "{n} item": "{n} 项",
+ "The Recycle Bin is empty": "回收站为空",
+ "Empty the Recycle Bin?": "清空回收站?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "回收站中的所有内容都将被永久删除,且无法撤销。",
+ "Empty Recycle Bin": "清空回收站"
 }

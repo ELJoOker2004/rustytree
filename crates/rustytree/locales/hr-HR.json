@@ -220,5 +220,14 @@
  "{version} looks unfinished: {items} of {kind}, and {other} has {more}": "{version} izgleda nedovršeno: {items} ({kind}), a {other} ima {more}",
  "Not available for these items": "Nije dostupno za ove stavke",
  "Normal window": "Normalan prozor",
- "Select files first.": "Prvo odaberite datoteke."
+ "Select files first.": "Prvo odaberite datoteke.",
+ "Recycle Bin": "Koš za smeće",
+ "Open": "Otvori",
+ "All": "Sve",
+ "{n} items": "{n} stavki",
+ "{n} item": "{n} stavka",
+ "The Recycle Bin is empty": "Koš za smeće je prazan",
+ "Empty the Recycle Bin?": "Isprazniti Koš za otpatke?",
+ "Everything in the bin will be deleted permanently. This cannot be undone.": "Sve u košu bit će trajno izbrisano. Ovo se ne može poništiti.",
+ "Empty Recycle Bin": "Isprazni koš za smeće"
 }
