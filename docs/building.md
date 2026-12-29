@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-cargo build --release -p rustytree
+    cargo build --release -p rustytree
     cargo test
 
 The usual tests leave your Recycle Bin alone. `cargo test -- --ignored` runs six more that put small files of their own into it.
