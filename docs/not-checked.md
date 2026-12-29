@@ -10,7 +10,7 @@
 - Installing, updating and removing in a normally installed rustyfiles. It was tried in a copy with its own settings folder and a list on the disk; updating also in a portable copy. The lasting path that keeps the menu entry working right after an update was made by our test script there, not by rustyfiles.
 - Moving a whole set of numbered files to the Recycle Bin. The question before it was seen, and its parts were tested with a pretended move; a single file was really moved. How long thousands of files take is not known, and the line that says how far it is, with its Stop, was seen only with a pretended move.
 - Moving an older version to the Recycle Bin. It goes the same way as a copy found under "Duplicates", but it was never really moved, only in tests with a pretended move.
-- The preview on a real desktop, and with a file that really is only in the cloud. It was tried on a hidden desktop with messages sent to its own windows, with a copy of rustyfiles 1.3.5 and with a file only marked as one in the cloud.
+- The preview with an installed rustyfiles, and with a file that really is only in the cloud. It was tried with a copy of rustyfiles 1.3.5 and with a file only marked as one in the cloud; on a real desktop only what the film in the README shows: Space held over a few pictures and a film.
 - Closing the window while a file is on its way to the Recycle Bin (tried with a pretended move only).
 - Most of the 49 languages on the screen: seen were English, Polish, German, Finnish and Arabic.
 

@@ -4,7 +4,7 @@
 
 ![A scan, a tile that leads to its file in the tree, and a folder that grows to the whole map and back](docs/pictures/main.gif)
 
-*Recorded in RustyTree 2612.29.9. The pointer is drawn in afterwards, at the places of the real clicks. The files are a demo, with pretended sizes.*
+*Recorded from the screen in RustyTree 2612.29.9. The files are a demo, with pretended sizes.*
 
 It runs on its own, or as an add-on of the file manager [rustyfiles](https://github.com/gelenmedya/rustyfiles), in the same look. Free, open source, in 49 languages.
 
@@ -26,7 +26,7 @@ Point at something and press Space. Keep Space held and move on, and the preview
 
 ![Space held over a list of pictures and a film: the preview changes with the pointer](docs/pictures/preview.gif)
 
-*A real recording of two windows, the preview laid over RustyTree where it really was. The pointer is drawn in. The pictures are invented.*
+*Recorded from the screen. The pictures are invented.*
 
 ### Show only what you are looking for
 
@@ -40,7 +40,7 @@ RustyTree finds files that were saved again and again (`cut_v1`, `cut_v2`, `cut_
 
 ![Older versions are marked and moved, and the tree and the map follow](docs/pictures/clean-up.gif)
 
-*Recorded with a trial build that only pretends to move the files, so nothing went to the Recycle Bin here. The sizes are pretended and the pointer is drawn in.*
+*Recorded from the screen, with a trial build that only pretends to move the files: nothing went to the Recycle Bin here. The sizes are pretended too.*
 
 ### Numbered pictures count as one
 
