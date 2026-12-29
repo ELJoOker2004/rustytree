@@ -3941,11 +3941,34 @@ impl View {
             })))
     }
 
-    /// The strip over the last line, the same under every tab.
-    fn strip(&self, cx: &Context<Self>) -> Option<Div> {
+    /// What is chosen, in the tree, on the map or in a list, and the button that sends it to the bin.
+    fn chosen(&self, cx: &Context<Self>) -> Div {
         let l = &self.look;
-        let moving = self.copies.moving.as_ref()?;
-        Some(h_flex().flex_shrink_0().h(self.px(44.)).px(px(12.)).gap(px(12.)).border_t_1().border_color(l.divider).bg(l.content).child(self.on_its_way(moving, cx)))
+        let row = h_flex().flex_1().min_w_0().gap(px(12.));
+        let Some(tree) = &self.tree else { return row };
+        let n = self.selected.filter(|&n| !tree.is_gone(n));
+        let (why, alone) = (n.and_then(|n| self.why_not(n)), self.alone);
+        let can = n.is_some() && why.is_none();
+        let what = n.map(|n| {
+            let size = self.model.pile(n, alone).map_or_else(|| tree.total(n, &self.model.totals), |p| p.total).size;
+            let name = if n == 0 { self.root_name() } else { self.model.name(tree, n, alone).replace(char::is_control, " ") };
+            h_flex().min_w_0().gap(px(6.)).child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(name)).child(div().flex_shrink_0().text_color(l.ink3).whitespace_nowrap().child(format!("· {}", text::size(size))))
+        });
+        row.children(what)
+            .child(self.button("chosen-del", Some(I::Trash), say("Move to the Recycle Bin"), can).border_1().border_color(if can { l.border } else { l.divider })
+                .when_some(why, |d, why| d.tooltip(Self::tip(why)))
+                .on_click(cx.listener(move |v, _, _, cx| if let Some(n) = n.filter(|_| v.age.takes_clicks()) { v.ask_delete(n, alone, cx) })))
+            .when(self.admin, |d| d.child(self.button("chosen-normal", Some(I::AppWindow), say("Normal window"), true).border_1().border_color(l.border).tooltip(Self::tip(No::Admin.why())).on_click(cx.listener(|v, _, _, cx| v.leave_admin(cx)))))
+    }
+
+    /// The strip over the last line, the same under every tab: what is chosen, or what is on its way. (Always there, so that nothing jumps.)
+    fn strip(&self, cx: &Context<Self>) -> Div {
+        let l = &self.look;
+        let left = match &self.copies.moving {
+            Some(m) => self.on_its_way(m, cx),
+            None => self.chosen(cx),
+        };
+        h_flex().flex_shrink_0().h(self.px(44.)).px(px(12.)).gap(px(12.)).border_t_1().border_color(l.divider).bg(l.content).child(left)
     }
 
     /// How far the scan is, along the top: known for a drive, whose used space is known.
@@ -4477,7 +4500,7 @@ impl Render for View {
             }))
             .on_drop(cx.listener(|v, _: &Edge, _, cx| v.save(cx)));
         let body = if self.settings.tree_right { body.child(right).child(edge).child(tree) } else { body.child(tree).child(edge).child(right) };
-        all.child(self.top(cx)).child(self.progress()).child(body).children(self.strip(cx)).child(self.foot(cx)).children(self.overlay(window, cx))
+        all.child(self.top(cx)).child(self.progress()).child(body).when(recycle::DELETING, |d| d.child(self.strip(cx))).child(self.foot(cx)).children(self.overlay(window, cx))
     }
 }
 
