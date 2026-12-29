@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "휴지통이 비어 있습니다.",
  "Empty the Recycle Bin?": "휴지통을 비울까요?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "휴지통의 모든 항목이 영구히 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
- "Empty Recycle Bin": "휴지통 비우기"
+ "Empty Recycle Bin": "휴지통 비우기",
+ "Download": "다운로드",
+ "Verifying…": "확인하는 중…",
+ "Connecting…": "연결 중…",
+ "Downloading rustyfiles {v}": "rustyfiles {v} 다운로드 중",
+ "couldn't connect to the server": "서버에 연결할 수 없음",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "압축 파일이 손상되었거나 다운로드가 완료되지 않았습니다. 다시 다운로드하세요. (세부 정보: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "또는 RustyTree가 공식 휴대용 rustyfiles를 GitHub에서(약 {size}) 전용 폴더에 내려받아 미리 보기에만 사용합니다. 아무것도 설치되지 않습니다.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "미리 보기는 이를 위해 내려받은 rustyfiles 사본을 사용합니다. 제거하려면 RustyTree를 닫고 이 폴더를 삭제하세요:"
 }

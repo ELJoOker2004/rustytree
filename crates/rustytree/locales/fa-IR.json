@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "سطل بازیافت خالی است",
  "Empty the Recycle Bin?": "سطل بازیافت خالی شود؟",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "همه موارد داخل سطل برای همیشه حذف می‌شوند. این کار قابل بازگشت نیست.",
- "Empty Recycle Bin": "خالی کردن سطل بازیافت"
+ "Empty Recycle Bin": "خالی کردن سطل بازیافت",
+ "Download": "بارگیری",
+ "Verifying…": "در حال تأیید…",
+ "Connecting…": "در حال اتصال…",
+ "Downloading rustyfiles {v}": "در حال دانلود rustyfiles {v}",
+ "couldn't connect to the server": "اتصال به سرور ممکن نبود",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "بایگانی آسیب دیده یا فقط بخشی از آن دانلود شده است؛ دوباره دانلودش کنید. (جزئیات: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "یا RustyTree نسخهٔ رسمی قابل‌حمل rustyfiles را از GitHub (حدود {size}) در پوشه‌ای از خودش دانلود می‌کند و فقط برای پیش‌نمایش به کار می‌برد. چیزی نصب نمی‌شود.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "پیش‌نمایش از نسخه‌ای از rustyfiles استفاده می‌کند که برای آن دانلود شده است. برای حذف آن، RustyTree را ببندید و این پوشه را پاک کنید:"
 }

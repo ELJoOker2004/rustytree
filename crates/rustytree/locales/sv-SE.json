@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Papperskorgen är tom",
  "Empty the Recycle Bin?": "Töm Papperskorgen?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Allt i papperskorgen tas bort permanent. Det kan inte ångras.",
- "Empty Recycle Bin": "Töm papperskorgen"
+ "Empty Recycle Bin": "Töm papperskorgen",
+ "Download": "Ladda ned",
+ "Verifying…": "Verifierar…",
+ "Connecting…": "Ansluter…",
+ "Downloading rustyfiles {v}": "Hämtar rustyfiles {v}",
+ "couldn't connect to the server": "kunde inte ansluta till servern",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arkivet är skadat eller har bara hämtats delvis; försök hämta det igen. (Detalj: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Eller så hämtar RustyTree den officiella portabla rustyfiles från GitHub (cirka {size}) till en egen mapp och använder den bara för förhandsvisning. Inget installeras.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Förhandsvisningen använder en kopia av rustyfiles som hämtades för den. Stäng RustyTree och ta bort den här mappen för att ta bort den:"
 }

@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Корзина пуста",
  "Empty the Recycle Bin?": "Очистить Корзину?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Всё содержимое Корзины будет удалено безвозвратно. Отменить это действие нельзя.",
- "Empty Recycle Bin": "Очистить корзину"
+ "Empty Recycle Bin": "Очистить корзину",
+ "Download": "Скачать",
+ "Verifying…": "Проверка…",
+ "Connecting…": "Подключение…",
+ "Downloading rustyfiles {v}": "Загрузка rustyfiles {v}",
+ "couldn't connect to the server": "не удалось подключиться к серверу",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Архив повреждён или загружен не полностью; попробуйте загрузить его снова. (Подробности: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Или RustyTree скачает официальную портативную версию rustyfiles с GitHub (около {size}) в собственную папку и будет использовать её только для просмотра. Ничего не устанавливается.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Просмотр использует копию rustyfiles, скачанную для него. Чтобы удалить её, закройте RustyTree и удалите эту папку:"
 }

@@ -89,12 +89,16 @@ RustyTree is a window of its own, with the whole folder tree, a map deeper than 
   Windows, programs and their code are left out here, and so are folders whose name starts with a dot.
 - Right before each move it is looked whether a copy that stays is there and unchanged: by its id on the drive, its size and the time it
   was last written, not by reading it once more. A program that changes a file and sets the old time again would not be noticed.
+- Where no such rustyfiles is found, Space asks whether the official portable one may be downloaded, and shows how far it is, with a Stop. RustyTree takes
+  only the file of the newest release of gelenmedya/rustyfiles, over HTTPS, and starts it only when its size and its SHA-256 are the ones GitHub
+  names for it; without that sum it downloads nothing. It lies in `%LOCALAPPDATA%\RustyTree\preview` with settings of its own. A rustyfiles of yours always
+  comes first. RustyTree does not look for a newer one later: delete the folder, and the next Space asks again.
 - Links (junctions, symbolic links) are shown, not followed, and never deleted.
 - The bin is Windows' own: what Windows does with it later, and what another program changes during the move, is not in RustyTree's hands.
 - What changes in the folder meanwhile is noticed. A small scan (under two seconds) is made anew by itself, with the same folder and
   choice on the screen, but never while a question is open; of a larger one a line below says that it is old, and a click scans again.
   Memory sticks are not watched, so that they can be ejected, and some network drives do not report changes: there it is F5.
-- It sends nothing over the network.
+- It uses the network for one thing only, after a yes: to download the preview where no rustyfiles is.
 - The window speaks the 49 languages of rustyfiles: the one rustyfiles is set to, else the one of Windows, or one chosen in the settings.
   Arabic, Hebrew and Persian are laid out from right to left.
 

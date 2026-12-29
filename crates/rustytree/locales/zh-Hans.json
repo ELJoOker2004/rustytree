@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "回收站为空",
  "Empty the Recycle Bin?": "清空回收站?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "回收站中的所有内容都将被永久删除,且无法撤销。",
- "Empty Recycle Bin": "清空回收站"
+ "Empty Recycle Bin": "清空回收站",
+ "Download": "下载",
+ "Verifying…": "正在验证…",
+ "Connecting…": "正在连接…",
+ "Downloading rustyfiles {v}": "正在下载 rustyfiles {v}",
+ "couldn't connect to the server": "无法连接到服务器",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "压缩包已损坏或只下载了一部分；请重新下载。（详细信息：{what}）",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "或者由 RustyTree 从 GitHub 下载官方便携版 rustyfiles(约 {size})到自己的文件夹,仅用于预览。不会安装任何内容。",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "预览使用为其下载的 rustyfiles 副本。要移除它,请关闭 RustyTree 并删除此文件夹:"
 }

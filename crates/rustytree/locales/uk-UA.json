@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Кошик порожній",
  "Empty the Recycle Bin?": "Очистити Кошик?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Усе в кошику буде видалено остаточно. Цю дію не можна скасувати.",
- "Empty Recycle Bin": "Очистити кошик"
+ "Empty Recycle Bin": "Очистити кошик",
+ "Download": "Завантажити",
+ "Verifying…": "Перевірка…",
+ "Connecting…": "Підключення…",
+ "Downloading rustyfiles {v}": "Завантаження rustyfiles {v}",
+ "couldn't connect to the server": "не вдалося під’єднатися до сервера",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Архів пошкоджено або завантажено не повністю; спробуйте завантажити його знову. (Деталі: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Або RustyTree завантажить офіційну портативну версію rustyfiles із GitHub (приблизно {size}) у власну папку й використовуватиме її лише для перегляду. Нічого не встановлюється.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Перегляд використовує копію rustyfiles, завантажену для нього. Щоб вилучити її, закрийте RustyTree і видаліть цю папку:"
 }

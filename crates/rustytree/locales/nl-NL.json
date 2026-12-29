@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "De Prullenbak is leeg",
  "Empty the Recycle Bin?": "De Prullenbak leegmaken?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Alles in de prullenbak wordt definitief verwijderd. Dit kan niet ongedaan worden gemaakt.",
- "Empty Recycle Bin": "Prullenbak leegmaken"
+ "Empty Recycle Bin": "Prullenbak leegmaken",
+ "Download": "Downloaden",
+ "Verifying…": "Verifiëren…",
+ "Connecting…": "Verbinden…",
+ "Downloading rustyfiles {v}": "rustyfiles {v} wordt gedownload",
+ "couldn't connect to the server": "kan geen verbinding maken met de server",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Het archief is beschadigd of slechts gedeeltelijk gedownload; probeer het opnieuw te downloaden. (Details: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Of RustyTree downloadt de officiële draagbare rustyfiles van GitHub (ongeveer {size}) naar een eigen map en gebruikt die alleen voor het voorbeeld. Er wordt niets geïnstalleerd.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Het voorbeeld gebruikt een kopie van rustyfiles die ervoor is gedownload. Sluit RustyTree en verwijder deze map om die te verwijderen:"
 }

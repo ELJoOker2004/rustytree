@@ -22,7 +22,7 @@ Pick a drive or a folder and the map fills while it is being read. Click a tile 
 
 ### Look at a file before you decide
 
-Point at something and press Space. Keep Space held and move on, and the preview follows. This part needs rustyfiles 1.3.3 or later.
+Point at something and press Space. Keep Space held and move on, and the preview follows. This part needs rustyfiles 1.3.3 or later. If you do not have it, RustyTree offers to download the official portable one for the preview (about 46 MB).
 
 ![Space held over a list of pictures and a film: the preview changes with the pointer](docs/pictures/preview.gif)
 
@@ -68,7 +68,7 @@ There is more, and how each thing works: [RustyTree in detail](docs/details.md).
 2. Unpack it into a folder of your choice.
 3. Run `rustytree.exe`. Windows may warn the first time, because the program is not signed.
 
-**What it changes on your computer:** it keeps its settings in `%APPDATA%\rustytree`, adds "Scan with RustyTree" to the right-click menu only if you switch that on, and sends nothing over the network. [More about that](docs/what-it-changes.md).
+**What it changes on your computer:** it keeps its settings in `%APPDATA%\rustytree`, adds "Scan with RustyTree" to the right-click menu only if you switch that on, and uses the network only if you say yes to downloading the preview. [More about that](docs/what-it-changes.md).
 
 ## Not checked yet
 

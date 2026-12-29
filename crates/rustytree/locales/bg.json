@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Кошчето е празно",
  "Empty the Recycle Bin?": "Да се изпразни ли Кошчето?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Всичко в Кошчето ще бъде изтрито окончателно. Това не може да се отмени.",
- "Empty Recycle Bin": "Изпразване на кошчето"
+ "Empty Recycle Bin": "Изпразване на кошчето",
+ "Download": "Изтегляне",
+ "Verifying…": "Проверка…",
+ "Connecting…": "Свързване…",
+ "Downloading rustyfiles {v}": "Изтегляне на rustyfiles {v}",
+ "couldn't connect to the server": "не можа да се свърже със сървъра",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Архивът е повреден или е свален само частично; опитайте да го свалите отново. (Подробности: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Или RustyTree изтегля официалната преносима версия на rustyfiles от GitHub (около {size}) в собствена папка и я използва само за прегледа. Нищо не се инсталира.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Прегледът използва копие на rustyfiles, изтеглено за него. За да го премахнете, затворете RustyTree и изтрийте тази папка:"
 }

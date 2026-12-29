@@ -294,7 +294,7 @@ fn running(name: &str) -> Vec<PathBuf> {
 pub fn rustyfiles(fits: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     let in_folder = |root: PathBuf| root.join(r"current\rustyfiles.exe");
     let installed = std::env::var_os("LOCALAPPDATA").map(|l| in_folder(PathBuf::from(l).join("rustyfiles")));
-    first_that(STARTED_BY.get().cloned().flatten(), portable_root().map(in_folder), installed, || newest_first(running("rustyfiles.exe"), crate::preview::version), |p| p.is_file() && fits(p))
+    first_that(STARTED_BY.get().cloned().flatten(), portable_root().map(in_folder), installed, || newest_first(running("rustyfiles.exe"), crate::preview::version), |p| p.is_file() && !crate::fetch::is_ours(p) && fits(p))
 }
 
 fn newest_first(mut all: Vec<PathBuf>, version: impl Fn(&Path) -> Option<[u16; 3]>) -> Vec<PathBuf> {

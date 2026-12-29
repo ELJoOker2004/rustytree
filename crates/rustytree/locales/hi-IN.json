@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "रीसायकल बिन खाली है",
  "Empty the Recycle Bin?": "रीसायकल बिन खाली करें?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "बिन की हर चीज़ स्थायी रूप से मिट जाएगी। इसे वापस नहीं किया जा सकता।",
- "Empty Recycle Bin": "रीसायकल बिन खाली करें"
+ "Empty Recycle Bin": "रीसायकल बिन खाली करें",
+ "Download": "डाउनलोड करें",
+ "Verifying…": "सत्यापित हो रहा है…",
+ "Connecting…": "कनेक्ट हो रहा है…",
+ "Downloading rustyfiles {v}": "rustyfiles {v} डाउनलोड हो रहा है",
+ "couldn't connect to the server": "सर्वर से कनेक्ट नहीं हो सका",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "संग्रह क्षतिग्रस्त है या केवल आंशिक रूप से डाउनलोड हुआ है; उसे फिर से डाउनलोड करके देखें। (विवरण: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "या RustyTree आधिकारिक पोर्टेबल rustyfiles को GitHub से (लगभग {size}) अपने फ़ोल्डर में डाउनलोड करता है और केवल पूर्वावलोकन के लिए उपयोग करता है। कुछ भी इंस्टॉल नहीं होता।",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "पूर्वावलोकन rustyfiles की उस प्रति का उपयोग करता है जो इसके लिए डाउनलोड की गई थी। इसे हटाने के लिए RustyTree बंद करें और यह फ़ोल्डर हटाएँ:"
 }

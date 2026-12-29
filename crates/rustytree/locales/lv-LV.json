@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Atkritne ir tukša",
  "Empty the Recycle Bin?": "Iztukšot atkritni?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Viss atkritnē esošais tiks neatgriezeniski dzēsts. To nevar atsaukt.",
- "Empty Recycle Bin": "Iztukšot atkritni"
+ "Empty Recycle Bin": "Iztukšot atkritni",
+ "Download": "Lejupielādēt",
+ "Verifying…": "Pārbauda…",
+ "Connecting…": "Savienojas…",
+ "Downloading rustyfiles {v}": "Lejupielādē rustyfiles {v}",
+ "couldn't connect to the server": "nevarēja izveidot savienojumu ar serveri",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arhīvs ir bojāts vai lejupielādēts tikai daļēji; mēģiniet lejupielādēt vēlreiz. (Detalizēti: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Vai arī RustyTree lejupielādē oficiālo pārnēsājamo rustyfiles no GitHub (aptuveni {size}) savā mapē un izmanto to tikai priekšskatījumam. Nekas netiek instalēts.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Priekšskatījums izmanto tam lejupielādētu rustyfiles kopiju. Lai to noņemtu, aizveriet RustyTree un izdzēsiet šo mapi:"
 }

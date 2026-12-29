@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Koš za smeće je prazan",
  "Empty the Recycle Bin?": "Isprazniti Koš za otpatke?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Sve u košu bit će trajno izbrisano. Ovo se ne može poništiti.",
- "Empty Recycle Bin": "Isprazni koš za smeće"
+ "Empty Recycle Bin": "Isprazni koš za smeće",
+ "Download": "Preuzmi",
+ "Verifying…": "Provjera…",
+ "Connecting…": "Povezivanje…",
+ "Downloading rustyfiles {v}": "Preuzimanje rustyfiles {v}",
+ "couldn't connect to the server": "nije moguće spojiti se na poslužitelj",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arhiva je oštećena ili je preuzeta samo djelomično; pokušajte je ponovno preuzeti. (Pojedinosti: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Ili RustyTree preuzima službeni prijenosni rustyfiles s GitHuba (oko {size}) u vlastitu mapu i koristi ga samo za pregled. Ništa se ne instalira.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Pregled koristi kopiju programa rustyfiles koja je preuzeta za njega. Da biste je uklonili, zatvorite RustyTree i izbrišite ovu mapu:"
 }

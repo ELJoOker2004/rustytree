@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "La paperera de reciclatge és buida",
  "Empty the Recycle Bin?": "Voleu buidar la Paperera de reciclatge?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Tot el que hi ha a la paperera se suprimirà de manera permanent. Això no es pot desfer.",
- "Empty Recycle Bin": "Buida la papelera"
+ "Empty Recycle Bin": "Buida la papelera",
+ "Download": "Baixa",
+ "Verifying…": "Verificant…",
+ "Connecting…": "S’està connectant…",
+ "Downloading rustyfiles {v}": "S'està baixant rustyfiles {v}",
+ "couldn't connect to the server": "no s'ha pogut connectar amb el servidor",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "L'arxiu està malmès o només s'ha baixat en part; proveu de tornar-lo a baixar. (Detall: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "O bé RustyTree baixa el rustyfiles portàtil oficial de GitHub (uns {size}) a una carpeta pròpia i l'utilitza només per a la previsualització. No s'instal·la res.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "La previsualització utilitza una còpia de rustyfiles que s'ha baixat per a això. Per suprimir-la, tanqueu RustyTree i elimineu aquesta carpeta:"
 }

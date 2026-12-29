@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "A Lomtár üres",
  "Empty the Recycle Bin?": "Kiürítsük a Lomtárat?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "A Lomtárban minden elem véglegesen törlődik. Ez nem vonható vissza.",
- "Empty Recycle Bin": "Lomtár ürítése"
+ "Empty Recycle Bin": "Lomtár ürítése",
+ "Download": "Letöltés",
+ "Verifying…": "Ellenőrzés…",
+ "Connecting…": "Csatlakozás…",
+ "Downloading rustyfiles {v}": "A rustyfiles {v} letöltése folyamatban",
+ "couldn't connect to the server": "nem sikerült csatlakozni a kiszolgálóhoz",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Az archívum sérült, vagy csak részben lett letöltve; próbálja meg újra letölteni. (Részletek: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Vagy a RustyTree letölti a hivatalos hordozható rustyfiles programot a GitHubról (kb. {size}) egy saját mappába, és csak az előnézethez használja. Semmi sem települ.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Az előnézet a rustyfiles egy erre a célra letöltött példányát használja. Az eltávolításához zárja be a RustyTree-t, és törölje ezt a mappát:"
 }

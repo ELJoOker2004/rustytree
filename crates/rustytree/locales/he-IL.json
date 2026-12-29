@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "סל המיחזור ריק",
  "Empty the Recycle Bin?": "לרוקן את סל המחזור?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "כל מה שבסל ימחק לצמיתות. לא ניתן לבטל פעולה זו.",
- "Empty Recycle Bin": "רוקן את סל המיחזור"
+ "Empty Recycle Bin": "רוקן את סל המיחזור",
+ "Download": "הורד",
+ "Verifying…": "מאמת…",
+ "Connecting…": "מתחבר…",
+ "Downloading rustyfiles {v}": "מוריד את rustyfiles {v}",
+ "couldn't connect to the server": "לא ניתן להתחבר לשרת",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "הארכיון פגום או שהורד חלקית; נסו להוריד אותו שוב. (פרטים: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "או ש-RustyTree יוריד את הגרסה הניידת הרשמית של rustyfiles מ-GitHub (כ-{size}) לתיקייה משלו וישתמש בה רק לתצוגה המקדימה. דבר אינו מותקן.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "התצוגה המקדימה משתמשת בעותק של rustyfiles שהורד עבורה. כדי להסירו, סגרו את RustyTree ומחקו את התיקייה הזו:"
 }

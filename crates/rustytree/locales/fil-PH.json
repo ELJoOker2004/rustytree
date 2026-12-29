@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Walang laman ang Recycle Bin",
  "Empty the Recycle Bin?": "Walang laman ang Recycle Bin?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Permanenteng made-delete ang lahat ng nasa bin. Hindi na ito maibabalik.",
- "Empty Recycle Bin": "Basyuhin ang recycle bin"
+ "Empty Recycle Bin": "Basyuhin ang recycle bin",
+ "Download": "I-download",
+ "Verifying…": "Bine-verify…",
+ "Connecting…": "Kumokonekta…",
+ "Downloading rustyfiles {v}": "Dina-download ang rustyfiles {v}",
+ "couldn't connect to the server": "hindi makakonekta sa server",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Sira ang archive o kalahati lang ang na-download; subukang i-download muli. (Detalye: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "O ida-download ng RustyTree ang opisyal na portable na rustyfiles mula sa GitHub (mga {size}) sa sarili nitong folder at gagamitin lang ito para sa preview. Walang ini-install.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Gumagamit ang preview ng kopya ng rustyfiles na na-download para dito. Para alisin ito, isara ang RustyTree at burahin ang folder na ito:"
 }

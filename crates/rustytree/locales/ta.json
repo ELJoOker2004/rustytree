@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "மறுசுழற்சி தொட்டி காலியாக உள்ளது",
  "Empty the Recycle Bin?": "மறுசுழற்சி தொட்டியை காலி செய்யவா?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "தொட்டியில் உள்ள அனைத்தும் நிரந்தரமாக நீக்கப்படும். இதைத் திரும்பப் பெற முடியாது.",
- "Empty Recycle Bin": "மறுசுழற்சி தொட்டியைக் காலி செய்"
+ "Empty Recycle Bin": "மறுசுழற்சி தொட்டியைக் காலி செய்",
+ "Download": "பதிவிறக்கு",
+ "Verifying…": "சரிபார்க்கிறது…",
+ "Connecting…": "இணைக்கப்படுகிறது…",
+ "Downloading rustyfiles {v}": "rustyfiles {v} பதிவிறக்கப்படுகிறது",
+ "couldn't connect to the server": "சேவையகத்துடன் இணைக்க முடியவில்லை",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "காப்பகம் சேதமடைந்துள்ளது அல்லது பகுதியாக மட்டுமே பதிவிறக்கப்பட்டுள்ளது; மீண்டும் பதிவிறக்கிப் பாருங்கள். (விவரம்: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "அல்லது RustyTree அதிகாரப்பூர்வ கையடக்க rustyfiles-ஐ GitHub-இலிருந்து (சுமார் {size}) தனது சொந்த கோப்புறையில் பதிவிறக்கி, முன்னோட்டத்திற்கு மட்டுமே பயன்படுத்தும். எதுவும் நிறுவப்படாது.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "முன்னோட்டம் அதற்காகப் பதிவிறக்கப்பட்ட rustyfiles நகலைப் பயன்படுத்துகிறது. அதை அகற்ற, RustyTree-ஐ மூடி இந்தக் கோப்புறையை நீக்கவும்:"
 }

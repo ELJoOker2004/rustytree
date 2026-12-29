@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Աղբամանը դատարկ է",
  "Empty the Recycle Bin?": "Դատարկե՞լ սեղանի սեղմատախտակը",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Սեղանի սեղմատախտակի ամեն ինչ կջնջվի մշտապես։ Սա հնարավոր չէ չեղարկել։",
- "Empty Recycle Bin": "Դատարկել աղբարկղը"
+ "Empty Recycle Bin": "Դատարկել աղբարկղը",
+ "Download": "Ներբեռնել",
+ "Verifying…": "Ստուգվում է…",
+ "Connecting…": "Միանում է…",
+ "Downloading rustyfiles {v}": "rustyfiles {v}-ը ներբեռնվում է",
+ "couldn't connect to the server": "չհաջողվեց միանալ սերվերին",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Արխիվը վնասված է կամ մասամբ է ներբեռնվել. փորձեք նորից ներբեռնել այն: (Մանրամասն՝ {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Կամ RustyTree-ն GitHub-ից կներբեռնի պաշտոնական դյուրակիր rustyfiles-ը (մոտ {size}) իր սեփական պանակում և կօգտագործի միայն նախադիտման համար։ Ոչինչ չի տեղադրվում։",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Նախադիտումն օգտագործում է rustyfiles-ի պատճեն, որը ներբեռնվել է դրա համար։ Այն հեռացնելու համար փակեք RustyTree-ն և ջնջեք այս պանակը՝"
 }

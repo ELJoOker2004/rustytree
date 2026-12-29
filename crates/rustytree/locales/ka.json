@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "ნაგვის ურნა ცარიელია",
  "Empty the Recycle Bin?": "დავცალოთ გადამუშავების ურნა?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "ურნაში ყველაფერი სამუდამოდ წაიშლება. ამის გაუქმება შეუძლებელია.",
- "Empty Recycle Bin": "სანაგვე ყუთის გასუფთავება"
+ "Empty Recycle Bin": "სანაგვე ყუთის გასუფთავება",
+ "Download": "ჩამოტვირთვა",
+ "Verifying…": "მოწმდება…",
+ "Connecting…": "მიმდინარეობს დაკავშირება…",
+ "Downloading rustyfiles {v}": "იტვირთება rustyfiles {v}",
+ "couldn't connect to the server": "სერვერთან დაკავშირება ვერ მოხერხდა",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "არქივი დაზიანებულია ან მხოლოდ ნაწილობრივ ჩამოიტვირთა; სცადეთ თავიდან ჩამოტვირთვა. (დეტალი: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "ან RustyTree GitHub-იდან ჩამოტვირთავს ოფიციალურ პორტატულ rustyfiles-ს (დაახლოებით {size}) საკუთარ საქაღალდეში და მხოლოდ გადახედვისთვის გამოიყენებს. არაფერი ინსტალირდება.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "გადახედვა იყენებს rustyfiles-ის ასლს, რომელიც მისთვის ჩამოიტვირთა. მის წასაშლელად დახურეთ RustyTree და წაშალეთ ეს საქაღალდე:"
 }

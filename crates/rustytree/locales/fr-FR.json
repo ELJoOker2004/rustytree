@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "La corbeille est vide",
  "Empty the Recycle Bin?": "Vider la Corbeille ?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Tous les éléments de la Corbeille seront supprimés définitivement. Cette action est irréversible.",
- "Empty Recycle Bin": "Vider la corbeille"
+ "Empty Recycle Bin": "Vider la corbeille",
+ "Download": "Télécharger",
+ "Verifying…": "Vérification…",
+ "Connecting…": "Connexion…",
+ "Downloading rustyfiles {v}": "Téléchargement de rustyfiles {v}",
+ "couldn't connect to the server": "impossible de se connecter au serveur",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "L'archive est endommagée ou n'a été téléchargée qu'en partie ; essayez de la télécharger à nouveau. (Détail : {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Ou RustyTree télécharge la version portable officielle de rustyfiles depuis GitHub (environ {size}) dans un dossier à lui et ne l'utilise que pour l'aperçu. Rien n'est installé.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "L'aperçu utilise une copie de rustyfiles téléchargée pour lui. Pour la supprimer, fermez RustyTree et supprimez ce dossier :"
 }

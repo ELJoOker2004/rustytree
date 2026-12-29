@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Thùng rác trống",
  "Empty the Recycle Bin?": "Làm trống Thùng rác?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Mọi thứ trong thùng rác sẽ bị xóa vĩnh viễn. Không thể hoàn tác.",
- "Empty Recycle Bin": "Dọn sạch thùng rác"
+ "Empty Recycle Bin": "Dọn sạch thùng rác",
+ "Download": "Tải xuống",
+ "Verifying…": "Đang xác minh…",
+ "Connecting…": "Đang kết nối…",
+ "Downloading rustyfiles {v}": "Đang tải rustyfiles {v}",
+ "couldn't connect to the server": "không thể kết nối tới máy chủ",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Kho nén bị hỏng hoặc chỉ mới tải về một phần; hãy thử tải lại. (Chi tiết: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Hoặc RustyTree tải bản rustyfiles di động chính thức từ GitHub (khoảng {size}) vào thư mục riêng và chỉ dùng để xem trước. Không cài đặt gì cả.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Phần xem trước dùng một bản sao rustyfiles đã được tải về cho nó. Để gỡ bỏ, hãy đóng RustyTree và xóa thư mục này:"
 }

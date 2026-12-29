@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Die Herwinningsblik is leeg",
  "Empty the Recycle Bin?": "Asblik leegmaak?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Alles in die asblik sal permanent uitgevee word. Dit kan nie ongedaan gemaak word nie.",
- "Empty Recycle Bin": "Maak herwin bin leeg"
+ "Empty Recycle Bin": "Maak herwin bin leeg",
+ "Download": "Laai af",
+ "Verifying…": "Verifieer…",
+ "Connecting…": "Koppel tans…",
+ "Downloading rustyfiles {v}": "rustyfiles {v} word afgelaai",
+ "couldn't connect to the server": "kon nie aan die bediener koppel nie",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Die argief is beskadig of slegs gedeeltelik afgelaai; probeer om dit weer af te laai. (Besonderhede: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Of RustyTree laai die amptelike draagbare rustyfiles van GitHub af (omtrent {size}) na sy eie vouer en gebruik dit net vir die voorskou. Niks word geïnstalleer nie.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Die voorskou gebruik 'n kopie van rustyfiles wat daarvoor afgelaai is. Om dit te verwyder, maak RustyTree toe en vee hierdie vouer uit:"
 }

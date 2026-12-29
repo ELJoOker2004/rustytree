@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "A Reciclagem está vazia",
  "Empty the Recycle Bin?": "Esvaziar a Reciclagem?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Tudo o que está na Reciclagem será eliminado permanentemente. Esta ação não pode ser anulada.",
- "Empty Recycle Bin": "Esvaziar reciclagem"
+ "Empty Recycle Bin": "Esvaziar reciclagem",
+ "Download": "Transferir",
+ "Verifying…": "A verificar…",
+ "Connecting…": "A ligar…",
+ "Downloading rustyfiles {v}": "A transferir o rustyfiles {v}",
+ "couldn't connect to the server": "não foi possível ligar ao servidor",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "O arquivo está danificado ou foi transferido apenas em parte; tente transferi-lo novamente. (Detalhe: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Ou o RustyTree transfere o rustyfiles portátil oficial do GitHub (cerca de {size}) para uma pasta própria e usa-o apenas para a pré-visualização. Nada é instalado.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "A pré-visualização usa uma cópia do rustyfiles transferida para ela. Para a remover, feche o RustyTree e elimine esta pasta:"
 }

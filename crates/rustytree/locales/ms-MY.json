@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Tong Kitar Semula kosong",
  "Empty the Recycle Bin?": "Kosongkan Tong Kitar Semula?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Semua dalam tong akan dipadam kekal. Tindakan ini tidak boleh dibatalkan.",
- "Empty Recycle Bin": "Kosongkan tong kitar semula"
+ "Empty Recycle Bin": "Kosongkan tong kitar semula",
+ "Download": "Muat turun",
+ "Verifying…": "Mengesahkan…",
+ "Connecting…": "Menyambung…",
+ "Downloading rustyfiles {v}": "Memuat turun rustyfiles {v}",
+ "couldn't connect to the server": "tidak dapat menyambung ke pelayan",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arkib rosak atau hanya dimuat turun separuh; cuba muat turun semula. (Butiran: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Atau RustyTree memuat turun rustyfiles mudah alih rasmi dari GitHub (kira-kira {size}) ke foldernya sendiri dan menggunakannya untuk pratonton sahaja. Tiada apa-apa dipasang.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Pratonton menggunakan salinan rustyfiles yang dimuat turun untuknya. Untuk mengalih keluarnya, tutup RustyTree dan padam folder ini:"
 }

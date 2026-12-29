@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Kôš je prázdny",
  "Empty the Recycle Bin?": "Vyprázdniť Kôš?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Všetko v Koši sa natrvalo odstráni. Toto sa nedá vrátiť späť.",
- "Empty Recycle Bin": "Vysypať kôš"
+ "Empty Recycle Bin": "Vysypať kôš",
+ "Download": "Stiahnuť",
+ "Verifying…": "Overuje sa…",
+ "Connecting…": "Pripája sa…",
+ "Downloading rustyfiles {v}": "Sťahuje sa rustyfiles {v}",
+ "couldn't connect to the server": "nepodarilo sa pripojiť k serveru",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Archív je poškodený alebo stiahnutý len čiastočne; skúste ho stiahnuť znova. (Podrobnosti: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Alebo RustyTree stiahne oficiálny prenosný rustyfiles z GitHubu (asi {size}) do vlastného priečinka a použije ho iba na náhľad. Nič sa neinštaluje.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Náhľad používa kópiu rustyfiles, ktorá preň bola stiahnutá. Ak ju chcete odstrániť, zatvorte RustyTree a vymažte tento priečinok:"
 }

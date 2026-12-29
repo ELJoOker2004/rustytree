@@ -23,6 +23,7 @@ use rustytree_scan::{Filter, Kind, Method, NodeId, Options, Outcome, Scan, State
 
 use crate::age::Age;
 use crate::copies::{self, Copies, Line, Moving};
+use crate::fetch::{self, Bad, Fetch};
 use crate::flow::{Drawn, Flow};
 use crate::lang::{self, LANGS, say};
 use crate::look::{self, Look};
@@ -128,6 +129,8 @@ enum Over {
     CheckOlder,
     DeleteOlder(Rc<GoingOlder>),
     Problem(SharedString),
+    /// Whether the preview is fetched, because no rustyfiles is here.
+    GetPreview,
     /// What is in Windows' bin, and the way to empty it.
     Bin,
     /// Whether the bin of a drive, or of all, is emptied; `true`: asked again, because something else is in it now.
@@ -378,6 +381,10 @@ pub struct View {
     by_keys: bool,
     pointer_was: Point<Pixels>,
     preview: Preview,
+    /// The preview is on its way from the network.
+    fetching: Option<Arc<Fetch>>,
+    /// Where the copy lies that was fetched for it, if there is one.
+    fetched: Option<PathBuf>,
     /// When the Space was pressed that opened the preview, while it is held.
     space_hold: Option<std::time::Instant>,
     /// The chosen file is meant itself, not the numbered ones it stands for; the same for the one under the pointer.
@@ -554,6 +561,8 @@ impl View {
             by_keys: false,
             pointer_was: Point::default(),
             preview,
+            fetching: None,
+            fetched: None,
             space_hold: None,
             hover: None,
             pointer: Point::default(),
@@ -1458,6 +1467,56 @@ impl View {
         cx.notify();
     }
 
+    /// Whether the copy fetched for the preview is there, for the settings.
+    fn look_for_fetched(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let p = cx.background_spawn(async { fetch::program(|_| true).and(fetch::folder()) }).await;
+            let _ = this.update(cx, |v, cx| {
+                v.fetched = p;
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    /// They said yes: the preview is fetched, and then shows what was to be looked at.
+    fn get_preview(&mut self, cx: &mut Context<Self>) {
+        self.over = None;
+        if self.admin || self.fetching.is_some() {
+            return cx.notify();
+        }
+        let f = Arc::new(Fetch::default());
+        self.fetching = Some(f.clone());
+        cx.spawn(async move |this, cx| {
+            let r = cx.background_spawn(async move { fetch::fetch(&f, crate::preview::fits) }).await;
+            let _ = this.update(cx, |v, cx| {
+                v.fetching = None;
+                let problem = match r {
+                    Ok(()) => None,
+                    Err(Bad::Stopped) => return cx.notify(),
+                    Err(Bad::NoServer) => Some(format!("{}: {}", say("Error"), say("couldn't connect to the server"))),
+                    Err(Bad::Damaged(what)) => Some(say("The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})").replace("{what}", &what)),
+                    Err(Bad::Other(e)) => Some(format!("{}: {e}", say("Error"))),
+                };
+                // (not over a question that came up meanwhile)
+                match problem {
+                    Some(p) => v.over = Some(Over::Problem(p.into())),
+                    None if v.over.is_none() && v.preview.shown().is_none() => v.look_inside(false, cx),
+                    None => {}
+                }
+                cx.notify();
+            });
+        }).detach();
+        cx.spawn(async move |this, cx| {
+            while this.update(cx, |v, cx| {
+                cx.notify();
+                v.fetching.is_some()
+            }).unwrap_or(false) {
+                cx.background_executor().timer(Duration::from_millis(200)).await;
+            }
+        }).detach();
+        cx.notify();
+    }
+
     /// The first line of the list on the right.
     fn first_entry(&self) -> Option<(NodeId, bool)> {
         self.listed().first().map(|x| (x.1, x.2)).or_else(|| self.entry_at(0))
@@ -1543,12 +1602,20 @@ impl View {
             Told::Open(p) => if self.preview.shown() == Some(&p) {
                 cx.background_spawn(async move { win::show(&p, false) }).detach();
             },
-            Told::NoProgram | Told::Away => {
+            Told::NoProgram if self.over.is_none() => {
+                self.preview.end();
+                // (already on its way: the strip says how far)
+                if self.fetching.is_none() {
+                    self.over = Some(Over::GetPreview);
+                }
+            }
+            Told::NoProgram => self.preview.end(),
+            Told::Away => {
                 // (the arrows pass over such a file without a word)
                 let asked = self.preview.just_opened();
                 self.preview.end();
-                if self.over.is_none() && (asked || t == Told::NoProgram) {
-                    self.over = Some(Over::Problem(if t == Told::Away { away_words() } else { say("The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it.") }.into()));
+                if self.over.is_none() && asked {
+                    self.over = Some(Over::Problem(away_words().into()));
                 }
             }
         }
@@ -2932,6 +2999,7 @@ impl View {
             })
             .child(self.button("settings", Some(I::Settings), "", true).tooltip(Self::tip(say("Settings"))).on_click(cx.listener(|v, _, _, cx| {
                 v.over = if matches!(v.over, Some(Over::Settings)) { None } else { Some(Over::Settings) };
+                v.look_for_fetched(cx);
                 cx.notify();
             })))
             .child(self.choice("by", &[(By::Size, say("Size")), (By::OnDisk, say("On disk")), (By::Files, say("Files"))], s.by, |v, x, cx| {
@@ -4074,12 +4142,31 @@ impl View {
             .when(self.admin, |d| d.child(self.button("chosen-normal", Some(I::AppWindow), say("Normal window"), true).border_1().border_color(l.border).tooltip(Self::tip(No::Admin.why())).on_click(cx.listener(|v, _, _, cx| v.leave_admin(cx)))))
     }
 
+    /// The preview on its way from the network.
+    fn on_the_net(&self, f: &Fetch, cx: &Context<Self>) -> Div {
+        let l = &self.look;
+        let (done, all) = f.bytes();
+        let what = match () {
+            _ if f.is_checking() => say("Verifying…").to_string(),
+            _ if all == 0 => say("Connecting…").to_string(),
+            _ => format!("{} · {} / {}", say("Downloading rustyfiles {v}").replace("{v}", &f.version()), text::size(done), text::size(all)),
+        };
+        h_flex().flex_1().min_w_0().gap(px(12.)).child(Icon::new(I::Download).size(self.px(16.)).text_color(l.accent))
+            .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(what))
+            .child(h_flex().flex_1().min_w(px(60.)).child(self.bar(done as f32 / all.max(1) as f32, l.accent)))
+            .child(self.button("fetch-stop", Some(I::CircleX), say("Stop"), !f.is_stopped()).border_1().border_color(l.border).on_click(cx.listener(|v, _, _, cx| {
+                v.fetching.iter().for_each(|f| f.stop());
+                cx.notify();
+            })))
+    }
+
     /// The strip over the last line, the same under every tab: what is chosen, or what is on its way. (Always there, so that nothing jumps.)
     fn strip(&self, cx: &Context<Self>) -> Div {
         let l = &self.look;
-        let left = match &self.copies.moving {
-            Some(m) => self.on_its_way(m, cx),
-            None => self.chosen(cx),
+        let left = match (&self.copies.moving, &self.fetching) {
+            (Some(m), _) => self.on_its_way(m, cx),
+            (None, Some(f)) => self.on_the_net(f, cx),
+            (None, None) => self.chosen(cx),
         };
         h_flex().flex_shrink_0().h(self.px(44.)).px(px(12.)).gap(px(12.)).border_t_1().border_color(l.divider).bg(l.content).child(left).child(self.bin_button(cx))
     }
@@ -4307,6 +4394,14 @@ impl View {
             .child(title(say("Language"))).child(languages)
             .when(!self.admin, |d| d.child(title(say("Context menu")))
                 .child(self.switch_row("menu", say("Scan with RustyTree"), self.menu).on_click(cx.listener(|v, _, _, cx| v.change_menu(cx)))))
+            .when_some(self.fetched.clone().filter(|_| !self.admin), |d, p| {
+                let shown = p.to_string_lossy().into_owned();
+                d.child(title(say("Preview (Space)"))).child(div().child(say("The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:")))
+                    .child(h_flex().gap(px(8.)).child(div().flex_1().min_w_0().text_color(l.ink2).child(shown)).child(self.button("preview-folder", Some(I::FolderOpen), "", true).tooltip(Self::tip(say("Show in folder"))).on_click(cx.listener(move |_, _, _, cx| {
+                        let p = p.clone();
+                        cx.background_spawn(async move { win::show(&p, true) }).detach();
+                    }))))
+            })
             .child(h_flex().pt(px(8.)).flex_wrap().justify_between()
                 .child(self.button("defaults", Some(I::RotateCcw), say("Reset to defaults"), true).on_click(cx.listener(|v, _, _, cx| v.set(|s| s.choose_as(Settings::default()), cx))))
                 .child(self.button("undo", Some(I::Undo2), say("Undo"), !self.before.is_empty())
@@ -4522,6 +4617,14 @@ impl View {
                         v.close_over(cx);
                         v.do_menu(cx, |label| win::answer_menu(true, label));
                     })),
+                ]))),
+            Over::GetPreview => shade(whole).child(held(div()).child(self.question(
+                say("Preview (Space)").into(),
+                format!("{}\n\n{}", say("The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it."),
+                    say("Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.").replace("{size}", &text::size(fetch::ABOUT))),
+                vec![
+                    self.close("g-no", say("Not now"), cx),
+                    self.strong_button("g-yes", say("Download")).on_click(cx.listener(|v, e: &ClickEvent, _, cx| if e.click_count() == 1 { v.get_preview(cx) })),
                 ]))),
             Over::Bin => whole.child(held(at_end(div().absolute(), px(12.)).bottom(self.px(76.))).child(self.bin(cx))),
             Over::EmptyBin(root, h, again) => {

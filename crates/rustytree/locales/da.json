@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Papirkurven er tom",
  "Empty the Recycle Bin?": "Tøm Papirkurven?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Alt i papirkurven slettes permanent. Det kan ikke fortrydes.",
- "Empty Recycle Bin": "Tøm papirkurv"
+ "Empty Recycle Bin": "Tøm papirkurv",
+ "Download": "Hent",
+ "Verifying…": "Bekræfter…",
+ "Connecting…": "Forbinder…",
+ "Downloading rustyfiles {v}": "Henter rustyfiles {v}",
+ "couldn't connect to the server": "kunne ikke oprette forbindelse til serveren",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arkivet er beskadiget eller kun delvist hentet; prøv at hente det igen. (Detalje: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Eller RustyTree henter den officielle bærbare rustyfiles fra GitHub (ca. {size}) til sin egen mappe og bruger den kun til forhåndsvisning. Intet installeres.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Forhåndsvisningen bruger en kopi af rustyfiles, der blev hentet til den. Luk RustyTree, og slet denne mappe for at fjerne den:"
 }

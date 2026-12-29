@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "ถังรีไซเคิลว่างเปล่า",
  "Empty the Recycle Bin?": "ล้างถังรีไซเคิลหรือไม่?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "ทุกอย่างในถังจะถูกลบถาวร และไม่สามารถยกเลิกได้",
- "Empty Recycle Bin": "ล้างข้อมูลในถังรีไซเคิล"
+ "Empty Recycle Bin": "ล้างข้อมูลในถังรีไซเคิล",
+ "Download": "ดาวน์โหลด",
+ "Verifying…": "กำลังตรวจสอบ…",
+ "Connecting…": "กำลังเชื่อมต่อ…",
+ "Downloading rustyfiles {v}": "กำลังดาวน์โหลด rustyfiles {v}",
+ "couldn't connect to the server": "ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ได้",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "ไฟล์เก็บถาวรเสียหายหรือดาวน์โหลดมาไม่สมบูรณ์ ลองดาวน์โหลดใหม่อีกครั้ง (รายละเอียด: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "หรือ RustyTree จะดาวน์โหลด rustyfiles แบบพกพาอย่างเป็นทางการจาก GitHub (ประมาณ {size}) ไปยังโฟลเดอร์ของตัวเองและใช้เฉพาะสำหรับการแสดงตัวอย่างเท่านั้น ไม่มีการติดตั้งใด ๆ",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "การแสดงตัวอย่างใช้สำเนา rustyfiles ที่ดาวน์โหลดมาเพื่อการนี้ หากต้องการลบ ให้ปิด RustyTree แล้วลบโฟลเดอร์นี้:"
 }

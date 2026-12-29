@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Корпа за отпатке је празна",
  "Empty the Recycle Bin?": "Испразнити Корпу за отпатке?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Све у корпи биће трајно обрисано. Ово се не може поништити.",
- "Empty Recycle Bin": "Испразни корпу за отпатке"
+ "Empty Recycle Bin": "Испразни корпу за отпатке",
+ "Download": "Преузми",
+ "Verifying…": "Провера…",
+ "Connecting…": "Повезивање…",
+ "Downloading rustyfiles {v}": "Преузимање rustyfiles {v}",
+ "couldn't connect to the server": "повезивање са сервером није успело",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Архива је оштећена или је преузета само делимично; покушајте да је поново преузмете. (Детаљ: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Или RustyTree преузима званични преносиви rustyfiles са GitHub-а (око {size}) у сопствену фасциклу и користи га само за преглед. Ништа се не инсталира.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Преглед користи копију програма rustyfiles која је преузета за њега. Да бисте је уклонили, затворите RustyTree и избришите ову фасциклу:"
 }

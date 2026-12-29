@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "Coșul de reciclare este gol",
  "Empty the Recycle Bin?": "Goliți Coșul de reciclare?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Tot ce se află în coș va fi șters definitiv. Acest lucru nu poate fi anulat.",
- "Empty Recycle Bin": "Golire Coș de Reciclare"
+ "Empty Recycle Bin": "Golire Coș de Reciclare",
+ "Download": "Descarcă",
+ "Verifying…": "Se verifică…",
+ "Connecting…": "Se conectează…",
+ "Downloading rustyfiles {v}": "Se descarcă rustyfiles {v}",
+ "couldn't connect to the server": "nu s-a putut conecta la server",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arhiva este deteriorată sau descărcată doar parțial; încercați să o descărcați din nou. (Detalii: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Sau RustyTree descarcă versiunea portabilă oficială rustyfiles de pe GitHub (aproximativ {size}) într-un folder propriu și o folosește doar pentru previzualizare. Nu se instalează nimic.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Previzualizarea folosește o copie rustyfiles descărcată pentru ea. Pentru a o elimina, închideți RustyTree și ștergeți acest folder:"
 }

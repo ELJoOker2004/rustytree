@@ -39,6 +39,11 @@ use crate::recycle;
 /// The first rustyfiles whose own program is the preview too.
 const FIRST: [u16; 3] = [1, 3, 3];
 
+/// Whether this rustyfiles has the preview.
+pub fn fits(p: &Path) -> bool {
+    version(p).is_some_and(|v| v >= FIRST)
+}
+
 /// What the preview says, or what became of a question to it.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Told {
@@ -289,7 +294,8 @@ impl Worker {
         }
         self.end(None);
         if self.program.is_none() {
-            self.program = crate::win::rustyfiles(|p| version(p).is_some_and(|v| v >= FIRST));
+            // (the user's own first; the copy that was fetched for this only when there is none)
+            self.program = crate::win::rustyfiles(fits).or_else(|| crate::fetch::program(fits));
             if let Some(p) = &self.program {
                 listen(self.tell.clone(), self.shared.clone(), data_of(p));
             }

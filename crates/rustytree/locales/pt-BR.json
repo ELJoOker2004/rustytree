@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "A Lixeira está vazia",
  "Empty the Recycle Bin?": "Esvaziar a Lixeira?",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "Tudo que está na lixeira será excluído permanentemente. Isso não pode ser desfeito.",
- "Empty Recycle Bin": "Esvaziar lixeira"
+ "Empty Recycle Bin": "Esvaziar lixeira",
+ "Download": "Baixar",
+ "Verifying…": "Verificando…",
+ "Connecting…": "Conectando…",
+ "Downloading rustyfiles {v}": "Baixando o rustyfiles {v}",
+ "couldn't connect to the server": "não foi possível conectar ao servidor",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "O arquivo está danificado ou foi baixado só em parte; tente baixá-lo de novo. (Detalhe: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Ou o RustyTree baixa o rustyfiles portátil oficial do GitHub (cerca de {size}) para uma pasta própria e o usa apenas para a visualização. Nada é instalado.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "A visualização usa uma cópia do rustyfiles baixada para ela. Para removê-la, feche o RustyTree e exclua esta pasta:"
 }

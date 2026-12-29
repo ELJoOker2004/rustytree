@@ -229,5 +229,13 @@
  "The Recycle Bin is empty": "سلة المهملات فارغة",
  "Empty the Recycle Bin?": "إفراغ سلة المحذوفات؟",
  "Everything in the bin will be deleted permanently. This cannot be undone.": "سيُحذف كل ما في السلة نهائياً. ولا يمكن التراجع عن ذلك.",
- "Empty Recycle Bin": "إفراغ سلة المهملات"
+ "Empty Recycle Bin": "إفراغ سلة المهملات",
+ "Download": "تنزيل",
+ "Verifying…": "جارٍ التحقق…",
+ "Connecting…": "جارٍ الاتصال…",
+ "Downloading rustyfiles {v}": "جارٍ تنزيل rustyfiles {v}",
+ "couldn't connect to the server": "تعذر الاتصال بالخادم",
+ "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "الأرشيف تالف أو نُزّل جزئيًا؛ حاول تنزيله مرة أخرى. (التفاصيل: {what})",
+ "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "أو ينزّل RustyTree النسخة المحمولة الرسمية من rustyfiles من GitHub (حوالي {size}) إلى مجلد خاص به ويستخدمها للمعاينة فقط. لا يتم تثبيت أي شيء.",
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "تستخدم المعاينة نسخة من rustyfiles تم تنزيلها من أجلها. لإزالتها، أغلق RustyTree واحذف هذا المجلد:"
 }
