@@ -11,7 +11,7 @@ Deleting is easier to see and to reach, and the preview works without rustyfiles
 - **A group in "Clean up"** can be cleaned from its own menu: only what is marked in that group goes.
 
 **The preview without rustyfiles**
-- **Space asks** whether RustyTree may download the official portable rustyfiles (about 46 MB), and uses it for the preview only. It is started only if its checksum is the one GitHub names. Nothing is installed, and the settings say which folder to delete to remove it.
+- **Space asks** whether RustyTree may download the official portable rustyfiles (about 48 MB), and uses it for the preview only. It is started only if its checksum is the one GitHub names. Nothing is installed, and the settings say which folder to delete to remove it.
 - Without that yes RustyTree does not use the network.
 
 **And**
