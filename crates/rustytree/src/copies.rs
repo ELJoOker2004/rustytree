@@ -45,17 +45,38 @@ pub struct Moving {
     stop: AtomicBool,
     done: AtomicU64,
     pub all: u64,
+    /// What moves, where it is a single thing.
+    pub name: Option<String>,
+    /// How much all of it is.
+    pub size: u64,
+    since: Option<Instant>,
     /// Those that went and are still in the window.
     gone: Mutex<Vec<NodeId>>,
 }
 
 impl Moving {
     pub fn of(all: u64) -> Moving {
-        Moving { all, ..Default::default() }
+        Moving { all, since: Some(Instant::now()), ..Default::default() }
+    }
+
+    pub fn sized(self, size: u64) -> Moving {
+        Moving { size, ..self }
+    }
+
+    pub fn named(self, name: String) -> Moving {
+        Moving { name: Some(name), ..self }
+    }
+
+    pub fn seconds(&self) -> u64 {
+        self.since.map_or(0, |s| s.elapsed().as_secs())
     }
 
     pub fn stop(&self) {
         self.stop.store(true, Relaxed);
+    }
+
+    pub fn is_stopped(&self) -> bool {
+        self.stop.load(Relaxed)
     }
 
     pub fn done(&self) -> u64 {

@@ -618,7 +618,8 @@ impl View {
                     v.scan.iter().for_each(|s| s.cancel());
                     std::mem::forget(v.tree.clone());
                     // (what is on its way to the bin is finished first, one file at most)
-                    v.copies.moving.iter().for_each(|m| m.stop());
+                    // (a single one that was said yes to goes, also when the window is closed at once)
+                    v.copies.moving.iter().filter(|m| m.name.is_none()).for_each(|m| m.stop());
                     if v.admin {
                         return;
                     }
@@ -1653,7 +1654,7 @@ impl View {
     /// Moves what a question was about, off the interface thread, and then takes it out of the window.
     fn send_off(&mut self, list: Vec<(NodeId, Checked)>, send: impl FnOnce(&[(NodeId, Checked)], &Moving) -> copies::Moved + Send + 'static, cx: &mut Context<Self>) {
         let Some(tree) = self.tree.clone().filter(|_| self.may_delete()) else { return };
-        let (moving, number) = (Arc::new(Moving::of(list.len() as u64)), self.number);
+        let (moving, number) = (Arc::new(Moving::of(list.len() as u64).sized(list.iter().map(|(_, c)| c.size).sum())), self.number);
         self.age.send();
         for (n, _) in &list {
             self.watch.iter().for_each(|w| w.is_own(&tree.path(*n)));
@@ -1809,8 +1810,9 @@ impl View {
             self.over = Some(Over::Hidden(n, files, size));
             return cx.notify();
         }
-        (self.deleting, self.over) = (true, None);
         let (what, number) = (what.clone(), self.number);
+        let moving = Arc::new(Moving::of(1).sized(what.size).named(t.name(n).replace(char::is_control, " ")));
+        let how = moving.clone();
         let path = t.path(n);
         self.age.send();
         self.watch.iter().for_each(|w| w.is_own(&path));
@@ -1819,11 +1821,12 @@ impl View {
             let r = cx.background_spawn(async move {
                 let _busy = busy;
                 preview.wait();
-                recycle::recycle(&what)
+                // (Windows moves one thing in one step: it can be stopped until that begins)
+                if how.is_stopped() { None } else { Some(recycle::recycle(&what)) }
             }).await;
             let _ = this.update(cx, |v, cx| {
-                v.deleting = false;
-                if matches!(r, Ok(()) | Err(No::Unsure)) {
+                (v.deleting, v.copies.moving) = (false, None);
+                if matches!(r, Some(Ok(()) | Err(No::Unsure))) {
                     t.forget(n);
                     if v.number == number {
                         v.find_older(cx);
@@ -1840,15 +1843,15 @@ impl View {
                     v.watch.iter().for_each(|w| w.are_not_own(std::slice::from_ref(&path)));
                 }
                 match r {
-                    Ok(()) => {}
-                    Err(No::Grown(now)) if v.number == number => v.over = Some(Over::Delete(n, Rc::new(*now), true)),
-                    Err(no) => v.over = Some(Over::Problem(no.words().into())),
+                    None | Some(Ok(())) => {}
+                    Some(Err(No::Grown(now))) if v.number == number => v.over = Some(Over::Delete(n, Rc::new(*now), true)),
+                    Some(Err(no)) => v.over = Some(Over::Problem(no.words().into())),
                 }
                 v.ask(cx);
                 cx.notify();
             });
         }).detach();
-        cx.notify();
+        self.show_moving(moving, cx);
     }
 
     // ---- files with the same content
@@ -2519,7 +2522,7 @@ impl View {
     fn move_copies(&mut self, cx: &mut Context<Self>) {
         let Some(tree) = self.tree.clone().filter(|_| self.may_delete()) else { return };
         let list = self.copies.to_move();
-        let moving = Arc::new(Moving::of(list.iter().map(|l| l.1.len() as u64).sum()));
+        let moving = Arc::new(Moving::of(list.iter().map(|l| l.1.len() as u64).sum()).sized(self.copies.marked().1));
         self.copies.note = None;
         let (number, how) = (self.number, moving.clone());
         self.age.send();
@@ -3886,13 +3889,32 @@ impl View {
                 .child(Icon::new(I::RefreshCw).size(px(12.)).text_color(l.accent)).child(say("It has changed since the scan. Scan again."))
                 .when_some(self.stale_by.as_ref(), |d, p| d.tooltip(Self::tip(say("Changed first: {path}").replace("{path}", &p.to_string_lossy().replace(char::is_control, " ")))))
                 .on_click(cx.listener(|v, _, _, cx| v.scan_again(cx)))))
-            .when(self.deleting, |d| match &self.copies.moving {
-                None => d.child(format!("{} …", say("Moving to Recycle Bin:"))),
-                Some(m) => d.child(format!("{} {} / {}", say("Moving to Recycle Bin:"), text::count(m.done()), text::count(m.all)))
-                    .child(div().id("hold").px(px(6.)).rounded(px(5.)).text_color(l.accent).hover(|s| s.bg(l.hover)).child(say("Stop")).on_click(cx.listener(|v, _, _, _| v.copies.moving.iter().for_each(|m| m.stop())))),
-            })
             .children(took)
             .children(drive.map(free_words))
+    }
+
+    /// What is on its way to the bin, under every tab: how far it is, and Stop.
+    fn on_its_way(&self, m: &Moving, cx: &Context<Self>) -> Div {
+        let l = &self.look;
+        let what = match &m.name {
+            Some(name) => format!("{} {name} · {} · {} s", say("Moving to Recycle Bin:"), text::size(m.size), m.seconds()),
+            None => format!("{} {} / {} · {} · {} s", say("Moving to Recycle Bin:"), text::count(m.done()), text::count(m.all), text::size(m.size), m.seconds()),
+        };
+        h_flex().flex_1().min_w_0().gap(px(12.)).child(Icon::new(I::Trash).size(self.px(16.)).text_color(l.accent))
+            .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(what))
+            // (of a single thing nobody knows how far it is: the seconds show that it goes on)
+            .child(if m.name.is_none() { h_flex().flex_1().min_w(px(60.)).child(self.bar(m.done() as f32 / m.all.max(1) as f32, l.accent)) } else { div().flex_1() })
+            .child(self.button("hold", Some(I::CircleX), say("Stop"), !m.is_stopped()).border_1().border_color(l.border).on_click(cx.listener(|v, _, _, cx| {
+                v.copies.moving.iter().for_each(|m| m.stop());
+                cx.notify();
+            })))
+    }
+
+    /// The strip over the last line, the same under every tab.
+    fn strip(&self, cx: &Context<Self>) -> Option<Div> {
+        let l = &self.look;
+        let moving = self.copies.moving.as_ref()?;
+        Some(h_flex().flex_shrink_0().h(self.px(44.)).px(px(12.)).gap(px(12.)).border_t_1().border_color(l.divider).bg(l.content).child(self.on_its_way(moving, cx)))
     }
 
     /// How far the scan is, along the top: known for a drive, whose used space is known.
@@ -4417,7 +4439,7 @@ impl Render for View {
             }))
             .on_drop(cx.listener(|v, _: &Edge, _, cx| v.save(cx)));
         let body = if self.settings.tree_right { body.child(right).child(edge).child(tree) } else { body.child(tree).child(edge).child(right) };
-        all.child(self.top(cx)).child(self.progress()).child(body).child(self.foot(cx)).children(self.overlay(window, cx))
+        all.child(self.top(cx)).child(self.progress()).child(body).children(self.strip(cx)).child(self.foot(cx)).children(self.overlay(window, cx))
     }
 }
 
