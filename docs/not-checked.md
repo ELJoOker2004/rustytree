@@ -12,6 +12,7 @@
 - Moving an older version to the Recycle Bin. It goes the same way as a copy found under "Duplicates", but it was never really moved, only in tests with a pretended move.
 - The preview with an installed rustyfiles, and with a file that really is only in the cloud. It was tried with a copy of rustyfiles 1.3.5 and with a file only marked as one in the cloud; on a real desktop only what the film in the README shows: Space held over a few pictures and a film.
 - Downloading the preview on Windows on ARM, behind a proxy, and on a computer where no rustyfiles ever was: it was tried with the ones here hidden from it, into a folder for the trial.
+- Dragging with a real mouse to what is collected for the bin: it was tried on a hidden desktop with messages sent to the window, from the tree and the map, and the move after it was pretended.
 - Emptying the Recycle Bin. It was tried with a pretended bin only; reading what the real one holds was not tried on its own.
 - Going from the window with administrator rights to a normal one ("Normal window"). How it looks was seen, the step itself was not.
 - Closing the window while a file is on its way to the Recycle Bin (tried with a pretended move only).

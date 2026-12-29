@@ -237,5 +237,8 @@
  "couldn't connect to the server": "повезивање са сервером није успело",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Архива је оштећена или је преузета само делимично; покушајте да је поново преузмете. (Детаљ: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Или RustyTree преузима званични преносиви rustyfiles са GitHub-а (око {size}) у сопствену фасциклу и користи га само за преглед. Ништа се не инсталира.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Преглед користи копију програма rustyfiles која је преузета за њега. Да бисте је уклонили, затворите RustyTree и избришите ову фасциклу:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Преглед користи копију програма rustyfiles која је преузета за њега. Да бисте је уклонили, затворите RustyTree и избришите ову фасциклу:",
+ "Remove from the list": "Уклони са листе",
+ "Drag things here to collect them for the Recycle Bin": "Превуците ставке овде да бисте их сакупили за Корпу за отпатке",
+ "Collect for the Recycle Bin": "Сакупи за Корпу за отпатке"
 }

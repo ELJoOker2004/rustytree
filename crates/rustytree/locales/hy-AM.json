@@ -237,5 +237,8 @@
  "couldn't connect to the server": "չհաջողվեց միանալ սերվերին",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Արխիվը վնասված է կամ մասամբ է ներբեռնվել. փորձեք նորից ներբեռնել այն: (Մանրամասն՝ {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Կամ RustyTree-ն GitHub-ից կներբեռնի պաշտոնական դյուրակիր rustyfiles-ը (մոտ {size}) իր սեփական պանակում և կօգտագործի միայն նախադիտման համար։ Ոչինչ չի տեղադրվում։",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Նախադիտումն օգտագործում է rustyfiles-ի պատճեն, որը ներբեռնվել է դրա համար։ Այն հեռացնելու համար փակեք RustyTree-ն և ջնջեք այս պանակը՝"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Նախադիտումն օգտագործում է rustyfiles-ի պատճեն, որը ներբեռնվել է դրա համար։ Այն հեռացնելու համար փակեք RustyTree-ն և ջնջեք այս պանակը՝",
+ "Remove from the list": "Հեռացնել ցուցակից",
+ "Drag things here to collect them for the Recycle Bin": "Քաշեք տարրերն այստեղ՝ Աղբամանի համար հավաքելու համար",
+ "Collect for the Recycle Bin": "Հավաքել Աղբամանի համար"
 }

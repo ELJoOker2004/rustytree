@@ -237,5 +237,8 @@
  "couldn't connect to the server": "サーバーに接続できませんでした",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "書庫が破損しているか、一部しかダウンロードされていません。もう一度ダウンロードしてください。(詳細: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "または、RustyTree が公式のポータブル版 rustyfiles を GitHub から(約 {size})専用フォルダーにダウンロードし、プレビューにだけ使います。インストールは行われません。",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "プレビューは、そのためにダウンロードした rustyfiles のコピーを使います。削除するには、RustyTree を閉じてこのフォルダーを削除してください:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "プレビューは、そのためにダウンロードした rustyfiles のコピーを使います。削除するには、RustyTree を閉じてこのフォルダーを削除してください:",
+ "Remove from the list": "一覧から削除",
+ "Drag things here to collect them for the Recycle Bin": "ここに項目をドラッグして、ごみ箱に入れるものを集めます",
+ "Collect for the Recycle Bin": "ごみ箱に入れるものとして集める"
 }

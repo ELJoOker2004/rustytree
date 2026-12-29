@@ -52,6 +52,8 @@ RustyTree finds files that were saved again and again (`cut_v1`, `cut_v2`, `cut_
 
 Files only go to the Recycle Bin, and only after a question. If the bin has no room, or the file is on a network drive or a memory stick, RustyTree refuses and says why. It never offers Windows' own folders.
 
+To clean up in one go, drag things from the tree, the map or a list to the strip at the bottom. They are collected there, stay where they are, and can be taken out again; then one question moves them all.
+
 The bin itself is at the bottom of the window: what it holds, a way to open it, and one to empty it, after a question of its own. What was emptied cannot be brought back.
 
 ![The question before 24 numbered files go to the Recycle Bin](docs/pictures/question.png)

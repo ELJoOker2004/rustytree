@@ -237,5 +237,8 @@
  "couldn't connect to the server": "không thể kết nối tới máy chủ",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Kho nén bị hỏng hoặc chỉ mới tải về một phần; hãy thử tải lại. (Chi tiết: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Hoặc RustyTree tải bản rustyfiles di động chính thức từ GitHub (khoảng {size}) vào thư mục riêng và chỉ dùng để xem trước. Không cài đặt gì cả.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Phần xem trước dùng một bản sao rustyfiles đã được tải về cho nó. Để gỡ bỏ, hãy đóng RustyTree và xóa thư mục này:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Phần xem trước dùng một bản sao rustyfiles đã được tải về cho nó. Để gỡ bỏ, hãy đóng RustyTree và xóa thư mục này:",
+ "Remove from the list": "Gỡ khỏi danh sách",
+ "Drag things here to collect them for the Recycle Bin": "Kéo các mục vào đây để gom lại cho Thùng rác",
+ "Collect for the Recycle Bin": "Gom lại cho Thùng rác"
 }

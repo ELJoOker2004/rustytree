@@ -237,5 +237,8 @@
  "couldn't connect to the server": "не ўдалося падключыцца да сервера",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Архіў пашкоджаны або запампаваны не цалкам; паспрабуйце запампаваць яго зноў. (Падрабязнасці: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Або RustyTree спампуе афіцыйную партатыўную версію rustyfiles з GitHub (каля {size}) ва ўласную папку і будзе выкарыстоўваць яе толькі для прагляду. Нічога не ўсталёўваецца.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Прагляд выкарыстоўвае копію rustyfiles, спампаваную для яго. Каб выдаліць яе, закрыйце RustyTree і выдаліце гэту папку:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Прагляд выкарыстоўвае копію rustyfiles, спампаваную для яго. Каб выдаліць яе, закрыйце RustyTree і выдаліце гэту папку:",
+ "Remove from the list": "Выдаліць са спіса",
+ "Drag things here to collect them for the Recycle Bin": "Перацягніце сюды элементы, каб сабраць іх для Сметніцы",
+ "Collect for the Recycle Bin": "Сабраць для Сметніцы"
 }

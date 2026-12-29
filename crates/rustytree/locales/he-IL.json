@@ -237,5 +237,8 @@
  "couldn't connect to the server": "לא ניתן להתחבר לשרת",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "הארכיון פגום או שהורד חלקית; נסו להוריד אותו שוב. (פרטים: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "או ש-RustyTree יוריד את הגרסה הניידת הרשמית של rustyfiles מ-GitHub (כ-{size}) לתיקייה משלו וישתמש בה רק לתצוגה המקדימה. דבר אינו מותקן.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "התצוגה המקדימה משתמשת בעותק של rustyfiles שהורד עבורה. כדי להסירו, סגרו את RustyTree ומחקו את התיקייה הזו:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "התצוגה המקדימה משתמשת בעותק של rustyfiles שהורד עבורה. כדי להסירו, סגרו את RustyTree ומחקו את התיקייה הזו:",
+ "Remove from the list": "הסר מהרשימה",
+ "Drag things here to collect them for the Recycle Bin": "גררו לכאן פריטים כדי לאסוף אותם עבור סל המיחזור",
+ "Collect for the Recycle Bin": "איסוף עבור סל המיחזור"
 }

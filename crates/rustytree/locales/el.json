@@ -237,5 +237,8 @@
  "couldn't connect to the server": "δεν ήταν δυνατή η σύνδεση με τον διακομιστή",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Το αρχείο είναι κατεστραμμένο ή μεταφορτώθηκε εν μέρει· δοκιμάστε να το μεταφορτώσετε ξανά. (Λεπτομέρεια: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Ή το RustyTree κατεβάζει το επίσημο φορητό rustyfiles από το GitHub (περίπου {size}) σε δικό του φάκελο και το χρησιμοποιεί μόνο για την προεπισκόπηση. Δεν εγκαθίσταται τίποτα.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Η προεπισκόπηση χρησιμοποιεί ένα αντίγραφο του rustyfiles που κατέβηκε γι' αυτήν. Για να το καταργήσετε, κλείστε το RustyTree και διαγράψτε αυτόν τον φάκελο:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Η προεπισκόπηση χρησιμοποιεί ένα αντίγραφο του rustyfiles που κατέβηκε γι' αυτήν. Για να το καταργήσετε, κλείστε το RustyTree και διαγράψτε αυτόν τον φάκελο:",
+ "Remove from the list": "Αφαίρεση από τη λίστα",
+ "Drag things here to collect them for the Recycle Bin": "Σύρετε στοιχεία εδώ για να τα συγκεντρώσετε για τον Κάδο Ανακύκλωσης",
+ "Collect for the Recycle Bin": "Συγκέντρωση για τον Κάδο Ανακύκλωσης"
 }

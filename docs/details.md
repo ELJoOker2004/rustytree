@@ -40,6 +40,9 @@ RustyTree is a window of its own, with the whole folder tree, a map deeper than 
   smaller limit for Downloads or Documents; then that one counts), for what is only in the cloud, and when the item or anything
   in it has a path too long for the bin or a name Windows could take for another. Afterwards it looks whether the bin has that very item; when
   that cannot be seen it says so.
+- Things can be collected first: dragged from the tree, the map or a list to the strip at the bottom, or with "Collect for the Recycle Bin" in
+  their menu. Nothing moves until one question about all of them is answered. What lies in a folder that is collected already does not count
+  twice. "Scan again" keeps what was collected as far as it is still the same; a scan of another folder, or closing the window, forgets it.
 - "Recycle Bin" at the bottom shows what the bin holds, of the scanned drive and of all drives, and opens or empties it. Before it is
   emptied RustyTree asks, with the drive, the number of items and their size, and it cannot be undone. When something else is in the bin by
   then, it asks again. While things are on their way to the bin it cannot be emptied, and the window with administrator rights never empties it.

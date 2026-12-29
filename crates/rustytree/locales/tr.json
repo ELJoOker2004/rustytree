@@ -237,5 +237,8 @@
  "couldn't connect to the server": "sunucuya bağlanılamadı",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arşiv bozuk ya da yarım inmiş; yeniden indirmeyi deneyin. (Ayrıntı: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Ya da RustyTree resmi taşınabilir rustyfiles'ı GitHub'dan (yaklaşık {size}) kendi klasörüne indirir ve yalnızca önizleme için kullanır. Hiçbir şey kurulmaz.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Önizleme, kendisi için indirilmiş bir rustyfiles kopyasını kullanır. Kaldırmak için RustyTree'yi kapatın ve bu klasörü silin:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Önizleme, kendisi için indirilmiş bir rustyfiles kopyasını kullanır. Kaldırmak için RustyTree'yi kapatın ve bu klasörü silin:",
+ "Remove from the list": "Listeden çıkar",
+ "Drag things here to collect them for the Recycle Bin": "Geri Dönüşüm Kutusu için toplamak üzere öğeleri buraya sürükleyin",
+ "Collect for the Recycle Bin": "Geri Dönüşüm Kutusu için topla"
 }

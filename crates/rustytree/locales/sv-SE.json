@@ -237,5 +237,8 @@
  "couldn't connect to the server": "kunde inte ansluta till servern",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arkivet är skadat eller har bara hämtats delvis; försök hämta det igen. (Detalj: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Eller så hämtar RustyTree den officiella portabla rustyfiles från GitHub (cirka {size}) till en egen mapp och använder den bara för förhandsvisning. Inget installeras.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Förhandsvisningen använder en kopia av rustyfiles som hämtades för den. Stäng RustyTree och ta bort den här mappen för att ta bort den:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Förhandsvisningen använder en kopia av rustyfiles som hämtades för den. Stäng RustyTree och ta bort den här mappen för att ta bort den:",
+ "Remove from the list": "Ta bort från listan",
+ "Drag things here to collect them for the Recycle Bin": "Dra objekt hit för att samla dem till Papperskorgen",
+ "Collect for the Recycle Bin": "Samla till Papperskorgen"
 }

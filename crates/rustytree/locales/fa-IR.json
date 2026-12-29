@@ -237,5 +237,8 @@
  "couldn't connect to the server": "اتصال به سرور ممکن نبود",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "بایگانی آسیب دیده یا فقط بخشی از آن دانلود شده است؛ دوباره دانلودش کنید. (جزئیات: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "یا RustyTree نسخهٔ رسمی قابل‌حمل rustyfiles را از GitHub (حدود {size}) در پوشه‌ای از خودش دانلود می‌کند و فقط برای پیش‌نمایش به کار می‌برد. چیزی نصب نمی‌شود.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "پیش‌نمایش از نسخه‌ای از rustyfiles استفاده می‌کند که برای آن دانلود شده است. برای حذف آن، RustyTree را ببندید و این پوشه را پاک کنید:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "پیش‌نمایش از نسخه‌ای از rustyfiles استفاده می‌کند که برای آن دانلود شده است. برای حذف آن، RustyTree را ببندید و این پوشه را پاک کنید:",
+ "Remove from the list": "حذف از فهرست",
+ "Drag things here to collect them for the Recycle Bin": "موارد را به اینجا بکشید تا برای سطل بازیافت جمع شوند",
+ "Collect for the Recycle Bin": "جمع‌آوری برای سطل بازیافت"
 }

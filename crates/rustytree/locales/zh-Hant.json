@@ -237,5 +237,8 @@
  "couldn't connect to the server": "無法連線到伺服器",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "壓縮檔已損毀或只下載了一部分;請重新下載。(詳細資訊:{what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "或者由 RustyTree 從 GitHub 下載官方可攜版 rustyfiles(約 {size})到自己的資料夾,僅用於預覽。不會安裝任何內容。",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "預覽使用為其下載的 rustyfiles 複本。若要移除,請關閉 RustyTree 並刪除此資料夾:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "預覽使用為其下載的 rustyfiles 複本。若要移除,請關閉 RustyTree 並刪除此資料夾:",
+ "Remove from the list": "從清單移除",
+ "Drag things here to collect them for the Recycle Bin": "將項目拖曳到此處,收集起來準備放入資源回收筒",
+ "Collect for the Recycle Bin": "收集到資源回收筒清單"
 }

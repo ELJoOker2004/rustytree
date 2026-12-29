@@ -237,5 +237,8 @@
  "couldn't connect to the server": "nuk u lidh dot me serverin",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arkivi është i dëmtuar ose është shkarkuar vetëm pjesërisht; provo ta shkarkosh sërish. (Detaje: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Ose RustyTree shkarkon rustyfiles zyrtar portativ nga GitHub (rreth {size}) në një dosje të vetën dhe e përdor vetëm për pamjen paraprake. Asgjë nuk instalohet.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Pamja paraprake përdor një kopje të rustyfiles që u shkarkua për të. Për ta hequr, mbyllni RustyTree dhe fshini këtë dosje:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Pamja paraprake përdor një kopje të rustyfiles që u shkarkua për të. Për ta hequr, mbyllni RustyTree dhe fshini këtë dosje:",
+ "Remove from the list": "Hiqe nga lista",
+ "Drag things here to collect them for the Recycle Bin": "Tërhiqni elemente këtu për t'i mbledhur për Koshin",
+ "Collect for the Recycle Bin": "Mblidh për Koshin"
 }

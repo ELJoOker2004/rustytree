@@ -237,5 +237,8 @@
  "couldn't connect to the server": "nepavyko prisijungti prie serverio",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Archyvas sugadintas arba atsisiųstas tik iš dalies; pabandykite atsisiųsti dar kartą. (Smulkiau: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Arba RustyTree atsisiųs oficialią nešiojamąją rustyfiles versiją iš GitHub (apie {size}) į savo aplanką ir naudos ją tik peržiūrai. Niekas neįdiegiama.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Peržiūra naudoja jai atsisiųstą rustyfiles kopiją. Norėdami ją pašalinti, uždarykite RustyTree ir ištrinkite šį aplanką:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Peržiūra naudoja jai atsisiųstą rustyfiles kopiją. Norėdami ją pašalinti, uždarykite RustyTree ir ištrinkite šį aplanką:",
+ "Remove from the list": "Pašalinti iš sąrašo",
+ "Drag things here to collect them for the Recycle Bin": "Vilkite elementus čia, kad surinktumėte juos Šiukšlinei",
+ "Collect for the Recycle Bin": "Surinkti Šiukšlinei"
 }

@@ -237,5 +237,8 @@
  "couldn't connect to the server": "couldn't connect to the server",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:",
+ "Remove from the list": "Remove from the list",
+ "Drag things here to collect them for the Recycle Bin": "Drag things here to collect them for the Recycle Bin",
+ "Collect for the Recycle Bin": "Collect for the Recycle Bin"
 }

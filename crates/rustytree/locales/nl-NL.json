@@ -237,5 +237,8 @@
  "couldn't connect to the server": "kan geen verbinding maken met de server",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Het archief is beschadigd of slechts gedeeltelijk gedownload; probeer het opnieuw te downloaden. (Details: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Of RustyTree downloadt de officiële draagbare rustyfiles van GitHub (ongeveer {size}) naar een eigen map en gebruikt die alleen voor het voorbeeld. Er wordt niets geïnstalleerd.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Het voorbeeld gebruikt een kopie van rustyfiles die ervoor is gedownload. Sluit RustyTree en verwijder deze map om die te verwijderen:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Het voorbeeld gebruikt een kopie van rustyfiles die ervoor is gedownload. Sluit RustyTree en verwijder deze map om die te verwijderen:",
+ "Remove from the list": "Uit de lijst verwijderen",
+ "Drag things here to collect them for the Recycle Bin": "Sleep items hierheen om ze te verzamelen voor de Prullenbak",
+ "Collect for the Recycle Bin": "Verzamelen voor de Prullenbak"
 }

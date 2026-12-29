@@ -237,5 +237,8 @@
  "couldn't connect to the server": "nie można połączyć się z serwerem",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Archiwum jest uszkodzone albo pobrane tylko częściowo; spróbuj pobrać je ponownie. (Szczegóły: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Albo RustyTree pobierze oficjalną przenośną wersję rustyfiles z GitHuba (około {size}) do własnego folderu i użyje jej tylko do podglądu. Nic nie zostanie zainstalowane.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Podgląd używa kopii rustyfiles pobranej specjalnie do niego. Aby ją usunąć, zamknij RustyTree i skasuj ten folder:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Podgląd używa kopii rustyfiles pobranej specjalnie do niego. Aby ją usunąć, zamknij RustyTree i skasuj ten folder:",
+ "Remove from the list": "Usuń z listy",
+ "Drag things here to collect them for the Recycle Bin": "Przeciągnij tu rzeczy, aby zebrać je do Kosza",
+ "Collect for the Recycle Bin": "Zbierz do Kosza"
 }

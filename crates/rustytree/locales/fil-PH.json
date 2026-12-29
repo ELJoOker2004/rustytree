@@ -237,5 +237,8 @@
  "couldn't connect to the server": "hindi makakonekta sa server",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Sira ang archive o kalahati lang ang na-download; subukang i-download muli. (Detalye: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "O ida-download ng RustyTree ang opisyal na portable na rustyfiles mula sa GitHub (mga {size}) sa sarili nitong folder at gagamitin lang ito para sa preview. Walang ini-install.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Gumagamit ang preview ng kopya ng rustyfiles na na-download para dito. Para alisin ito, isara ang RustyTree at burahin ang folder na ito:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Gumagamit ang preview ng kopya ng rustyfiles na na-download para dito. Para alisin ito, isara ang RustyTree at burahin ang folder na ito:",
+ "Remove from the list": "Alisin sa listahan",
+ "Drag things here to collect them for the Recycle Bin": "I-drag dito ang mga item para tipunin ang mga ito para sa Recycle Bin",
+ "Collect for the Recycle Bin": "Tipunin para sa Recycle Bin"
 }

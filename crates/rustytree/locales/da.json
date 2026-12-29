@@ -237,5 +237,8 @@
  "couldn't connect to the server": "kunne ikke oprette forbindelse til serveren",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arkivet er beskadiget eller kun delvist hentet; prøv at hente det igen. (Detalje: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Eller RustyTree henter den officielle bærbare rustyfiles fra GitHub (ca. {size}) til sin egen mappe og bruger den kun til forhåndsvisning. Intet installeres.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Forhåndsvisningen bruger en kopi af rustyfiles, der blev hentet til den. Luk RustyTree, og slet denne mappe for at fjerne den:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Forhåndsvisningen bruger en kopi af rustyfiles, der blev hentet til den. Luk RustyTree, og slet denne mappe for at fjerne den:",
+ "Remove from the list": "Fjern fra listen",
+ "Drag things here to collect them for the Recycle Bin": "Træk elementer hertil for at samle dem til Papirkurven",
+ "Collect for the Recycle Bin": "Saml til Papirkurven"
 }

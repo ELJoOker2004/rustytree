@@ -22,6 +22,7 @@ use rustytree_scan::watch::Watch;
 use rustytree_scan::{Filter, Kind, Method, NodeId, Options, Outcome, Scan, State, Tree};
 
 use crate::age::Age;
+use crate::basket::{self, Basket};
 use crate::copies::{self, Copies, Line, Moving};
 use crate::fetch::{self, Bad, Fetch};
 use crate::flow::{Drawn, Flow};
@@ -131,6 +132,11 @@ enum Over {
     Problem(SharedString),
     /// Whether the preview is fetched, because no rustyfiles is here.
     GetPreview,
+    /// What was collected for the bin, with a way to take it out again.
+    Basket,
+    /// It is being looked at whether the bin takes all of that, and then whether it goes.
+    CheckBasket,
+    DeleteBasket(Rc<GoingBasket>),
     /// What is in Windows' bin, and the way to empty it.
     Bin,
     /// Whether the bin of a drive, or of all, is emptied; `true`: asked again, because something else is in it now.
@@ -149,6 +155,12 @@ struct Going {
     size: u64,
     /// So many more of them the filter hides; they stay.
     hidden: u64,
+}
+
+/// What was collected and a question is about: exactly this goes.
+struct GoingBasket {
+    names: Vec<String>,
+    files: Vec<(NodeId, Checked)>,
 }
 
 /// Older versions a question is about: exactly these go.
@@ -297,6 +309,31 @@ enum GroupDo {
 }
 
 struct Nothing;
+
+/// An entry on its way to what is collected; `in_list`: from a list on the right.
+struct Carried {
+    node: NodeId,
+    alone: bool,
+    in_list: bool,
+}
+
+/// Let go so near to where it was taken, it was a click with an unsteady hand.
+const STEADY: f64 = 8.;
+
+/// What the pointer carries.
+struct Ghost {
+    what: String,
+    /// Where in the line, or on the map, it was taken: this is drawn from there on.
+    offset: Point<Pixels>,
+    look: Option<Look>,
+}
+impl Render for Ghost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let Some(l) = &self.look else { return div() };
+        div().pl(self.offset.x + px(14.)).pt(self.offset.y + px(10.)).child(h_flex().max_w(px(320.)).px(px(10.)).py(px(5.)).gap(px(8.)).rounded(px(6.)).bg(l.card).border_1().border_color(l.border)
+            .text_color(l.ink).text_size(px(13. * l.text)).child(Icon::new(I::Trash).size(px(14.)).text_color(l.accent)).child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(self.what.clone())))
+    }
+}
 impl Render for Nothing {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
@@ -385,6 +422,12 @@ pub struct View {
     fetching: Option<Arc<Fetch>>,
     /// Where the copy lies that was fetched for it, if there is one.
     fetched: Option<PathBuf>,
+    /// What was collected for the bin.
+    basket: Basket,
+    /// The same while "Scan again" runs.
+    basket_before: Option<basket::Noted>,
+    /// Where the entry was taken that the pointer carries.
+    carrying: Option<Point<Pixels>>,
     /// When the Space was pressed that opened the preview, while it is held.
     space_hold: Option<std::time::Instant>,
     /// The chosen file is meant itself, not the numbered ones it stands for; the same for the one under the pointer.
@@ -563,6 +606,9 @@ impl View {
             preview,
             fetching: None,
             fetched: None,
+            basket: Basket::default(),
+            basket_before: None,
+            carrying: None,
             space_hold: None,
             hover: None,
             pointer: Point::default(),
@@ -869,6 +915,7 @@ impl View {
         (self.view, self.selected, self.hover, self.seek, self.over) = (0, None, None, None, None);
         (self.over_files, self.chosen_files) = (None, None);
         self.history.clear();
+        (self.basket, self.basket_before) = (Basket::default(), None);
         self.loose = None;
         self.open = HashSet::from([0]);
         self.open_files.clear();
@@ -911,6 +958,9 @@ impl View {
                                 v.outcome = Some(r.map(|r| r.1).map_err(|e| e.to_string()));
                                 v.find_older(cx);
                                 v.copies_come_back(cx);
+                                if let (Some(noted), Some(t)) = (v.basket_before.take(), &v.tree) {
+                                    v.basket = noted.find(t);
+                                }
                                 v.ask(cx);
                                 cx.notify();
                             }
@@ -941,8 +991,9 @@ impl View {
             cx.background_spawn(async move { _ = write.set(found.write_down(&tree)) }).detach();
             Some(noted)
         });
+        let basket = self.basket_before.take().or_else(|| self.tree.as_ref().filter(|_| !self.basket.is_empty()).map(|t| self.basket.write_down(t)));
         self.start(r, cx);
-        (self.older_before, self.copies_before) = (before, copies);
+        (self.older_before, self.copies_before, self.basket_before) = (before, copies, basket);
     }
 
     /// After "Scan again" the copies found before it are listed again with their marks, as far as the files are still the same. Nothing is
@@ -1212,6 +1263,7 @@ impl View {
                     v.over_files = v.over_files.and_then(|n| same.of_itself(n));
                     v.chosen_files = v.chosen_files.and_then(|n| same.of_itself(n));
                     v.loose = v.loose.filter(|_| same.of(v.view).is_some());
+                    v.basket.move_to(|n| same.of_itself(n));
                     drop(same);
                     v.seek = None;
                     (v.view, v.open, v.open_files, v.history, v.numbered) = (ask.view, ask.open, ask.open_files, history, ask.numbered);
@@ -1241,7 +1293,7 @@ impl View {
 
     /// Nothing may move while a question is open, a menu names a file, or something is on its way to the bin.
     fn may_refresh(&self) -> bool {
-        self.over.is_none() && !self.is_choosing_older() && !self.deleting && self.copies.moving.is_none() && !self.asking && self.scan.is_none() && matches!(self.copies.state, copies::State::Before)
+        self.over.is_none() && self.carrying.is_none() && !self.is_choosing_older() && !self.deleting && self.copies.moving.is_none() && !self.asking && self.scan.is_none() && matches!(self.copies.state, copies::State::Before)
     }
 
     /// The map's tiles as they are drawn at this moment.
@@ -1846,6 +1898,115 @@ impl View {
         self.send_off(g.files.clone(), copies::move_each, cx);
     }
 
+    // ---- collected for the bin
+
+    fn name_of(&self, n: NodeId, alone: bool) -> String {
+        match &self.tree {
+            Some(t) if n != 0 => self.model.name(t, n, alone).replace(char::is_control, " "),
+            _ => self.root_name(),
+        }
+    }
+
+    /// The size of an entry as the window shows it.
+    fn seen_size(&self, t: &Tree, n: NodeId, alone: bool) -> u64 {
+        self.model.pile(n, alone).map_or_else(|| t.total(n, &self.model.totals), |p| p.total).size
+    }
+
+    /// Something that can be carried to the strip.
+    fn carries(&self, d: Stateful<Div>, node: NodeId, alone: bool, in_list: bool, cx: &Context<Self>) -> Stateful<Div> {
+        let this = cx.entity().downgrade();
+        d.on_drag(Carried { node, alone, in_list }, move |c, offset, window, cx| {
+            let at = window.mouse_position();
+            let ghost = this.update(cx, |v, cx| {
+                v.carrying = Some(at);
+                cx.notify();
+                let size = v.tree.as_ref().map_or(0, |t| v.seen_size(t, c.node, c.alone));
+                Ghost { what: format!("{} · {}", v.name_of(c.node, c.alone), text::size(size)), offset, look: Some(v.look.clone()) }
+            });
+            cx.new(|_| ghost.unwrap_or_else(|_| Ghost { what: String::new(), offset, look: None }))
+        })
+    }
+
+    /// Why this cannot be collected. (While other things are on their way to the bin it can.)
+    fn why_not_collect(&self, n: NodeId) -> Option<String> {
+        let t = self.tree.as_ref()?;
+        if self.admin {
+            Some(No::Admin.why())
+        } else if self.scan.is_some() {
+            Some(say("Scanning files…").into())
+        } else if t.is_gone(n) {
+            Some(No::Changed.why())
+        } else {
+            recycle::kept(&t.path(n)).map(|no| no.why()).or_else(|| (n == 0).then(|| say("Not available for these items").into()))
+        }
+    }
+
+    /// Puts it to what is collected; where that cannot be, it says why.
+    fn collect(&mut self, n: NodeId, alone: bool, cx: &mut Context<Self>) {
+        self.over = None;
+        let Some(t) = self.tree.clone() else { return };
+        let name = self.name_of(n, alone);
+        if let Some(why) = self.why_not_collect(n) {
+            self.over = Some(Over::Problem(format!("{name}\n{why}").into()));
+        } else {
+            let files = match self.model.pile(n, alone) {
+                Some(p) => p.files.iter().map(|&f| (f, t.total(f, &self.model.totals).size)).collect(),
+                // (with what the filter hides in it: the question says so before anything goes)
+                None => vec![(n, t.total(n, &self.model.totals).size + self.hidden_in(n).map_or(0, |h| h.1))],
+            };
+            self.basket.add(&t, basket::Item { name, files });
+        }
+        cx.notify();
+    }
+
+    /// It was let go somewhere else than on the strip: nothing, or the click it was meant as.
+    fn let_go(&mut self, c: &Carried, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let was_click = self.carrying.take().is_some_and(|from| (at - from).magnitude() < STEADY);
+        if was_click && self.age.takes_clicks() {
+            if c.in_list {
+                self.pick(c.node, c.alone, cx);
+            } else if !(self.hover_map && (self.show_in_copies(c.node, cx) || self.show_in_older(c.node, cx))) {
+                self.reveal(c.node, c.alone, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Looks whether the bin takes all that was collected, and then asks once.
+    fn ask_delete_basket(&mut self, cx: &mut Context<Self>) {
+        let Some(t) = self.tree.clone().filter(|_| self.may_delete()) else { return };
+        self.basket.drop_gone(&t);
+        if self.basket.is_empty() {
+            self.over = None;
+            return cx.notify();
+        }
+        if let Some((n, (files, size))) = self.basket.entries().find_map(|n| Some((n, self.hidden_in(n)?))) {
+            self.over = Some(Over::Hidden(n, files, size));
+            return cx.notify();
+        }
+        self.over = Some(Over::CheckBasket);
+        let (nodes, names, asked) = (self.basket.entries().collect::<Vec<_>>(), self.basket.items.iter().map(|i| i.name.clone()).collect(), self.age.now());
+        cx.spawn(async move |this, cx| {
+            let r = cx.background_spawn(async move {
+                let files: Vec<_> = nodes.iter().map(|&n| (t.path(n), t.file_id(n), t.is_dir(n))).collect();
+                match recycle::check_all(&files) {
+                    Ok(c) => Ok(GoingBasket { names, files: nodes.into_iter().zip(c).collect() }),
+                    Err((i, no)) => Err((t.name(nodes[i]).replace(char::is_control, " "), no)),
+                }
+            }).await;
+            let _ = this.update(cx, |v, cx| {
+                if v.age.takes_answer(asked) && matches!(v.over, Some(Over::CheckBasket)) {
+                    v.over = Some(match r {
+                        Ok(g) => Over::DeleteBasket(Rc::new(g)),
+                        Err((name, no)) => Over::Problem(format!("{name}\n{}", no.words()).into()),
+                    });
+                    cx.notify();
+                }
+            });
+        }).detach();
+        cx.notify();
+    }
+
     /// Moves what a question was about, off the interface thread, and then takes it out of the window.
     fn send_off(&mut self, list: Vec<(NodeId, Checked)>, send: impl FnOnce(&[(NodeId, Checked)], &Moving) -> copies::Moved + Send + 'static, cx: &mut Context<Self>) {
         let Some(tree) = self.tree.clone().filter(|_| self.may_delete()) else { return };
@@ -1900,6 +2061,7 @@ impl View {
         if same_scan {
             let place = self.place_in_list();
             self.copies.drop_gone(t);
+            self.basket.drop_gone(t);
             self.older.drop_gone(t);
             self.lay_older();
             self.stay_in_list(place);
@@ -2028,6 +2190,7 @@ impl View {
                     if v.number == number {
                         v.find_older(cx);
                         v.copies.drop_gone(&t);
+                        v.basket.drop_gone(&t);
                         if v.within(v.view, n) {
                             (v.view, v.loose) = (t.parent(n).unwrap_or(0), None);
                         }
@@ -2785,6 +2948,11 @@ impl View {
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
+        // (what is carried goes nowhere)
+        if k.key == "escape" && self.carrying.take().is_some() {
+            cx.stop_active_drag(window);
+            return cx.notify();
+        }
         // (Esc closes the preview first, also when this window has the keyboard)
         if k.key == "escape" && self.over.is_none() && self.preview.shown().is_some() {
             self.preview.close();
@@ -3162,7 +3330,7 @@ impl View {
                 Column::Date => d.text_color(l.ink3).child(text::date(t.mtime)),
             }
         };
-        h_flex().id(("row", i)).relative().w_full().h(self.px(ROW)).pl(px(8. + 18. * (r.depth.min(24)) as f32)).pr(px(12.)).rounded(px(5.))
+        let row = h_flex().id(("row", i)).relative().w_full().h(self.px(ROW)).pl(px(8. + 18. * (r.depth.min(24)) as f32)).pr(px(12.)).rounded(px(5.))
             .when(selected, |d| d.bg(l.selection).child(at_start(div().absolute(), px(0.)).top(self.px(7.)).bottom(self.px(7.)).w(px(3.)).rounded_full().bg(l.accent)))
             .when(lit && !selected, |d| d.bg(l.hover)).hover(|s| s.bg(l.hover))
             .child(div().id(("twist", i)).w(px(20.)).h_full().flex().items_center().justify_center().flex_shrink_0().when(dir || r.files || r.pile, |d| {
@@ -3211,7 +3379,8 @@ impl View {
             }))
             .when(!r.files, |d| d.on_mouse_down(MouseButton::Right, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
                 v.open_menu(r.node, !r.pile, e.position, false, cx);
-            })))
+            })));
+        if r.files { row } else { self.carries(row, r.node, !r.pile, false, cx) }
     }
 
     fn tree(&self, width: f32, cx: &mut Context<Self>) -> Div {
@@ -3364,7 +3533,7 @@ impl View {
                 }
             }).absolute().size_full()
         });
-        holder.child(div().id("map").relative().size_full().overflow_hidden().child(probe)
+        let map = div().id("map").relative().size_full().overflow_hidden().child(probe)
             .child(tiles)
             .when(self.is_bare(), |d| d.child(div().absolute().size_full().flex().items_center().justify_center().child(div().max_w(self.px(360.)).text_center().text_color(l.ink2)
                 .child(say("Nothing here takes up space on the disk. Choose “{name}” to see the map.").replace("{name}", say("Size"))))))
@@ -3378,10 +3547,10 @@ impl View {
             .children(above.iter().filter(|k| Some(**k) != pointed).filter_map(|k| frame(Some(k.0), k.1, false, of_group)).map(|d| d.bg(white.opacity(0.14))).collect::<Vec<_>>())
             .children(together(self.chosen_files.filter(|_| self.selected.is_none()), chosen, 0.))
             .children(together(self.over_files, white, 0.14))
-            .children(self.map_tip(&tree))
+            .children(self.map_tip(&tree).filter(|_| self.carrying.is_none()))
             .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, _, cx| {
                 // (Windows sends one also when nothing moved)
-                if !v.hover_map || v.pointer != e.position {
+                if v.carrying.is_none() && (!v.hover_map || v.pointer != e.position) {
                     v.point(e.position);
                     cx.notify();
                 }
@@ -3406,7 +3575,12 @@ impl View {
             .on_mouse_down(MouseButton::Right, cx.listener(|v, e: &MouseDownEvent, _, cx| {
                 let Some(n) = v.taken(e.position) else { return };
                 v.open_menu(n, false, e.position, true, cx);
-            })))
+            }));
+        // (what is lit; the block of small files stands for no entry of its own)
+        holder.child(match self.lit().filter(|k| !k.1) {
+            Some((n, _)) => self.carries(map, n, false, false, cx),
+            None => map,
+        })
     }
 
     /// For what somebody should look at.
@@ -3533,7 +3707,7 @@ impl View {
                 // (from the scanned folder on: what lies before it is the same in every row)
                 let folder = tree.parent(n).map(|p| tree.path(p)).map(|p| p.strip_prefix(tree.root()).unwrap_or(&p).to_string_lossy().into_owned()).unwrap_or_default();
                 let cut = |d: Div| d.flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap();
-                Some(h_flex().id(("big", i)).w_full().h(v.px(ROW)).px(px(12.)).gap(px(10.)).rounded(px(5.)).hover(|s| s.bg(l.hover)).when(v.is_lit_line(&tree, &lit, n), |d| d.bg(l.hover)).when(v.selected == Some(n), |d| d.bg(l.selection))
+                let row = h_flex().id(("big", i)).w_full().h(v.px(ROW)).px(px(12.)).gap(px(10.)).rounded(px(5.)).hover(|s| s.bg(l.hover)).when(v.is_lit_line(&tree, &lit, n), |d| d.bg(l.hover)).when(v.selected == Some(n), |d| d.bg(l.selection))
                     .on_hover(cx.listener(move |v, on: &bool, _, cx| v.point_at(n, false, *on, cx)))
                     .child(div().size(px(10.)).flex_shrink_0().rounded(px(3.)).bg(v.settings.color(tree.kind(n))))
                     .child(match m.pile(n, false) {
@@ -3547,7 +3721,8 @@ impl View {
                     .on_mouse_down(MouseButton::Right, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
                         v.open_menu(n, false, e.position, true, cx);
                         v.in_list = true;
-                    })))
+                    }));
+                Some(v.carries(row, n, false, true, cx))
             }).collect::<Vec<_>>()
         })).size_full().px(px(4.)).track_scroll(&self.list);
         v_flex().flex_1().min_h_0().child(head).child(div().relative().flex_1().min_h_0().py(px(4.)).child(list).child(Scrollbar::list("list-bar", &self.list, ScrollbarMode::Scrolling)))
@@ -3833,6 +4008,7 @@ impl View {
         };
         let why: Option<fn() -> &'static str> = if c.kept { Some(needed) } else { c.in_run.then_some(|| say("A frame of a numbered sequence: it stays, or the sequence would have a gap.")) };
         let tick = self.tick("tick", at, why, on.into(), cx);
+        let row = self.carries(row, n, true, true, cx);
         Some(row.child(div().w(self.inset()).flex_shrink_0()).when(self.is_lit_line(tree, lit, n), |d| d.bg(l.hover)).when(self.selected == Some(n) && !self.at_head(), |d| d.bg(l.selection))
             .when(!self.admin, |d| d.child(tick))
             .child(cut(div()).child(clean(name)))
@@ -3968,7 +4144,7 @@ impl View {
                 let (n, alone) = (*p.ids.first()?, p.ids.len() == 1);
                 let icon = if alone { kind_icon(tree.kind(n)) } else { I::Files };
                 let whole = if p.place.is_empty() { p.name.clone() } else { format!("{}\\{}", p.place, p.name) };
-                return Some(row.rounded(px(5.)).hover(|s| s.bg(l.hover)).when(self.is_lit_line(tree, lit, n), |d| d.bg(l.hover)).on_hover(cx.listener(move |v, on: &bool, _, cx| v.point_at(n, alone, *on, cx))).when(self.selected == Some(n), |d| d.bg(l.selection))
+                return Some(self.carries(row, n, alone, true, cx).rounded(px(5.)).hover(|s| s.bg(l.hover)).when(self.is_lit_line(tree, lit, n), |d| d.bg(l.hover)).on_hover(cx.listener(move |v, on: &bool, _, cx| v.point_at(n, alone, *on, cx))).when(self.selected == Some(n), |d| d.bg(l.selection))
                     .child(div().w(self.inset_inside()).flex_shrink_0()).child(Icon::new(icon).size(self.px(14.)).text_color(l.ink3))
                     .child(cut(div()).text_color(l.ink2).child(clean(&p.name))).child(cut(div()).flex_1().text_color(l.ink3).child(clean(&p.place)))
                     .child(div().min_w(self.px(58.)).flex_shrink_0().text_right().text_color(l.ink2).child(text::size(p.size)))
@@ -3992,7 +4168,7 @@ impl View {
             0 => group.versions.first().is_some_and(|f| f.number == v.number).then(|| say("newest")),
             _ => (!on).then(|| say("stays")),
         };
-        Some(row.rounded(px(5.)).hover(|s| s.bg(l.hover)).when(self.is_lit_line(tree, lit, n), |d| d.bg(l.hover)).on_hover(cx.listener(move |v, on: &bool, _, cx| v.point_at(n, alone, *on, cx))).when(self.selected == Some(n) && !self.at_head(), |d| d.bg(l.selection))
+        Some(self.carries(row, n, alone, true, cx).rounded(px(5.)).hover(|s| s.bg(l.hover)).when(self.is_lit_line(tree, lit, n), |d| d.bg(l.hover)).on_hover(cx.listener(move |v, on: &bool, _, cx| v.point_at(n, alone, *on, cx))).when(self.selected == Some(n) && !self.at_head(), |d| d.bg(l.selection))
             // (the arrow of a folder has its place in front of the box, where the lines are set in)
             .child(h_flex().w(self.inset()).h_full().flex_shrink_0().justify_end().children(self.older.contents(g, i).map(|_| {
                 let open = self.older.is_unfolded(g, i);
@@ -4164,11 +4340,70 @@ impl View {
     fn strip(&self, cx: &Context<Self>) -> Div {
         let l = &self.look;
         let left = match (&self.copies.moving, &self.fetching) {
+            // (it says where to let go)
+            _ if self.carrying.is_some() => h_flex().flex_1().min_w_0().gap(px(12.)).text_color(l.accent).child(Icon::new(I::Trash).size(self.px(16.)).text_color(l.accent))
+                .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(say("Drag things here to collect them for the Recycle Bin"))),
             (Some(m), _) => self.on_its_way(m, cx),
             (None, Some(f)) => self.on_the_net(f, cx),
             (None, None) => self.chosen(cx),
         };
-        h_flex().flex_shrink_0().h(self.px(44.)).px(px(12.)).gap(px(12.)).border_t_1().border_color(l.divider).bg(l.content).child(left).child(self.bin_button(cx))
+        h_flex().flex_shrink_0().h(self.px(44.)).px(px(12.)).gap(px(12.)).border_t_1().border_color(if self.carrying.is_some() { l.accent } else { l.divider }).bg(l.content)
+            .drag_over::<Carried>({
+                let lit = l.selection;
+                move |s, _, _, _| s.bg(lit)
+            })
+            .on_drop(cx.listener(|v, c: &Carried, _, cx| {
+                (v.carrying, v.hover, v.hover_map) = (None, None, false);
+                v.collect(c.node, c.alone, cx);
+            }))
+            .child(left).when(!self.basket.is_empty(), |d| d.child(self.basket_button(cx))).child(self.bin_button(cx))
+    }
+
+    /// How much was collected; a click shows what.
+    fn basket_button(&self, cx: &Context<Self>) -> Stateful<Div> {
+        let l = &self.look;
+        self.button("basket", Some(I::Inbox), text::items(self.basket.items.len() as u64), true).border_1().border_color(l.accent)
+            .child(div().text_color(l.ink3).child(text::size(self.basket.size()))).child(Icon::new(I::ChevronUp).size(px(13.)).text_color(l.ink3))
+            .on_click(cx.listener(|v, _, _, cx| {
+                v.over = Some(Over::Basket);
+                cx.notify();
+            }))
+    }
+
+    /// What was collected, line by line, and the one step that moves it all.
+    fn collected(&self, cx: &Context<Self>) -> Div {
+        let l = &self.look;
+        let can = self.may_delete();
+        // (as many as anybody reads; the sum is that of all)
+        let rows = self.basket.items.iter().enumerate().take(300).map(|(i, item)| {
+            let path = self.tree.as_ref().map(|t| t.path(item.files[0].0)).map(|p| if item.files.len() > 1 { p.with_file_name(&item.name) } else { p }).unwrap_or_default();
+            h_flex().id(("kept", i)).w_full().flex_shrink_0().h(self.px(30.)).pl(px(10.)).pr(px(4.)).gap(px(10.)).rounded(px(5.)).hover(|s| s.bg(l.hover))
+                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(item.name.clone()))
+                .child(div().flex_shrink_0().text_color(l.ink2).child(text::size(item.size())))
+                .tooltip(Self::tip(path.to_string_lossy().replace(char::is_control, " ")))
+                .child(div().id(("kept-out", i)).size(self.px(24.)).flex_shrink_0().flex().items_center().justify_center().rounded(px(5.)).hover(|s| s.bg(l.selection)).tooltip(Self::tip(say("Remove from the list")))
+                    .child(Icon::new(I::X).size(self.px(14.)).text_color(l.ink2)).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
+                        // (the second click of a double one would take out the next line)
+                        if e.click_count() == 1 && i < v.basket.items.len() {
+                            v.basket.items.remove(i);
+                            if v.basket.is_empty() {
+                                v.over = None;
+                            }
+                        }
+                        cx.notify();
+                    })))
+        });
+        self.panel().p(px(6.)).w(self.px(470.)).child(h_flex().px(px(10.)).pt(px(8.)).pb(px(4.)).justify_between().text_color(l.ink3).text_size(self.px(12.)).child(say("Collect for the Recycle Bin"))
+                .child(format!("{} · {}", text::items(self.basket.items.len() as u64), text::size(self.basket.size()))))
+            .child(v_flex().id("kept-rows").max_h(self.px(330.)).overflow_y_scroll().children(rows).when(self.basket.items.len() > 300, |d| d.child(div().px(px(10.)).child("…"))))
+            .child(h_flex().pt(px(8.)).pb(px(4.)).px(px(4.)).gap(px(8.)).justify_end()
+                .child(self.button("kept-clear", None, say("Clear"), true).border_1().border_color(l.border).on_click(cx.listener(|v, _, _, cx| {
+                    (v.basket, v.over) = (Basket::default(), None);
+                    cx.notify();
+                })))
+                .child(self.button("kept-go", Some(I::Trash), say("Move to the Recycle Bin"), can).border_1().border_color(if can { l.accent } else { l.divider })
+                    .when_some(self.why_nothing(), |d, why| d.tooltip(Self::tip(why)))
+                    .on_click(cx.listener(|v, e: &ClickEvent, _, cx| if e.click_count() == 1 { v.ask_delete_basket(cx) }))))
     }
 
     /// Windows' bin, with what it holds of the scanned drive.
@@ -4176,7 +4411,7 @@ impl View {
         let l = &self.look;
         let own = self.own_drive().map(|d| self.held_on(&d)).unwrap_or(self.all_bins);
         let name = if self.wide / l.text >= 900. { say("Recycle Bin") } else { "" };
-        self.button("bin", Some(I::Trash), name, true).tooltip(Self::tip(say("Recycle Bin")))
+        self.button("bin", Some(I::Trash), name, true).tooltip(Self::tip(if self.admin { say("Recycle Bin").to_string() } else { format!("{}\n{}", say("Recycle Bin"), say("Drag things here to collect them for the Recycle Bin")) }))
             .child(div().text_color(l.ink3).child(if self.emptying { "…".to_string() } else { text::size(own.size) }))
             .child(Icon::new(I::ChevronUp).size(px(13.)).text_color(l.ink3))
             .on_click(cx.listener(|v, _, _, cx| v.open_bin(cx)))
@@ -4483,6 +4718,7 @@ impl View {
                 None => d.child(line("m-del", I::Trash, say("Move to the Recycle Bin").into()).on_click(cx.listener(move |v, _, _, cx| v.ask_delete(node, alone, cx)))),
                 Some(why) => d.child(self.no_delete(why)),
             }))
+            .when(recycle::DELETING && self.why_not_collect(node).is_none(), |d| d.child(line("m-collect", I::Inbox, say("Collect for the Recycle Bin").into()).on_click(cx.listener(move |v, _, _, cx| v.collect(node, alone, cx)))))
             .when(self.admin, |d| d.child(line("m-normal", I::AppWindow, say("Normal window").into()).on_click(cx.listener(|v, _, _, cx| v.leave_admin(cx)))))
     }
 
@@ -4520,7 +4756,7 @@ impl View {
                 let size = window.viewport_size();
                 let x = at.x.min(size.width - self.px(282.)).max(px(4.));
                 let more = if self.why_not(node).is_some() { 84. } else { 0. };
-                let y = at.y.min(size.height - self.px(252. + more)).max(px(4.));
+                let y = at.y.min(size.height - self.px(284. + more)).max(px(4.));
                 whole.child(held(div().absolute().left(x).top(y)).child(self.menu(node, alone, in_map, cx)))
             }
             Over::Group { group, at } => {
@@ -4627,6 +4863,25 @@ impl View {
                     self.strong_button("g-yes", say("Download")).on_click(cx.listener(|v, e: &ClickEvent, _, cx| if e.click_count() == 1 { v.get_preview(cx) })),
                 ]))),
             Over::Bin => whole.child(held(at_end(div().absolute(), px(12.)).bottom(self.px(76.))).child(self.bin(cx))),
+            Over::Basket => whole.child(held(at_end(div().absolute(), px(12.)).bottom(self.px(76.))).child(self.collected(cx))),
+            Over::CheckBasket => shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), String::new(), vec![self.close("cb-no", say("Cancel"), cx)]))),
+            Over::DeleteBasket(g) => {
+                let (files, size) = g.files.iter().fold((0, 0), |a, (_, c)| (a.0 + if c.dir { c.files } else { 1 }, a.1 + c.size));
+                let mut names: Vec<_> = g.names.iter().take(6).cloned().collect();
+                if g.names.len() > 6 {
+                    names.push("…".into());
+                }
+                let after = say("It can be put back from there. The space is free only once the bin is emptied.");
+                let title = say("Move {items} to the Recycle Bin?").replace("{items}", &text::items(g.names.len() as u64));
+                shade(whole).child(held(div()).child(self.question(title, format!("{}\n{} · {}\n\n{after}", names.join("\n"), text::files(files), text::size(size)), vec![
+                    self.close("db-no", say("Cancel"), cx),
+                    self.strong_button("db-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
+                        if e.click_count() == 1 {
+                            v.send_off(g.files.clone(), copies::move_each, cx);
+                        }
+                    })),
+                ])))
+            }
             Over::EmptyBin(root, h, again) => {
                 let name = |p: &Path| p.to_string_lossy().trim_end_matches('\\').to_string();
                 let which = root.as_deref().map_or_else(|| self.bins.iter().map(|b| name(&b.0)).collect::<Vec<_>>().join(", "), name);
@@ -4717,6 +4972,9 @@ impl Render for View {
                 window.focus(&self.focus, cx);
             }
         }
+        if !cx.has_active_drag() {
+            self.carrying = None;
+        }
         self.preview_follows();
         self.wide = f32::from(window.viewport_size().width);
         // (the language can change)
@@ -4739,6 +4997,7 @@ impl Render for View {
         let mut all = v_flex().size_full().relative().bg(l.window).text_color(l.ink).text_size(self.px(13.)).line_height(relative(1.35))
             .track_focus(&self.focus).on_key_down(cx.listener(|v, e: &KeyDownEvent, window, cx| v.key(e, window, cx)))
             .on_key_up(cx.listener(|v, e: &gpui::KeyUpEvent, _, cx| if e.keystroke.key == "space" { v.space_let_go(cx) }))
+            .on_drop(cx.listener(|v, c: &Carried, window, cx| v.let_go(c, window.mouse_position(), cx)))
             .on_mouse_up(MouseButton::Left, cx.listener(|v, e: &gpui::MouseUpEvent, _, cx| v.sweep_ends(e.position.y, cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|v, e: &gpui::MouseUpEvent, _, cx| v.sweep_ends(e.position.y, cx)))
             // (let go where nobody told this window)

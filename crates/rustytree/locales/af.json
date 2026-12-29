@@ -237,5 +237,8 @@
  "couldn't connect to the server": "kon nie aan die bediener koppel nie",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Die argief is beskadig of slegs gedeeltelik afgelaai; probeer om dit weer af te laai. (Besonderhede: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Of RustyTree laai die amptelike draagbare rustyfiles van GitHub af (omtrent {size}) na sy eie vouer en gebruik dit net vir die voorskou. Niks word geïnstalleer nie.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Die voorskou gebruik 'n kopie van rustyfiles wat daarvoor afgelaai is. Om dit te verwyder, maak RustyTree toe en vee hierdie vouer uit:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Die voorskou gebruik 'n kopie van rustyfiles wat daarvoor afgelaai is. Om dit te verwyder, maak RustyTree toe en vee hierdie vouer uit:",
+ "Remove from the list": "Verwyder uit die lys",
+ "Drag things here to collect them for the Recycle Bin": "Sleep dinge hierheen om hulle vir die Herwinningsdrom te versamel",
+ "Collect for the Recycle Bin": "Versamel vir die Herwinningsdrom"
 }

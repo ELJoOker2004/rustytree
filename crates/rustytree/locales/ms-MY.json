@@ -237,5 +237,8 @@
  "couldn't connect to the server": "tidak dapat menyambung ke pelayan",
  "The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})": "Arkib rosak atau hanya dimuat turun separuh; cuba muat turun semula. (Butiran: {what})",
  "Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.": "Atau RustyTree memuat turun rustyfiles mudah alih rasmi dari GitHub (kira-kira {size}) ke foldernya sendiri dan menggunakannya untuk pratonton sahaja. Tiada apa-apa dipasang.",
- "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Pratonton menggunakan salinan rustyfiles yang dimuat turun untuknya. Untuk mengalih keluarnya, tutup RustyTree dan padam folder ini:"
+ "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Pratonton menggunakan salinan rustyfiles yang dimuat turun untuknya. Untuk mengalih keluarnya, tutup RustyTree dan padam folder ini:",
+ "Remove from the list": "Alih keluar daripada senarai",
+ "Drag things here to collect them for the Recycle Bin": "Seret item ke sini untuk mengumpulkannya bagi Tong Kitar Semula",
+ "Collect for the Recycle Bin": "Kumpul untuk Tong Kitar Semula"
 }
