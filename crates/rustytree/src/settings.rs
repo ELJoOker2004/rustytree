@@ -9,10 +9,45 @@ use serde::{Deserialize, Serialize};
 pub enum Paint {
     /// What a file is.
     Kind,
-    /// How large it is beside the largest one of the scan, green to red.
+    /// How large it is among those on the map, green to red.
     Size,
+    /// How much of its own folder it takes.
+    Share,
     /// How deep it lies.
     Level,
+}
+
+/// Which files of a folder are one tile on the map.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Small {
+    /// Those too small to be hit with the pointer.
+    #[default]
+    Auto,
+    /// Only those too small to be seen.
+    Every,
+    /// All that lie directly in it.
+    One,
+}
+
+/// The smallest tile a file has of its own, on a side: what a target for a pointer needs at least (WCAG 2.2, 2.5.8). In the units of the
+/// window, so it grows with the screen's scale.
+const HIT: f32 = 24.;
+
+impl Small {
+    /// See [`rustytree_scan::map::Look::join`].
+    pub fn join(self) -> f32 {
+        match self {
+            Small::Auto => HIT,
+            Small::Every => 0.,
+            Small::One => f32::INFINITY,
+        }
+    }
+}
+
+/// One that this version does not know is the usual one, and the other settings are kept.
+fn known_paint<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Paint, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(v).unwrap_or(Settings::default().paint))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -47,12 +82,18 @@ impl By {
 #[serde(default)]
 pub struct Settings {
     pub tree_right: bool,
-    /// The tree's part of the window.
+    /// The tree's part of the window, in every view; 0 until its edge is dragged.
     pub split: f32,
+    /// The part of the space beside the tree that the list next to the map has, and the map's part of the height above a list; 0 until the
+    /// edge is dragged.
+    pub list_part: f32,
+    pub map_part: f32,
     pub sort: Column,
     pub descending: bool,
     pub by: By,
+    #[serde(deserialize_with = "known_paint")]
     pub paint: Paint,
+    pub small_files: Small,
     /// The files alone, without the folders around them.
     pub flat: bool,
     pub names: bool,
@@ -81,14 +122,16 @@ pub struct Settings {
     pub copies_from: u32,
     /// So many of the newest versions of a thing stay.
     pub keep_newest: u32,
-    /// The list last looked at under "Clean up" was that of the older versions.
-    pub older_last: bool,
+    /// The list last looked at under "Clean up" was that of the duplicates.
+    pub copies_last: bool,
     /// By rustyfiles' code; empty: as rustyfiles has it, else as Windows.
     pub language: String,
     pub recent: Vec<PathBuf>,
     pub window: Option<[f32; 4]>,
     /// The question about the menu of folders was answered: it comes once.
     pub menu_asked: bool,
+    /// The version that was started last.
+    pub version: String,
     /// When this was chosen, in milliseconds since 1970: a slow write must not put it over something newer.
     pub at: u64,
 }
@@ -100,11 +143,14 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             tree_right: false,
-            split: 0.5,
+            split: 0.,
+            list_part: 0.,
+            map_part: 0.,
             sort: Column::Size,
             descending: true,
             by: By::Size,
-            paint: Paint::Size,
+            paint: Paint::Level,
+            small_files: Small::Auto,
             flat: false,
             names: true,
             sizes: true,
@@ -114,7 +160,7 @@ impl Default for Settings {
             numbered: true,
             mark: true,
             motion: true,
-            round: 4.,
+            round: 0.,
             gaps: 1.,
             depth: 12,
             share: true,
@@ -126,11 +172,12 @@ impl Default for Settings {
             colors: COLORS.map(String::from),
             copies_from: 1,
             keep_newest: 2,
-            older_last: false,
+            copies_last: false,
             language: String::new(),
             recent: Vec::new(),
             window: None,
             menu_asked: false,
+            version: String::new(),
             at: 0,
         }
     }
@@ -166,7 +213,19 @@ impl Settings {
 
     pub fn parse(text: &str) -> Option<Settings> {
         let mut s: Settings = serde_json::from_str(text).ok()?;
-        s.split = s.split.clamp(0.2, 0.8);
+        // (up to 2612.28 the corners were 4 unless somebody chose, and the file does not say who did: what it says there is no choice)
+        if s.round == 4. && !text.contains("\"copies_last\"") {
+            s.round = Settings::default().round;
+        }
+        // (up to 2612.29 half the window was written down also when nobody had dragged the edge)
+        if s.split <= 0. || s.split == 0.5 && text.contains("\"split_copies\"") {
+            s.split = 0.;
+        } else {
+            s.split = s.split.clamp(0.1, 0.9);
+        }
+        for part in [&mut s.list_part, &mut s.map_part] {
+            *part = if *part > 0. { part.clamp(0.1, 0.9) } else { 0. };
+        }
         s.round = s.round.clamp(0., 12.);
         s.gaps = s.gaps.clamp(0., 3.);
         s.depth = s.depth.clamp(1, 40);
@@ -213,7 +272,7 @@ impl Settings {
     /// The choices of `other`. What is no choice stays: the folders scanned before, the window's place and how it is divided, and
     /// that the first question was answered.
     pub fn choose_as(&mut self, other: Settings) {
-        *self = Settings { recent: std::mem::take(&mut self.recent), split: self.split, window: self.window, menu_asked: self.menu_asked, ..other };
+        *self = Settings { recent: std::mem::take(&mut self.recent), split: self.split, list_part: self.list_part, map_part: self.map_part, window: self.window, menu_asked: self.menu_asked, version: std::mem::take(&mut self.version), ..other };
     }
 
     pub fn remember(&mut self, p: &std::path::Path) {
@@ -242,22 +301,27 @@ mod tests {
     #[test]
     fn a_new_window_shows_folders_coloured_by_size_and_a_saved_choice_stays() {
         let s = Settings::default();
-        assert!(s.by == By::Size && s.paint == Paint::Size && !s.flat);
+        assert!(s.by == By::Size && s.paint == Paint::Level && !s.flat);
+        assert_eq!(Settings::parse(r#"{"paint":"Size"}"#).unwrap().paint, Paint::Size);
         assert_eq!(Settings::parse(r#"{"paint":"Kind"}"#).unwrap().paint, Paint::Kind);
+        let s = Settings::parse(r#"{"paint":"Moon","depth":7}"#).unwrap();
+        assert_eq!((s.paint, s.depth, s.small_files), (Paint::Level, 7, Small::Auto));
+        // (the corners of a file from before are kept when they are not what they all were)
+        assert_eq!([r#"{"round":4}"#, r#"{"round":7}"#, r#"{"round":4,"copies_last":false}"#].map(|t| Settings::parse(t).unwrap().round), [0., 7., 4.]);
     }
 
     #[test]
     fn choices_put_back_leave_the_window_and_the_folders_alone() {
-        let mine = Settings { round: 0., paint: Paint::Level, names: false, ..Default::default() };
+        let mine = Settings { round: 3., paint: Paint::Kind, names: false, ..Default::default() };
         let mut s = mine.clone();
         s.choose_as(Settings::default());
         assert_eq!(s, Settings::default());
         // (moved and scanned meanwhile)
-        (s.split, s.window, s.menu_asked) = (0.3, Some([1., 2., 3., 4.]), true);
+        (s.split, s.list_part, s.map_part, s.window, s.menu_asked) = (0.3, 0.4, 0.6, Some([1., 2., 3., 4.]), true);
         s.remember(std::path::Path::new("C:\\x"));
         let now = s.clone();
         s.choose_as(mine.clone());
-        assert_eq!(s, Settings { split: 0.3, window: now.window, recent: now.recent, menu_asked: true, ..mine });
+        assert_eq!(s, Settings { split: 0.3, list_part: 0.4, map_part: 0.6, window: now.window, recent: now.recent, menu_asked: true, ..mine });
         s.choose_as(Settings::default());
         assert!(s.menu_asked);
     }
@@ -292,7 +356,10 @@ mod tests {
     #[test]
     fn an_older_or_odd_file_still_loads() {
         let s = Settings::parse(r#"{"split":9.0,"depth":0,"tree_right":true,"unknown":1}"#).unwrap();
-        assert!(s.tree_right && s.split == 0.8 && s.depth == 1 && s.sort == Column::Size && s.mark);
+        assert_eq!([r#"{"split":0.5,"split_copies":0.28}"#, r#"{"split":0.5}"#, r#"{"split":0.29,"split_copies":0.28}"#, r#"{"split":0.01}"#].map(|t| Settings::parse(t).unwrap().split), [0., 0.5, 0.29, 0.1]);
+        let parts = |t: &str| Settings::parse(t).map(|s| (s.list_part, s.map_part)).unwrap();
+        assert_eq!((parts("{}"), parts(r#"{"list_part":-1.0,"map_part":7.0}"#), parts(r#"{"list_part":0.3,"map_part":0.5}"#)), ((0., 0.), (0., 0.9), (0.3, 0.5)));
+        assert!(s.tree_right && s.split == 0.9 && s.depth == 1 && s.sort == Column::Size && s.mark);
         assert!(Settings::parse("{").is_none());
         let mut s = Settings::default();
         (0..9).for_each(|i| s.remember(&PathBuf::from(format!("C:\\{}", i % 8))));

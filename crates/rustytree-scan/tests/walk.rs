@@ -182,7 +182,7 @@ fn the_map_draws_what_can_be_seen() {
     let files = map::layout_files(&t, &all, 0, area, Metric::Size, &Look::default());
     let names: Vec<_> = files.iter().map(|x| (t.name(x.node).into_owned(), x.what)).collect();
     assert_eq!(names[..3].iter().map(|n| n.0.as_str()).collect::<Vec<_>>(), ["film.mp4", "other.bin", "side.bin"]);
-    assert!(names[3..].iter().all(|n| n.1 == What::Rest { entries: 500 }) && names.len() <= 4);
+    assert!(names[3..].iter().all(|n| matches!(n.1, What::Rest { entries: 500, .. })) && names.len() <= 4);
     // each knows how deep it lies, also below a folder shown alone
     assert_eq!(files[..3].iter().map(|x| x.depth).collect::<Vec<_>>(), [4, 3, 1]);
     let below = map::layout_files(&t, &all, id(&t, "big/deep"), area, Metric::Size, &Look::default());
@@ -204,6 +204,38 @@ fn the_map_draws_what_can_be_seen() {
     // by number of files the dust is nearly everything
     let by_files = map::layout(&t, &all, 0, area, Metric::Files, &Look::default());
     assert!(by_files[0].node == id(&t, "dust") && by_files[0].rect.area() > area.area() * 0.9);
+}
+
+#[test]
+fn many_small_files_are_one_tile_that_opens() {
+    let d = Temp::new("small");
+    (0..4).for_each(|i| _ = d.file(&format!("big{i}.bin"), 100_000));
+    (0..300).for_each(|i| _ = d.file(&format!("small{i}"), 200 + i));
+    d.file("folder/in.bin", 20_000);
+    d.file("folder/two.bin", 200);
+    let t = scan(&d.0);
+    let all = t.totals();
+    let area = Rect::new(0., 0., 800., 500.);
+    let lay = |join: f32| map::layout(&t, &all, 0, area, Metric::Size, &Look { join, ..Default::default() });
+    let rest = |tiles: &[map::Tile]| tiles.iter().filter_map(|x| match x.what { What::Rest { entries, weight, largest, loose } => Some((entries, weight, t.name(largest).into_owned(), loose, x.rect)), _ => None }).collect::<Vec<_>>();
+    // one by one, as far as they are seen
+    assert!(rest(&lay(0.)).is_empty() && lay(0.).len() > 300);
+    // too small for the pointer: one tile, and the large ones and the folder stay
+    let tiles = lay(24.);
+    let one = rest(&tiles);
+    assert_eq!((one.len(), one[0].0, one[0].1, one[0].2.as_str(), tiles.iter().filter(|x| x.depth == 1).count()), (1, 300, (200..500).sum(), "small299", 6));
+    assert!((one[0].4.area() / area.area() - one[0].1 as f32 / all.root().size as f32).abs() < 0.02);
+    // alone on the map they are told apart again, and nothing else is there
+    let alone = map::layout_loose(&t, &all, 0, one[0].3, area, Metric::Size, &Look { join: 24., ..Default::default() });
+    assert!(alone.len() == 300 && rest(&alone).is_empty() && alone.iter().all(|x| t.name(x.node).starts_with("small") && x.depth == 1));
+    // all files of a folder: the four large ones with them, also the two inside the folder when it is open
+    let all_in_one = rest(&lay(f32::INFINITY));
+    assert_eq!((all_in_one[0].0, all_in_one[0].2.as_str()), (304, "big3.bin"));
+    let alone = map::layout_loose(&t, &all, 0, all_in_one[0].3, area, Metric::Size, &Look::default());
+    assert_eq!(alone.iter().filter(|x| t.name(x.node).starts_with("big")).count(), 4);
+    // on a map that is larger more of them are large enough
+    let large = map::layout(&t, &all, 0, Rect::new(0., 0., 3200., 2000.), Metric::Size, &Look { join: 24., ..Default::default() });
+    assert!(rest(&large).first().is_none_or(|r| r.0 < 300) && large.len() > 100, "{}", large.len());
 }
 
 #[test]

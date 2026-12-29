@@ -185,47 +185,125 @@ fn is_rustyfiles(p: &Path) -> bool {
 
 /// The program that started the process `id`. Windows gives the number of one that has ended to another: whoever is younger is not it.
 fn parent(id: u32) -> Option<PathBuf> {
+    let from = processes().into_iter().find(|p| p.id == id)?.from;
+    let (it, me) = (Process::open(from)?, Process::open(id)?);
+    (it.born()? <= me.born()?).then(|| it.path())?
+}
+
+/// A process in Windows' list: its number, that of the one that started it, and its file's name.
+struct Listed {
+    id: u32,
+    from: u32,
+    name: String,
+}
+
+fn processes() -> Vec<Listed> {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
-    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
-    let from = unsafe {
+    let mut out = Vec::new();
+    unsafe {
         let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if all == INVALID_HANDLE_VALUE {
-            return None;
+            return out;
         }
         let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..std::mem::zeroed() };
         let mut more = Process32FirstW(all, &mut e) != 0;
-        while more && e.th32ProcessID != id {
+        while more {
+            out.push(Listed { id: e.th32ProcessID, from: e.th32ParentProcessID, name: text(&e.szExeFile) });
             more = Process32NextW(all, &mut e) != 0;
         }
         CloseHandle(all);
-        more.then_some(e.th32ParentProcessID)?
-    };
-    let look = |id: u32| unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id);
-        if h.is_null() {
-            return None;
+    }
+    out
+}
+
+/// One of them, open to be asked about itself only.
+struct Process(windows_sys::Win32::Foundation::HANDLE);
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
+/// Whose a process is: the account, how high its rights are, and the sign-in it belongs to.
+type Rights = (Vec<u8>, u32, u32);
+
+impl Process {
+    fn open(id: u32) -> Option<Process> {
+        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id) };
+        (!h.is_null()).then_some(Process(h))
+    }
+
+    fn born(&self) -> Option<u64> {
+        unsafe {
+            let (mut born, mut end, mut kernel, mut user) = std::mem::zeroed::<(FILETIME, FILETIME, FILETIME, FILETIME)>();
+            let ok = windows_sys::Win32::System::Threading::GetProcessTimes(self.0, &mut born, &mut end, &mut kernel, &mut user) != 0;
+            ok.then_some((born.dwHighDateTime as u64) << 32 | born.dwLowDateTime as u64)
         }
-        let (mut born, mut end, mut kernel, mut user) = std::mem::zeroed::<(FILETIME, FILETIME, FILETIME, FILETIME)>();
+    }
+
+    fn path(&self) -> Option<PathBuf> {
         let (mut name, mut n) = (vec![0u16; 32_768], 32_768);
-        let ok = GetProcessTimes(h, &mut born, &mut end, &mut kernel, &mut user) != 0 && QueryFullProcessImageNameW(h, 0, name.as_mut_ptr(), &mut n) != 0;
-        CloseHandle(h);
-        ok.then(|| ((born.dwHighDateTime as u64) << 32 | born.dwLowDateTime as u64, PathBuf::from(std::ffi::OsString::from_wide(&name[..n as usize]))))
-    };
-    let (born, path) = look(from)?;
-    (born <= look(id)?.0).then_some(path)
+        let ok = unsafe { windows_sys::Win32::System::Threading::QueryFullProcessImageNameW(self.0, 0, name.as_mut_ptr(), &mut n) } != 0;
+        ok.then(|| PathBuf::from(std::ffi::OsString::from_wide(&name[..n as usize])))
+    }
+
+    fn rights(&self) -> Option<Rights> {
+        use windows_sys::Win32::Foundation::HANDLE;
+        use windows_sys::Win32::Security::{GetLengthSid, GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER, TokenIntegrityLevel, TokenSessionId, TokenUser};
+        unsafe {
+            let mut t: HANDLE = null_mut();
+            if windows_sys::Win32::System::Threading::OpenProcessToken(self.0, TOKEN_QUERY, &mut t) == 0 {
+                return None;
+            }
+            let t = Process(t);
+            // (in eights: there are pointers in it, and to places in it: so it must not move)
+            let ask = |what| {
+                let (mut all, mut n) = (Box::new([0u64; 64]), 0);
+                (GetTokenInformation(t.0, what, all.as_mut_ptr().cast(), size_of_val(&*all) as u32, &mut n) != 0).then_some(all)
+            };
+            let user = ask(TokenUser)?;
+            let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+            let account = std::slice::from_raw_parts(sid.cast::<u8>(), GetLengthSid(sid) as usize).to_vec();
+            let label = ask(TokenIntegrityLevel)?;
+            let sid = (*label.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
+            let height = *GetSidSubAuthority(sid, (*GetSidSubAuthorityCount(sid) as u32).checked_sub(1)?);
+            Some((account, height, ask(TokenSessionId)?[0] as u32))
+        }
+    }
+}
+
+/// The programs called `name` that run for this user in this sign-in, with the same rights as this one. Another user's, or one with more
+/// or less rights, is none to start anything with.
+fn running(name: &str) -> Vec<PathBuf> {
+    let Some(mine) = Process::open(std::process::id()).and_then(|p| p.rights()) else { return Vec::new() };
+    let mut all: Vec<PathBuf> = processes().into_iter().filter(|p| p.name.eq_ignore_ascii_case(name)).filter_map(|p| {
+        let p = Process::open(p.id)?;
+        (p.rights()? == mine).then(|| p.path())?
+    }).collect();
+    all.sort();
+    all.dedup();
+    all
 }
 
 /// The rustyfiles to work with, the first that `fits`: the one that started this program, the portable one this program is an add-on of,
-/// the installed one. Only these, all of them this user's own: nothing is searched for.
+/// the installed one, and last one that is running now, the newest first (RustyTree can be started by itself, beside a rustyfiles that lies
+/// in a folder of its own). Only these, all of them this user's own: nothing is searched for on the disk.
 pub fn rustyfiles(fits: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     let in_folder = |root: PathBuf| root.join(r"current\rustyfiles.exe");
     let installed = std::env::var_os("LOCALAPPDATA").map(|l| in_folder(PathBuf::from(l).join("rustyfiles")));
-    first_that(STARTED_BY.get().cloned().flatten(), portable_root().map(in_folder), installed, |p| p.is_file() && fits(p))
+    first_that(STARTED_BY.get().cloned().flatten(), portable_root().map(in_folder), installed, || newest_first(running("rustyfiles.exe"), crate::preview::version), |p| p.is_file() && fits(p))
 }
 
-fn first_that(started_by: Option<PathBuf>, portable: Option<PathBuf>, installed: Option<PathBuf>, fits: impl Fn(&Path) -> bool) -> Option<PathBuf> {
-    [started_by, portable, installed].into_iter().flatten().find(|p| fits(p))
+fn newest_first(mut all: Vec<PathBuf>, version: impl Fn(&Path) -> Option<[u16; 3]>) -> Vec<PathBuf> {
+    all.sort_by_cached_key(|p| std::cmp::Reverse(version(p)));
+    all
+}
+
+fn first_that(started_by: Option<PathBuf>, portable: Option<PathBuf>, installed: Option<PathBuf>, running: impl FnOnce() -> Vec<PathBuf>, fits: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    [started_by, portable, installed].into_iter().flatten().find(|p| fits(p)).or_else(|| running().into_iter().find(|p| fits(p)))
 }
 
 /// What another program is given to show an entry: itself, or the nearest folder around it whose path names nothing else. Windows cuts a
@@ -266,6 +344,13 @@ pub fn is_admin() -> bool {
 // The entry in the menu of folders and drives, only for this user and only when they turn it on.
 const PLACES: [&str; 2] = [r"Directory\shell\RustyTree", r"Drive\shell\RustyTree"];
 
+/// Whether the Space key is up while another window than `me` has the keyboard. (With `me` in front the window is told.)
+pub fn is_space_up_elsewhere(me: isize) -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_SPACE};
+    let front = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    !front.is_null() && front as isize != me && unsafe { GetAsyncKeyState(VK_SPACE as i32) } >= 0
+}
+
 /// Where Windows looks for the entries of this user. `RUSTYTREE_MENU_KEY` names another key, for tests: the user's own menu stays as it is.
 fn menu_key() -> String {
     std::env::var("RUSTYTREE_MENU_KEY").unwrap_or_else(|_| r"Software\Classes".into())
@@ -297,15 +382,15 @@ fn own_path() -> io::Result<PathBuf> {
     Ok(steady(&std::env::current_exe()?, |p| p.exists()))
 }
 
-/// Whether the entry is to name this program from now on: what it names is gone, or is this add-on's other version (rustyfiles gives
-/// each version a folder of its own, beside its `installed.json`, and removes the old one when it can). One that names a RustyTree
-/// elsewhere is left alone.
+/// Whether the entry is to name this program from now on: what it names is gone, or this one is an add-on and it names another RustyTree
+/// (the add-on's version from before, or one of another rustyfiles that is still on the disk). A program started by itself leaves the
+/// entry of an installed one alone.
 fn is_stale(named: Option<&Path>, me: &Path, there: impl Fn(&Path) -> bool) -> bool {
     let Some(named) = named else { return true };
-    let addon = |p: &Path| p.parent()?.parent().map(Path::to_path_buf);
-    // (known by that file and not by the folder's name: a portable rustyfiles has its add-ons in a folder called `addons`)
-    let mine = addon(me).filter(|a| there(&a.join("installed.json")));
-    named != me && (!there(named) || mine.is_some_and(|m| addon(named).is_some_and(|a| a.as_os_str().eq_ignore_ascii_case(&m))))
+    // (rustyfiles gives each version a folder of its own, beside its `installed.json`; known by that file and not by the folder's name: a
+    // portable rustyfiles has its add-ons in a folder called `addons`)
+    let is_addon = || me.parent().and_then(Path::parent).is_some_and(|a| there(&a.join("installed.json")));
+    !named.as_os_str().eq_ignore_ascii_case(me) && (!there(named) || is_addon())
 }
 
 /// Whether the entry is there; one left behind by an update is set right on the way. Not on the interface thread.
@@ -313,12 +398,47 @@ pub fn menu_is_on(label: &str) -> bool {
     menu_is_on_in(&menu_key(), label)
 }
 
-fn menu_is_on_in(base: &str, label: &str) -> bool {
-    let read = |p: &str| {
+/// What the entries start.
+fn entries_in(base: &str) -> [Option<String>; 2] {
+    PLACES.map(|p| {
         let (k, mut v, mut n) = (wide(format!("{base}\\{p}\\command")), [0u16; 2048], 4096u32);
         (unsafe { RegGetValueW(HKEY_CURRENT_USER, k.as_ptr(), null(), RRF_RT_REG_SZ, null_mut(), v.as_mut_ptr().cast(), &mut n) } == ERROR_SUCCESS).then(|| text(&v))
-    };
-    let found = PLACES.map(read);
+    })
+}
+
+/// Whether the entry starts another RustyTree than `me`, one that is there: that of another rustyfiles, or one started by itself.
+fn is_anothers(named: Option<&Path>, me: &Path, there: impl Fn(&Path) -> bool) -> bool {
+    // (all versions of an add-on have one folder)
+    let addon = |p: &Path| p.parent().and_then(Path::parent).filter(|a| there(&a.join("installed.json"))).map(|a| a.as_os_str().to_ascii_lowercase());
+    named.is_some_and(|n| there(n) && !n.as_os_str().eq_ignore_ascii_case(me) && (addon(me).is_none() || addon(n) != addon(me)))
+}
+
+/// Before this program is taken away (`--uninstall`): the entry goes with it, but not one that starts another RustyTree. WHY: removing the
+/// add-on in one rustyfiles took the entry that another one had put there.
+pub fn leave_menu() -> io::Result<()> {
+    leave_menu_in(&menu_key(), &std::env::current_exe()?)
+}
+
+/// Whether the entry there is another RustyTree's.
+fn has_anothers(base: &str, me: &Path) -> bool {
+    entries_in(base).iter().flatten().any(|c| is_anothers(program(c).as_deref(), me, |p| p.exists()))
+}
+
+fn leave_menu_in(base: &str, me: &Path) -> io::Result<()> {
+    if has_anothers(base, me) { Ok(()) } else { set_menu_in(base, false, "") }
+}
+
+/// Puts the entry in from the command line (`--menu on`). One that starts another RustyTree stays as it is: the menu has its entry then.
+pub fn enter_menu(label: &str) -> io::Result<()> {
+    enter_menu_in(&menu_key(), &std::env::current_exe()?, label)
+}
+
+fn enter_menu_in(base: &str, me: &Path, label: &str) -> io::Result<()> {
+    if has_anothers(base, me) { Ok(()) } else { set_menu_in(base, true, label) }
+}
+
+fn menu_is_on_in(base: &str, label: &str) -> bool {
+    let found = entries_in(base);
     if found.iter().all(|f| f.is_none()) {
         return false;
     }
@@ -483,6 +603,34 @@ mod tests {
     }
 
     #[test]
+    fn a_program_that_goes_leaves_the_entry_of_another_one() {
+        let k = Key::new("leaves");
+        let here = std::env::current_exe().unwrap();
+        // (the entry names this program: another one that goes leaves it, this one takes it along)
+        answer_menu_in(&k.0, true, "Scan").unwrap();
+        leave_menu_in(&k.0, Path::new(r"C:\elsewhere\rustytree.exe")).unwrap();
+        assert!(menu_is_on_in(&k.0, "Scan"));
+        // (nor does one that comes take it over)
+        let label = || {
+            let (key, mut v, mut n) = (wide(format!("{}\\{}", k.0, PLACES[0])), [0u16; 64], 128u32);
+            unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), null(), RRF_RT_REG_SZ, null_mut(), v.as_mut_ptr().cast(), &mut n) };
+            text(&v)
+        };
+        enter_menu_in(&k.0, Path::new(r"C:\elsewhere\rustytree.exe"), "Other").unwrap();
+        assert_eq!(label(), "Scan");
+        enter_menu_in(&k.0, &here, "Skanuj").unwrap();
+        assert_eq!(label(), "Skanuj");
+        leave_menu_in(&k.0, &here).unwrap();
+        assert!(!menu_is_on_in(&k.0, "Scan"));
+        // an update names the add-on's folder of before, or the one that is always the newest
+        let at = |home: &str, v: &str| PathBuf::from(format!(r"{home}\addons\rustytree\{v}\rustytree.exe"));
+        let is = |named: &Path, me: &Path| is_anothers(Some(named), me, |_| true);
+        assert!(!is(&at(r"C:\a", "0.1"), &at(r"c:\A", "0.2")) && !is(&at(r"C:\a", "current"), &at(r"C:\a", "0.2")) && is(&at(r"D:\b", "0.1"), &at(r"C:\a", "0.1")));
+        assert!(!is_anothers(Some(&at(r"D:\b", "0.1")), &at(r"C:\a", "0.1"), |p| !p.starts_with(r"D:\")), "it is gone");
+        assert!(!is_anothers(None, &here, |_| true));
+    }
+
+    #[test]
     fn the_portable_rustyfiles_around_it_is_found() {
         let root = |me: &str| portable_root_of(Path::new(me), |p| p == Path::new(r"E:\rusty\.portable"));
         assert_eq!(root(r"E:\rusty\data\addons\rustytree\1.0\rustytree.exe"), Some(r"E:\rusty".into()));
@@ -495,10 +643,17 @@ mod tests {
         // (which of the three fit: one that is gone or too old does not)
         let first = |fit: [bool; 3]| {
             let all = [&by, &portable, &installed];
-            first_that(Some(by.clone()), Some(portable.clone()), Some(installed.clone()), |p| all.iter().position(|x| *x == p).is_some_and(|i| fit[i]))
+            first_that(Some(by.clone()), Some(portable.clone()), Some(installed.clone()), Vec::new, |p| all.iter().position(|x| *x == p).is_some_and(|i| fit[i]))
         };
         assert_eq!([[true; 3], [false, true, true], [false, false, true], [false; 3]].map(first), [Some(by.clone()), Some(portable.clone()), Some(installed.clone()), None]);
-        assert_eq!(first_that(None, None, Some(installed.clone()), |_| true), Some(installed));
+        assert_eq!(first_that(None, None, Some(installed.clone()), || panic!("not asked"), |_| true), Some(installed.clone()));
+        // with none of them that fits, the newest that runs
+        let [old, new, odd] = [r"D:\a\rustyfiles.exe", r"D:\b\rustyfiles.exe", r"D:\c\rustyfiles.exe"].map(PathBuf::from);
+        let version = |p: &Path| if p == new { Some([1, 3, 5]) } else if p == old { Some([1, 3, 2]) } else { None };
+        let run = || newest_first(vec![odd.clone(), old.clone(), new.clone()], version);
+        assert_eq!(run(), [new.clone(), old.clone(), odd.clone()]);
+        assert_eq!(first_that(None, None, Some(installed.clone()), run, |p| version(p).is_some_and(|v| v >= [1, 3, 3])), Some(new.clone()));
+        assert_eq!(first_that(None, None, None, run, |p| version(p).is_some_and(|v| v >= [1, 4, 0])), None);
         assert!(is_rustyfiles(&by) && is_rustyfiles(Path::new(r"D:\a\RustyFiles.EXE")) && !is_rustyfiles(Path::new(r"C:\Windows\explorer.exe")) && !is_rustyfiles(Path::new(r"D:\rustyfiles.exe\cmd.exe")));
     }
 
@@ -513,13 +668,32 @@ mod tests {
     }
 
     #[test]
+    fn a_program_that_runs_for_this_user_is_found() {
+        let d = std::env::temp_dir().join(format!("rustytree-running-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        // (another name than rustyfiles', which may run here)
+        let (name, exe) = ("rustytree-test-running.exe", d.join("rustytree-test-running.exe"));
+        std::fs::copy(Path::new(&std::env::var_os("SystemRoot").unwrap()).join(r"System32\cmd.exe"), &exe).unwrap();
+        assert!(running(name).is_empty());
+        let mut child = std::process::Command::new(&exe).args(["/c", "set /p x="]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let found = running("RustyTree-Test-Running.exe");
+        drop(child.stdin.take());
+        let _ = child.wait();
+        assert_eq!(found.iter().filter_map(|p| p.canonicalize().ok()).collect::<Vec<_>>(), [exe.canonicalize().unwrap()]);
+        // (Windows' own are another account's)
+        assert!(running("services.exe").is_empty());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn the_menu_entry_outlives_an_update() {
         let at = |v: &str| PathBuf::from(format!(r"C:\Users\x\AppData\Local\rustyfiles-addons\rustytree\{v}\rustytree.exe"));
         let (old, new, own) = (at("0.1.0"), at("0.2.0"), PathBuf::from(r"D:\tools\rustytree.exe"));
         assert_eq!(program(&command(&old)).as_ref(), Some(&old));
         assert_eq!(program("nonsense"), None);
-        for (named, me, there, stale) in [(&old, &new, true, true), (&old, &new, false, true), (&new, &new, true, false), (&own, &new, true, false), (&own, &new, false, true), (&new, &own, true, false)] {
-            assert_eq!(is_stale(Some(named), me, |_| there), stale, "{named:?} {me:?} {there}");
+        for (named, me, there, stale) in [(&old, &new, true, true), (&old, &new, false, true), (&new, &new, true, false), (&own, &new, true, true), (&own, &new, false, true), (&new, &own, true, false)] {
+            let there = |p: &Path| there && (!p.ends_with("installed.json") || p.starts_with(r"C:\Users"));
+            assert_eq!(is_stale(Some(named), me, there), stale, "{named:?} {me:?}");
         }
         assert!(is_stale(None, &new, |_| true));
         // the add-ons of a portable rustyfiles, and two programs beside each other that are no add-on

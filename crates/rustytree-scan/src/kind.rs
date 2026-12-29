@@ -81,6 +81,12 @@ pub fn named(word: &str) -> &'static [&'static str] {
     }
 }
 
+/// A picture or a film: something to look at. (Sounds and the projects of editing programs are of the films' kind too.)
+pub fn is_seen(name: &[u8]) -> bool {
+    let is_film = || extension(name).is_some_and(|e| VIDEO.iter().any(|v| e.eq_ignore_ascii_case(v.as_bytes())) && ![&b"prproj"[..], b"aep", b"drp"].iter().any(|p| e.eq_ignore_ascii_case(p)));
+    Kind::of(name) == Kind::Image || is_film()
+}
+
 const IMAGE: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "bmp", "webp", "tif", "tiff", "ico", "heic", "heif", "hif", "avif", "svg", "psd", "psb", "pdd", "raw",
     "cr2", "cr3", "nef", "arw", "dng", "jfif", "exr", "jxl", "jxr", "wdp",

@@ -22,6 +22,8 @@ use crate::sys::{self, Handle};
 struct Seen {
     changes: AtomicU64,
     ended: AtomicBool,
+    /// Which change was the first, where Windows said so.
+    first: Mutex<Option<PathBuf>>,
     /// What the program itself removes, below the folder: that is no news.
     own: Mutex<Vec<PathBuf>>,
 }
@@ -72,6 +74,15 @@ impl Watch {
     /// Grows with the changes; how many there were it does not say.
     pub fn changes(&self) -> u64 {
         self.seen.changes.load(Relaxed)
+    }
+
+    /// What changed first since [`forget_first`](Self::forget_first), as far as it is known.
+    pub fn first(&self) -> Option<PathBuf> {
+        self.seen.first.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|p| self.root.join(p))
+    }
+
+    pub fn forget_first(&self) {
+        self.seen.first.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
 
     /// Windows says no more: the folder itself is gone, or its drive.
@@ -160,7 +171,10 @@ fn run(mut r: Reading, stop: &Handle, seen: &Seen, drive: bool) {
                 // (a new thing in the removed one's place: from here on it is somebody else's)
                 own.retain(|o| !path.starts_with(o));
             }
-            news |= is_news(action, &path, drive, &own);
+            if is_news(action, &path, drive, &own) {
+                news = true;
+                seen.first.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(path);
+            }
         }
         drop(own);
         if news {
@@ -274,6 +288,32 @@ mod tests {
             step();
             assert!(more_than(&w, n));
         }
+    }
+
+    /// As when versions go to the bin: folders renamed out of the watched one and thousands of single files, each named before.
+    #[test]
+    fn thousands_of_its_own_are_no_news_either() {
+        let t = Temp::new("own-many");
+        let (seen, bin) = (t.0.join("seen"), t.0.join("bin"));
+        fs::create_dir_all(&bin).unwrap();
+        let folders: Vec<PathBuf> = (0..40).map(|i| seen.join(format!(r"renders\shot {i}"))).collect();
+        for f in &folders {
+            fs::create_dir_all(f).unwrap();
+            (0..100).for_each(|i| fs::write(f.join(format!("a frame with quite a long name.{i:04}.exr")), "1234").unwrap());
+        }
+        let files: Vec<PathBuf> = folders[20..].iter().flat_map(|f| fs::read_dir(f).unwrap().map(|e| e.unwrap().path())).collect();
+        let w = Watch::start(&seen).unwrap();
+        folders[..20].iter().chain(&files).for_each(|p| w.is_own(p));
+        folders[..20].iter().enumerate().for_each(|(i, f)| fs::rename(f, bin.join(i.to_string())).unwrap());
+        files.iter().for_each(|f| fs::remove_file(f).unwrap());
+        std::thread::sleep(Duration::from_millis(700));
+        assert_eq!(w.changes(), 0);
+        assert_eq!(w.first(), None);
+        fs::write(seen.join(r"renders\new"), "").unwrap();
+        assert!(more_than(&w, 0));
+        assert_eq!(w.first(), Some(seen.join(r"renders\new")));
+        w.forget_first();
+        assert_eq!(w.first(), None);
     }
 
     #[test]

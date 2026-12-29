@@ -21,6 +21,11 @@ fn slow() -> f32 {
 /// For trials: with `RUSTYTREE_TIMES` set, every drawing of the map is written out: when, how many tiles, how long it took.
 /// By a thread of its own: written by the window's, into a file on a busy hard disk, a line once held the window for four seconds.
 pub fn note(begun: Instant, tiles: usize, moving: bool) {
+    note_step(begun, || format!("map, {tiles} tiles{}", if moving { ", moving" } else { "" }));
+}
+
+/// The same for another step the window's thread takes.
+pub fn note_step(begun: Instant, what: impl FnOnce() -> String) {
     static OUT: std::sync::OnceLock<Option<(Instant, std::sync::mpsc::Sender<String>)>> = std::sync::OnceLock::new();
     let out = OUT.get_or_init(|| {
         std::env::var_os("RUSTYTREE_TIMES")?;
@@ -29,7 +34,8 @@ pub fn note(begun: Instant, tiles: usize, moving: bool) {
         Some((begun, send))
     });
     if let Some((first, send)) = out {
-        let _ = send.send(format!("map {:.2} ms, {tiles} tiles, {:.3} ms{}", begun.duration_since(*first).as_secs_f64() * 1000., begun.elapsed().as_secs_f64() * 1000., if moving { ", moving" } else { "" }));
+        let (at, took) = (begun.saturating_duration_since(*first), begun.elapsed());
+        let _ = send.send(format!("{} at {:.2} ms took {:.3} ms", what(), at.as_secs_f64() * 1000., took.as_secs_f64() * 1000.));
     }
 }
 
@@ -254,7 +260,7 @@ mod tests {
         let t = [tile(1, 0., 60.), tile(2, 60., 40.)];
         assert!(Flow::new(still(&t), &t, now).is_none() && Flow::new(Vec::new(), &t, now).is_none() && Flow::new(still(&t), &[], now).is_none());
         // a folder and the small things in it are two tiles
-        let rest = Tile { what: What::Rest { entries: 3 }, ..tile(1, 0., 60.) };
+        let rest = Tile { what: What::Rest { entries: 3, weight: 1, largest: 1, loose: Default::default() }, ..tile(1, 0., 60.) };
         assert_eq!(Flow::new(still(&t[..1]), &[rest], now).unwrap().gone(0.).count(), 1);
     }
 

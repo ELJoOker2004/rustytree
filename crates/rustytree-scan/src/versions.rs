@@ -65,6 +65,66 @@ pub fn in_tree(tree: &Tree) -> Vec<Group<NodeId>> {
     find(&Whole { tree, totals: tree.totals() }, 0, tree.root().parent().is_none())
 }
 
+/// A file in a version's folder, or numbered files that belong together.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Piece<I> {
+    pub ids: Vec<I>,
+    pub name: String,
+    /// The folder it is in, seen from the version's: empty for the version's own.
+    pub place: String,
+    pub size: u64,
+}
+
+/// What a version's folder holds: its largest pieces, and how many files there are beside them and their size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Contents<I> {
+    pub largest: Vec<Piece<I>>,
+    pub more: u64,
+    pub more_size: u64,
+    /// What shows best what is in it: of its films, pictures and numbered pictures the largest; of numbered ones the first.
+    pub picture: Option<I>,
+}
+
+/// The `n` largest things in a folder of a scan, all levels down.
+pub fn contents(tree: &Tree, folder: NodeId, n: usize) -> Contents<NodeId> {
+    contents_of(&Whole { tree, totals: Totals::default() }, folder, n)
+}
+
+fn contents_of<S: Source>(s: &S, folder: S::Id, n: usize) -> Contents<S::Id> {
+    let mut out = Contents { largest: Vec::new(), more: 0, more_size: 0, picture: None };
+    let mut best = 0;
+    let mut open = vec![(folder, String::new())];
+    while let Some((f, place)) = open.pop() {
+        let (dirs, files): (Vec<_>, Vec<_>) = s.children(f).into_iter().partition(|&c| s.is_dir(c));
+        open.extend(dirs.into_iter().map(|d| (d, if place.is_empty() { s.name(d).into_owned() } else { format!("{place}\\{}", s.name(d)) })));
+        let named: Vec<(S::Id, Cow<str>)> = files.iter().map(|&c| (c, s.name(c))).collect();
+        let mut taken = vec![false; named.len()];
+        let numbered: Vec<usize> = (0..named.len()).filter(|&i| frames::may_be_frame(&named[i].1)).collect();
+        for set in frames::sets(numbered.iter().map(|&i| named[i].1.as_ref())) {
+            let of: Vec<usize> = set.frames.iter().map(|f| numbered[f.index]).collect();
+            of.iter().for_each(|&i| taken[i] = true);
+            let ids: Vec<S::Id> = of.iter().map(|&i| named[i].0).collect();
+            let size = ids.iter().fold(0, |a, &i| s.size(i).saturating_add(a));
+            out.largest.push(Piece { ids, name: set.label(), place: place.clone(), size });
+        }
+        for ((id, name), _) in named.iter().zip(&taken).filter(|x| !x.1) {
+            out.largest.push(Piece { ids: vec![*id], name: name.to_string(), place: place.clone(), size: s.size(*id) });
+        }
+        for p in &out.largest {
+            if p.size > best && p.place == place && crate::kind::is_seen(s.name(p.ids[0]).as_bytes()) {
+                (best, out.picture) = (p.size, Some(p.ids[0]));
+            }
+        }
+        // (a folder can hold very many files: only what can still be among the largest is kept)
+        out.largest.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
+        for p in out.largest.drain(n.min(out.largest.len())..) {
+            out.more += p.ids.len() as u64;
+            out.more_size = out.more_size.saturating_add(p.size);
+        }
+    }
+    out
+}
+
 /// A version's number: `v2.1` is `[2, 1]`.
 pub type Number = Vec<u32>;
 
@@ -91,10 +151,13 @@ pub enum Warning {
     OtherNumber { of: String, says: String, count: u64, files: u64 },
     /// The files in this version's folder have none of the names the other versions have.
     OtherNames { of: String },
+    /// Beside its own files the folder of version `of` has files of these other versions.
+    Holds { of: String, others: Vec<String> },
     /// Two spellings of one number.
     Twice { a: String, b: String },
     /// The newest version is empty, has gaps in its numbered files, or is much smaller than the one before.
-    Unfinished { newest: String, files: u64, size: u64, missing: u64, before: String, before_files: u64, before_size: u64 },
+    /// `of`: the numbers are about these files only, `.png` or `beauty_#.exr`; empty: about all of them.
+    Unfinished { newest: String, of: String, files: u64, size: u64, missing: u64, before: String, before_files: u64, before_size: u64 },
     /// The older one was changed after the newer one.
     OlderIsNewer { older: String, newer: String },
     /// All were saved in one go: copied, unpacked or made together, so nothing says that one replaced the other.
@@ -169,8 +232,13 @@ struct Token {
 
 /// The last version in `name`.
 fn token(name: &str) -> Option<Token> {
+    tokens(name).pop()
+}
+
+/// Every version in `name`: a pass of a picture can have one of its own (`shot_V07_clouds_V03_0001.exr`).
+fn tokens(name: &str) -> Vec<Token> {
     let b = name.as_bytes();
-    let mut found = None;
+    let mut found = Vec::new();
     let mut before: Option<char> = None;
     for (i, c) in name.char_indices() {
         let starts = before.is_none_or(|p| !p.is_alphanumeric());
@@ -199,7 +267,7 @@ fn token(name: &str) -> Option<Token> {
             number.push(name[end + 1..end + 1 + n].parse().unwrap_or(0));
             end += 1 + n;
         }
-        found = Some(Token { start: i, digits, end, number });
+        found.push(Token { start: i, digits, end, number });
     }
     found
 }
@@ -237,6 +305,60 @@ fn without_numbers(name: &str) -> String {
         }
     }
     out
+}
+
+/// What a file is called in every version: its name without numbers and versions.
+fn part(name: &str) -> String {
+    let (mut rest, mut at) = (String::with_capacity(name.len()), 0);
+    for t in tokens(name) {
+        rest.push_str(&name[at..t.start.max(at)]);
+        at = t.end.max(at);
+    }
+    rest.push_str(&name[at..]);
+    without_numbers(&rest)
+}
+
+/// The files of one kind in a version's folder, for a picture one pass of it.
+#[derive(Clone, Copy, Default)]
+struct Part {
+    files: u64,
+    size: u64,
+    missing: u64,
+}
+
+/// What to call the part `k` of a version ([`part`]): by its ending alone where no other part among `all` has it.
+fn part_name<'a>(k: &str, all: impl Iterator<Item = &'a String>) -> String {
+    let ending = |s: &str| s.rfind('.').filter(|&i| i + 1 < s.len()).map(|i| s[i..].to_string());
+    match ending(k) {
+        Some(e) if all.filter(|o| *o != k).all(|o| ending(o).as_ref() != Some(&e)) => e,
+        _ => k.trim_start_matches(['_', '-', '.', ' ']).replace("__", "_").replace("_.", "."),
+    }
+}
+
+/// The parts of a version's folder. Files of other versions that lie in it are left out.
+fn parts(files: &[Inner], number: &Number) -> BTreeMap<String, Part> {
+    let mut out: BTreeMap<String, Part> = BTreeMap::new();
+    let own: Vec<&Inner> = files.iter().filter(|f| !is_by_itself(&f.name) && !is_of_another(&f.name, number)).collect();
+    for f in &own {
+        let p = out.entry(part(&f.name)).or_default();
+        (p.files, p.size) = (p.files + 1, p.size.saturating_add(f.size));
+    }
+    let mut by_folder: HashMap<usize, Vec<&str>> = HashMap::new();
+    own.iter().filter(|f| frames::may_be_frame(&f.name)).for_each(|f| by_folder.entry(f.folder).or_default().push(&f.name));
+    for names in by_folder.values() {
+        for s in frames::sets(names.iter().copied()) {
+            if let Some(p) = s.frames.first().and_then(|f| out.get_mut(&part(names[f.index]))) {
+                p.missing = p.missing.saturating_add(s.missing());
+            }
+        }
+    }
+    out
+}
+
+/// The name has versions in it, and none of them is this one.
+fn is_of_another(name: &str, number: &Number) -> bool {
+    let all = tokens(name);
+    !all.is_empty() && !all.iter().any(|t| agree(&t.number, number))
 }
 
 /// One file inside a version's folder.
@@ -354,7 +476,8 @@ pub fn find<S: Source>(s: &S, root: S::Id, is_drive: bool) -> Vec<Group<S::Id>> 
                     v.files = files.len() as u64;
                     v.size = files.iter().fold(0, |a, f| f.size.saturating_add(a));
                     v.mtime = files.iter().filter(|f| !is_by_itself(&f.name)).map(|f| f.mtime).max().unwrap_or(0);
-                    *missing = gaps(&files);
+                    // (gaps are looked for in each part of it)
+                    *missing = 0;
                     contents.push((files, read));
                 }
                 let of_a_program = |files: &[Inner]| files.iter().filter(|f| is_of_a_program(&f.name)).count() * 2 > files.len();
@@ -374,28 +497,26 @@ pub fn find<S: Source>(s: &S, root: S::Id, is_drive: bool) -> Vec<Group<S::Id>> 
     out
 }
 
-/// The numbers missing in the numbered files of a folder and its subfolders.
-fn gaps(files: &[Inner]) -> u64 {
-    let mut by_folder: HashMap<usize, Vec<&str>> = HashMap::new();
-    files.iter().filter(|f| frames::may_be_frame(&f.name)).for_each(|f| by_folder.entry(f.folder).or_default().push(&f.name));
-    by_folder.into_values().flat_map(frames::sets).map(|s| s.missing()).fold(0, u64::saturating_add)
-}
-
 /// What does not fit. `versions` are the newest first; `contents` belong to them when they are folders; `missing`: the gaps in the newest.
 fn check<I>(versions: &[Version<I>], contents: &[(Vec<Inner>, bool)], missing: u64) -> Vec<Warning> {
     let mut out = Vec::new();
+    // (the versions that lie in the folder of another one)
+    let mut held: Vec<Number> = Vec::new();
     for (v, (files, read)) in versions.iter().zip(contents) {
         if !read {
             out.push(Warning::Unread { of: v.label.clone() });
         }
-        // the number most of the files with a wrong one have
+        // the numbers of the files that have another version in their names and not this one
         let mut wrong: BTreeMap<Number, (String, u64)> = BTreeMap::new();
-        for f in files {
-            if let Some(t) = token(&f.name).filter(|t| !agree(&t.number, &v.number)) {
-                wrong.entry(t.number).or_insert_with(|| (f.name[t.start..t.end].to_string(), 0)).1 += 1;
-            }
+        for f in files.iter().filter(|f| is_of_another(&f.name, &v.number)) {
+            let Some(t) = token(&f.name) else { continue };
+            wrong.entry(t.number).or_insert_with(|| (f.name[t.start..t.end].to_string(), 0)).1 += 1;
         }
-        if let Some((says, count)) = wrong.into_values().max_by_key(|w| w.1) {
+        let has_own = files.iter().any(|f| tokens(&f.name).iter().any(|t| agree(&t.number, &v.number)));
+        if has_own && !wrong.is_empty() {
+            held.extend(wrong.keys().cloned());
+            out.push(Warning::Holds { of: v.label.clone(), others: wrong.into_values().map(|w| w.0).collect() });
+        } else if let Some((says, count)) = wrong.into_values().max_by_key(|w| w.1) {
             out.push(Warning::OtherNumber { of: v.label.clone(), says, count, files: files.len() as u64 });
         }
     }
@@ -408,8 +529,9 @@ fn check<I>(versions: &[Version<I>], contents: &[(Vec<Inner>, bool)], missing: u
             others.peek().is_some() && others.all(|n| n.is_disjoint(&names[i]))
         }
     };
-    // (of two that differ from each other, the newer one is named)
-    if let Some(i) = (0..names.len()).find(|&i| alone(i)) {
+    // (of two that differ from each other, the newer one is named; and what was said about a folder already is reason enough)
+    let is_said = |i: usize| out.iter().any(|w| matches!(w, Warning::Holds { of, .. } | Warning::OtherNumber { of, .. } if *of == versions[i].label));
+    if let Some(i) = (0..names.len()).find(|&i| alone(i) && !is_said(i)) {
         out.push(Warning::OtherNames { of: versions[i].label.clone() });
     }
 
@@ -418,20 +540,39 @@ fn check<I>(versions: &[Version<I>], contents: &[(Vec<Inner>, bool)], missing: u
     }
 
     let newest = &versions[0];
-    let small = |before: &Version<I>| newest.files.saturating_mul(2) < before.files || newest.size.saturating_mul(3) < before.size;
-    let mut others = versions.iter().filter(|v| v.number != newest.number).peekable();
-    // (beside every older one: the one just before can be a failed try as well)
-    if let Some(last) = others.peek().copied() {
-        let whole = others.find(|v| small(v));
-        let empty = newest.files == 0 || newest.size == 0;
-        if empty || missing > 0 || whole.is_some() {
-            let before = whole.unwrap_or(last);
+    let mut others = versions.iter().enumerate().filter(|(_, v)| v.number != newest.number).peekable();
+    if let Some((_, last)) = others.peek().copied() {
+        let is_small = |now: Part, before: Part| now.files.saturating_mul(2) < before.files || now.size.saturating_mul(3) < before.size;
+        let all = |v: &Version<I>| Part { files: v.files, size: v.size, missing: 0 };
+        let now = all(newest);
+        // (beside every older one: the one just before can be a failed try as well)
+        let found = if now.files == 0 || now.size == 0 {
+            Some((String::new(), now, last, all(last)))
+        } else if contents.is_empty() {
+            let small = others.find(|(_, v)| is_small(now, all(v))).map(|(_, v)| v);
+            (missing > 0 || small.is_some()).then(|| (String::new(), Part { missing, ..now }, small.unwrap_or(last), all(small.unwrap_or(last))))
+        } else {
+            // Part by part: a version can have passes that the others do not have, and is not more finished for that. What is a small
+            // piece of the older version (a note, a thumbnail) says nothing.
+            let of = |i: usize| parts(&contents[i].0, &versions[i].number);
+            let mine = of(0);
+            let small = others.clone().find_map(|(i, v)| of(i).into_iter().filter(|(_, p)| p.size.saturating_mul(10) >= v.size).find_map(|(k, p)| {
+                let now = *mine.get(&k)?;
+                is_small(now, p).then(|| (part_name(&k, mine.keys().chain(of(i).keys())), now, v, p))
+            }));
+            small.or_else(|| {
+                let (k, now) = mine.iter().find(|(_, p)| p.missing > 0)?;
+                Some((part_name(k, mine.keys()), *now, last, others.next().and_then(|(i, _)| of(i).get(k).copied()).unwrap_or_else(|| all(last))))
+            })
+        };
+        if let Some((name, now, v, before)) = found {
             out.push(Warning::Unfinished {
                 newest: newest.label.clone(),
-                files: newest.files,
-                size: newest.size,
-                missing,
-                before: before.label.clone(),
+                of: name,
+                files: now.files,
+                size: now.size,
+                missing: now.missing,
+                before: v.label.clone(),
                 before_files: before.files,
                 before_size: before.size,
             });
@@ -450,7 +591,7 @@ fn check<I>(versions: &[Version<I>], contents: &[(Vec<Inner>, bool)], missing: u
     }
 
     if versions.iter().all(|v| v.number.len() == 1) {
-        let numbers: Vec<u32> = versions.windows(2).flat_map(|w| w[1].number[0] + 1..w[0].number[0]).take(11).collect();
+        let numbers: Vec<u32> = versions.windows(2).flat_map(|w| w[1].number[0] + 1..w[0].number[0]).filter(|n| !held.iter().any(|h| h[0] == *n)).take(11).collect();
         // (a year as a version, or a jump to v100, is no list of lost files)
         if (1..=10).contains(&numbers.len()) {
             let mut numbers = numbers;
@@ -544,6 +685,28 @@ mod tests {
         g.warnings.retain(Warning::blocks);
         assert_eq!(g.warnings.len(), 1, "{:?}", g.warnings);
         g.warnings.remove(0)
+    }
+
+    #[test]
+    fn the_largest_in_a_folder_come_first_and_the_rest_is_counted() {
+        let l = List::new(&[("v1/a.mov", 50, 1), ("v1/sub/b.mov", 90, 1), ("v1/sub/in/c.txt", 1, 1), ("v1/d.txt", 2, 1),
+            ("v1/p/s_0001.exr", 20, 1), ("v1/p/s_0002.exr", 20, 1), ("v1/p/s_0003.exr", 20, 1), ("v2/x.mov", 999, 1)]);
+        let of = |n| {
+            let c = contents_of(&l, 1, n);
+            (c.largest.iter().map(|p| (p.place.clone(), p.name.clone(), p.ids.len(), p.size)).collect::<Vec<_>>(), c.more, c.more_size)
+        };
+        let piece = |place: &str, name: &str, files: usize, size: u64| (place.to_string(), name.to_string(), files, size);
+        assert_eq!(of(3), (vec![piece("sub", "b.mov", 1, 90), piece("p", "s_[0001–0003].exr", 3, 60), piece("", "a.mov", 1, 50)], 2, 3));
+        assert_eq!(of(1).1, 6, "every frame counts");
+        // what is shown of it: the largest that can be seen, the first of numbered ones, however few are listed
+        let shown = |files: &[(&str, u64, u32)]| {
+            let l = List::new(files);
+            contents_of(&l, 1, 1).picture.map(|i| l.names[i].0.clone())
+        };
+        assert_eq!(contents_of(&l, 1, 1).picture.map(|i| l.names[i].0.as_str()), Some("b.mov"));
+        assert_eq!(shown(&[("v1/s_0002.exr", 20, 1), ("v1/s_0001.exr", 20, 1), ("v1/s_0003.exr", 20, 1), ("v1/a.mov", 50, 1), ("v1/big.wav", 900, 1), ("v1/x.aep", 800, 1)]).as_deref(), Some("s_0001.exr"));
+        assert_eq!(shown(&[("v1/a.txt", 2, 1), ("v1/b.zip", 9, 1)]), None);
+        assert_eq!((of(9).0.len(), of(9).0[4].0.clone(), of(9).1), (5, "sub\\in".to_string(), 0));
     }
 
     #[test]
@@ -646,7 +809,62 @@ mod tests {
         files.extend(numbered("v03/storm_v03_", 1..=6, 2000));
         files.extend(numbered("v03/storm_v02_", 7..=8, 2000));
         // (two files are no set of numbered files, so nothing else is wrong)
-        assert_eq!(doubt(&borrowed(&files)), Warning::OtherNumber { of: "v03".into(), says: "v02".into(), count: 2, files: 8 });
+        assert_eq!(doubt(&borrowed(&files)), Warning::Holds { of: "v03".into(), others: vec!["v02".into()] });
+        // with no file of its own
+        let mut files = numbered("v02/storm_v02_", 1..=8, 1000);
+        files.extend(numbered("v03/storm_v02_", 1..=8, 2000));
+        assert_eq!(doubt(&borrowed(&files)), Warning::OtherNumber { of: "v03".into(), says: "v02".into(), count: 8, files: 8 });
+    }
+
+    /// Passes with versions of their own, that only one version has.
+    fn with_passes() -> Vec<(String, u64, u32)> {
+        let mut files = Vec::new();
+        for v in [1, 2, 3, 7, 8, 9] {
+            files.extend(numbered(&format!("shot_V0{v}/shot_V0{v}_"), 1..=40, 1000 * v));
+        }
+        files.extend(numbered("shot_V07/shot_V07_ENV_clouds_V03_", 1..=40, 7000));
+        files.extend(numbered("shot_V07/shot_V07_ENV_V02_", 1..=40, 7000));
+        files
+    }
+
+    #[test]
+    fn a_pass_with_a_version_of_its_own_is_no_other_version() {
+        assert_eq!(part("shot_V07_ENV_clouds_V03_0001.exr"), part("Shot_V09_ENV_clouds_V11_0200.exr"));
+        // (V09 has every frame of what it shows: the passes of V07 are not missing in it)
+        assert_eq!(group(&borrowed(&with_passes())).warnings, [Warning::Missing { numbers: vec![4, 5, 6] }]);
+    }
+
+    #[test]
+    fn a_folder_with_other_versions_in_it_is_said_once() {
+        let mut files = with_passes();
+        for v in [4, 5, 6] {
+            files.extend(numbered(&format!("shot_V04/shot_V0{v}_cd_"), 1..=15, 4000));
+        }
+        assert_eq!(group(&borrowed(&files)).warnings, [Warning::Holds { of: "V04".into(), others: vec!["V05".into(), "V06".into()] }]);
+    }
+
+    #[test]
+    fn fewer_frames_of_the_same_pass_are_unfinished() {
+        let mut files = with_passes();
+        files.extend(numbered("shot_V10/shot_V10_", 1..=12, 10000));
+        files.extend(numbered("shot_V10/shot_V10_ENV_V02_", 1..=40, 10000));
+        let Warning::Unfinished { newest, files, missing, before, before_files, .. } = doubt(&borrowed(&files)) else { panic!() };
+        assert_eq!((newest.as_str(), files, missing, before.as_str(), before_files), ("V10", 12, 0, "V09", 40));
+    }
+
+    #[test]
+    fn it_is_said_which_files_are_too_few() {
+        // the newer one is larger as a whole; only its pictures are fewer
+        let files = [("v5/plate.png", 4150, 1000), ("v5/note.txt", 10, 1000), ("v7/plate.png", 1320, 2000), ("v7/film.mov", 9700, 2000)];
+        let Warning::Unfinished { of, size, before_size, .. } = doubt(&files) else { panic!() };
+        assert_eq!((of.as_str(), size, before_size), (".png", 1320, 4150));
+        // two kinds of pictures: the ending alone would name both
+        let files = [("v5/plate.png", 4150, 1000), ("v5/mask.png", 4000, 1000), ("v7/plate.png", 1320, 2000), ("v7/mask.png", 4000, 2000)];
+        let Warning::Unfinished { of, .. } = doubt(&files) else { panic!() };
+        assert_eq!(of, "plate.png");
+        // all of it
+        let Warning::Unfinished { of, .. } = doubt(&[("a_v1.mp4", 100, 1000), ("a_v2.mp4", 33, 2000)]) else { panic!() };
+        assert_eq!(of, "");
     }
 
     #[test]

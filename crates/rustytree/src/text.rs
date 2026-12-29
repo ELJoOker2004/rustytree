@@ -96,6 +96,23 @@ pub fn files(n: u64) -> String {
     say("{n} files").replace("{n}", &count(n))
 }
 
+/// "7 links": what only points at files or folders elsewhere.
+fn links(n: u64) -> String {
+    if n == 1 {
+        return say("1 link").to_string();
+    }
+    say("{n} links").replace("{n}", &count(n))
+}
+
+/// "12 files, 7 links", of which there may be only one or the other.
+pub fn files_and_links(n: u64, l: u64) -> String {
+    match (n, l) {
+        (_, 0) => files(n),
+        (0, _) => links(l),
+        _ => format!("{}, {}", files(n), links(l)),
+    }
+}
+
 /// "3 versions".
 pub fn versions(n: u64) -> String {
     if n == 1 {

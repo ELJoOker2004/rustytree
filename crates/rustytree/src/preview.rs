@@ -15,12 +15,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM};
 use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, GetFileVersionInfoSizeW, GetFileVersionInfoW, PIPE_ACCESS_INBOUND, SECURITY_IDENTIFICATION, VS_FIXEDFILEINFO, VerQueryValueW};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -30,7 +30,9 @@ use windows_sys::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
 use windows_sys::Win32::System::Threading::CreateMutexW;
-use windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AllowSetForegroundWindow, EnumWindows, GetForegroundWindow, GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+};
 
 use crate::recycle;
 
@@ -46,6 +48,8 @@ pub enum Told {
     Step(bool),
     /// Delete was pressed while it showed this.
     Delete(PathBuf),
+    /// It was clicked: a Space that is held does not close it any more when it is let go.
+    Used,
     /// Its button that opens the shown file in rustyfiles.
     Open(PathBuf),
     /// No rustyfiles here that has the preview.
@@ -57,43 +61,128 @@ pub enum Told {
 enum Do {
     /// Space with no preview open.
     Show(PathBuf),
-    /// Space with one: closed, or brought to the front when it lies behind.
+    /// Space with one that is minimized: it comes back.
     Toggle(PathBuf),
     /// Something else was chosen.
     Follow(PathBuf),
+    /// Closed by hand. One that was pinned in it stays.
+    Close,
     /// The answer comes once its process has ended, or after a while.
     End(Option<Sender<()>>),
 }
 
 pub struct Preview {
     ask: Sender<Do>,
+    shared: Arc<Shared>,
     /// What it was last told to show; `None`: it is closed.
     shown: Option<PathBuf>,
     /// By Space, and not by a choice while it was open.
     opened: bool,
 }
 
+/// What the window and the preview's thread both know.
+struct Shared {
+    /// Our window.
+    me: isize,
+    /// The preview's process, 0 for none: nobody else is listened to.
+    pid: AtomicU32,
+    /// Its settings say that a Space held for a while closes it when it is let go.
+    hold_closes: AtomicBool,
+}
+
+impl Shared {
+    /// The preview's windows, the front one first, and whether each lies behind ours.
+    fn windows(&self) -> Vec<(HWND, bool)> {
+        struct Seen {
+            pid: u32,
+            me: isize,
+            behind: bool,
+            all: Vec<(HWND, bool)>,
+        }
+        unsafe extern "system" fn each(h: HWND, to: LPARAM) -> i32 {
+            // (called while `EnumWindows` runs below, with what it was given)
+            let s = unsafe { &mut *(to as *mut Seen) };
+            let mut pid = 0;
+            unsafe { GetWindowThreadProcessId(h, &mut pid) };
+            if h as isize == s.me {
+                s.behind = true;
+            } else if pid == s.pid && unsafe { IsWindowVisible(h) } != 0 {
+                s.all.push((h, s.behind));
+            }
+            1
+        }
+        let mut s = Seen { pid: self.pid.load(SeqCst), me: self.me, behind: false, all: Vec::new() };
+        if s.pid != 0 {
+            unsafe { EnumWindows(Some(each), &mut s as *mut Seen as LPARAM) };
+        }
+        s.all
+    }
+
+    /// Puts the preview over our window, without the keyboard. Only while one of the two is in front: it does not come over other
+    /// programs.
+    fn raise(&self) {
+        let all = self.windows();
+        let front = unsafe { GetForegroundWindow() };
+        if !front.is_null() && front as isize != self.me && all.iter().all(|w| w.0 != front) {
+            return;
+        }
+        for &(h, _) in all.iter().rev().filter(|w| w.1 && unsafe { IsIconic(w.0) } == 0) {
+            // (in and out of the windows that are always in front, as rustyfiles does it: only so Windows lets every process do it. Not
+            // waited for: a preview that is busy with a file must not hold our window up)
+            for at in [HWND_TOPMOST, HWND_NOTOPMOST] {
+                unsafe { SetWindowPos(h, at, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
+            }
+        }
+    }
+}
+
 impl Preview {
-    pub fn new() -> (Preview, UnboundedReceiver<Told>) {
+    /// `me`: the window it is to lie over.
+    pub fn new(me: isize) -> (Preview, UnboundedReceiver<Told>) {
         let (ask, asked) = channel();
         let (tell, told) = unbounded();
+        let shared = Arc::new(Shared { me, pid: AtomicU32::new(0), hold_closes: AtomicBool::new(true) });
+        let ours = shared.clone();
         std::thread::spawn(move || {
             // (nothing is started or opened before Space is pressed for the first time)
             if let Ok(first) = asked.recv() {
-                Worker::new(tell).work(first, &asked);
+                Worker::new(tell, ours).work(first, &asked);
             }
         });
-        (Preview { ask, shown: None, opened: false }, told)
+        (Preview { ask, shared, shown: None, opened: false }, told)
     }
 
     pub fn shown(&self) -> Option<&Path> {
         self.shown.as_deref()
     }
 
-    /// Space was pressed on this entry.
+    /// Space was pressed on this entry. With the preview open it closes, whoever has the keyboard.
     pub fn space(&mut self, p: PathBuf) {
+        if self.shown.is_some() {
+            let all = self.shared.windows();
+            if all.is_empty() || all.iter().any(|w| unsafe { IsIconic(w.0) } == 0) {
+                return self.close();
+            }
+        }
         let _ = self.ask.send(if self.shown.is_some() { Do::Toggle(p.clone()) } else { Do::Show(p.clone()) });
         (self.shown, self.opened) = (Some(p), true);
+    }
+
+    pub fn close(&mut self) {
+        if self.shown.take().is_some() {
+            let _ = self.ask.send(Do::Close);
+        }
+    }
+
+    /// Our window came to the front, and may lie over it now.
+    pub fn raise(&self) {
+        if self.shown.is_some() {
+            self.shared.raise();
+        }
+    }
+
+    pub fn closes_after_hold(&self) -> bool {
+        self.shared.hold_closes.load(SeqCst)
     }
 
     pub fn just_opened(&self) -> bool {
@@ -137,16 +226,15 @@ struct Worker {
     program: Option<PathBuf>,
     /// Ends the preview with this program, however that ends. What the preview opens for the user stays.
     job: HANDLE,
+    /// The process, and where it listens.
     running: Option<(Child, String)>,
-    /// Its process: nobody else is listened to.
-    pid: Arc<AtomicU32>,
+    shared: Arc<Shared>,
     count: u32,
 }
 
 impl Worker {
-    fn new(tell: UnboundedSender<Told>) -> Worker {
-        let pid = Arc::new(AtomicU32::new(0));
-        Worker { tell, program: None, job: job(), running: None, pid, count: 0 }
+    fn new(tell: UnboundedSender<Told>, shared: Arc<Shared>) -> Worker {
+        Worker { tell, program: None, job: job(), running: None, shared, count: 0 }
     }
 
     fn work(mut self, first: Do, asked: &Receiver<Do>) {
@@ -174,6 +262,7 @@ impl Worker {
             Do::Show(p) => self.show(&p),
             Do::Toggle(p) => if !self.is_running() { self.show(&p) } else if !self.send(&message("toggle|", &p)) { self.closed() },
             Do::Follow(p) => if !self.is_running() || !self.send(&message("follow|", &p)) { self.closed() },
+            Do::Close => if self.shared.windows().len() < 2 || !self.send(&message("close", Path::new(""))) { self.end(None) },
             Do::End(answer) => self.end(answer),
         }
     }
@@ -195,16 +284,19 @@ impl Worker {
         // (`show` and not `toggle`: what is about to be deleted is worth a look also when its type is left out in rustyfiles)
         let m = message("show||", p);
         if self.is_running() && self.send(&m) {
+            stay_over(self.shared.clone(), self.shared.pid.load(SeqCst));
             return;
         }
         self.end(None);
         if self.program.is_none() {
             self.program = crate::win::rustyfiles(|p| version(p).is_some_and(|v| v >= FIRST));
-            if self.program.is_some() {
-                listen(self.tell.clone(), self.pid.clone());
+            if let Some(p) = &self.program {
+                listen(self.tell.clone(), self.shared.clone(), data_of(p));
             }
         }
         let Some(program) = &self.program else { return self.say(Told::NoProgram) };
+        self.shared.hold_closes.store(settings_of(program).is_none_or(|f| closes_after_hold(&std::fs::read_to_string(f).unwrap_or_default())), SeqCst);
+        let data = data_of(program);
         self.count += 1;
         let name = format!("{}-{}", own_name(), self.count);
         let started = Command::new(program).args(["--directlook", "--msg", &m, "--parent", &std::process::id().to_string()])
@@ -214,9 +306,10 @@ impl Worker {
         match started {
             Ok(c) => {
                 unsafe { AssignProcessToJobObject(self.job, c.as_raw_handle() as HANDLE) };
-                self.pid.store(c.id(), SeqCst);
+                self.shared.pid.store(c.id(), SeqCst);
+                stay_over(self.shared.clone(), c.id());
                 unsafe { AllowSetForegroundWindow(c.id()) };
-                self.running = Some((c, format!("directlook-{name}")));
+                self.running = Some((c, pipe(&format!("directlook-{name}"), data.as_deref())));
             }
             Err(_) => self.say(Told::NoProgram),
         }
@@ -228,7 +321,7 @@ impl Worker {
         loop {
             let Some((c, name)) = &self.running else { return false };
             unsafe { AllowSetForegroundWindow(c.id()) };
-            match hand_over(&pipe(name), c.id(), m) {
+            match hand_over(name, c.id(), m) {
                 Ok(()) => return true,
                 Err(_) if !self.is_running() || Instant::now() > until => return false,
                 Err(_) => std::thread::sleep(Duration::from_millis(20)),
@@ -239,14 +332,14 @@ impl Worker {
     /// Asks it to end, and does not wait: the next one has another name. (It may still be saving a picture out of a film.) One that does not
     /// listen yet has shown nothing and is ended.
     fn end(&mut self, answer: Option<Sender<()>>) {
-        self.pid.store(0, SeqCst);
+        self.shared.pid.store(0, SeqCst);
         let Some((mut c, name)) = self.running.take() else { return };
         std::thread::spawn(move || {
             let asked = (0..10).any(|i| {
                 if i > 0 {
                     std::thread::sleep(Duration::from_millis(20));
                 }
-                hand_over(&pipe(&name), c.id(), &message("quit", Path::new(""))).is_ok()
+                hand_over(&name, c.id(), &message("quit", Path::new(""))).is_ok()
             });
             if !asked {
                 let _ = c.kill();
@@ -256,6 +349,45 @@ impl Worker {
             answer.iter().for_each(|a| _ = a.send(()));
         });
     }
+}
+
+/// The preview's window comes a while after its process, by itself and without the keyboard. Windows can leave it behind the window that is
+/// in front, which is ours: so it is looked after until it lies over it.
+fn stay_over(shared: Arc<Shared>, pid: u32) {
+    std::thread::spawn(move || {
+        let mut left = 750;
+        while left > 0 && shared.pid.load(SeqCst) == pid {
+            // (once it is there a second more: it moves and grows with the first picture)
+            if !shared.windows().is_empty() {
+                left = left.min(50);
+                shared.raise();
+            }
+            left -= 1;
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+}
+
+/// The folder a rustyfiles keeps its settings in when that is not the usual one: named for it, or that of a portable copy.
+fn data_of(program: &Path) -> Option<PathBuf> {
+    let named = std::env::var_os("RUSTYFILES_CONFIG_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
+    named.or_else(|| portable_data(program, |p| p.is_file()))
+}
+
+fn portable_data(program: &Path, there: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    let current = program.parent().filter(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("current")))?;
+    let root = current.parent()?;
+    there(&root.join(".portable")).then(|| root.join("data"))
+}
+
+fn settings_of(program: &Path) -> Option<PathBuf> {
+    let folder = data_of(program).or_else(|| Some(PathBuf::from(std::env::var_os("APPDATA")?).join("rustyfiles")))?;
+    Some(folder.join("directlook.toml"))
+}
+
+/// Its switch for a Space that is held. On unless the file says otherwise, as there.
+fn closes_after_hold(settings: &str) -> bool {
+    !settings.lines().filter_map(|l| l.split_once('=')).any(|(k, v)| k.trim() == "look_hold_to_close" && v.split('#').next().unwrap_or("").trim() == "false")
 }
 
 fn message(verb: &str, p: &Path) -> String {
@@ -272,6 +404,7 @@ fn read(line: &str) -> Option<Told> {
     match rest.split_once('|') {
         Some(("delete" | "delete-permanently", p)) if !p.is_empty() => Some(Told::Delete(p.into())),
         None if rest == "closed" => Some(Told::Closed),
+        None if rest == "used" => Some(Told::Used),
         None if rest == "next" => Some(Told::Step(true)),
         None if rest == "prev" => Some(Told::Step(false)),
         _ => None,
@@ -295,14 +428,13 @@ fn behind(user: &str, folder: Option<&str>) -> String {
     format!("{user}-{:08x}", h.finish() as u32)
 }
 
-fn named(app: &str) -> String {
+fn named(app: &str, data: Option<&Path>) -> String {
     let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
-    let folder = std::env::var_os("RUSTYFILES_CONFIG_DIR").map(PathBuf::from).or_else(|| Some(crate::win::portable_root()?.join("data")));
-    format!("{app}-{}", behind(&user, folder.as_ref().map(|f| f.to_string_lossy()).as_deref()))
+    format!("{app}-{}", behind(&user, data.map(|f| f.to_string_lossy()).as_deref()))
 }
 
-fn pipe(app: &str) -> String {
-    format!(r"\\.\pipe\{}", named(app))
+fn pipe(app: &str, data: Option<&Path>) -> String {
+    format!(r"\\.\pipe\{}", named(app, data))
 }
 
 fn wide(s: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
@@ -331,13 +463,13 @@ fn job() -> HANDLE {
 }
 
 /// Takes what the preview sends to "its rustyfiles", for as long as this program runs.
-fn listen(tell: UnboundedSender<Told>, pid: Arc<AtomicU32>) {
+fn listen(tell: UnboundedSender<Told>, shared: Arc<Shared>, data: Option<PathBuf>) {
     std::thread::spawn(move || unsafe {
         let app = format!("rustyfiles-{}", own_name());
         // rustyfiles' sign that it has an icon beside the clock: without it the preview would show one of its own
-        let sign = wide(format!(r"Local\{}-here", named(&format!("{app}-tray"))));
+        let sign = wide(format!(r"Local\{}-here", named(&format!("{app}-tray"), data.as_deref())));
         CreateMutexW(null(), 1, sign.as_ptr());
-        let name = wide(pipe(&app));
+        let name = wide(pipe(&app, data.as_deref()));
         let p = CreateNamedPipeW(name.as_ptr(), PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 0, 1 << 16, 0, null());
         if p == INVALID_HANDLE_VALUE {
             // (it still shows files, and ends when it is closed)
@@ -348,7 +480,7 @@ fn listen(tell: UnboundedSender<Told>, pid: Arc<AtomicU32>) {
             // (0 also when somebody was there first: who it is is looked at below)
             ConnectNamedPipe(p, null_mut());
             let (mut who, mut bytes) = (0, Vec::new());
-            if GetNamedPipeClientProcessId(p, &mut who) != 0 && who != 0 && who == pid.load(SeqCst) {
+            if GetNamedPipeClientProcessId(p, &mut who) != 0 && who != 0 && who == shared.pid.load(SeqCst) {
                 // (the end of what was sent is an error here)
                 let _ = (&mut *file).take(1 << 16).read_to_end(&mut bytes);
             }
@@ -367,7 +499,7 @@ fn listen(tell: UnboundedSender<Told>, pid: Arc<AtomicU32>) {
 }
 
 /// A program's version, as its file says.
-fn version(p: &Path) -> Option<[u16; 3]> {
+pub fn version(p: &Path) -> Option<[u16; 3]> {
     let name = wide(p);
     unsafe {
         let n = GetFileVersionInfoSizeW(name.as_ptr(), null_mut());
@@ -390,6 +522,7 @@ mod tests {
     fn what_the_preview_says_is_read() {
         let p = PathBuf::from(r"C:\a b\ş, one.jpg");
         assert_eq!(read("\u{1}directlook:closed"), Some(Told::Closed));
+        assert_eq!(read("\u{1}directlook:used"), Some(Told::Used));
         assert_eq!((read("\u{1}directlook:next"), read("\u{1}directlook:prev")), (Some(Told::Step(true)), Some(Told::Step(false))));
         // (for good or not: here it is the bin, after a question)
         for verb in ["delete", "delete-permanently"] {
@@ -409,6 +542,14 @@ mod tests {
         // (letters do not matter, as on the disk)
         assert_eq!(behind("ann", Some(r"E:\Rusty\data")), behind("ann", Some(r"e:\rusty\DATA")));
         assert_eq!(behind("ann", Some("x")).len(), "ann-".len() + 8);
+    }
+
+    #[test]
+    fn the_settings_of_the_rustyfiles_that_shows_it_count() {
+        let there = |p: &Path| p == Path::new(r"E:\rusty\.portable");
+        assert_eq!(portable_data(Path::new(r"E:\rusty\current\rustyfiles.exe"), there), Some(r"E:\rusty\data".into()));
+        assert_eq!([r"E:\rusty\rustyfiles.exe", r"D:\x\current\rustyfiles.exe", "rustyfiles.exe"].map(|p| portable_data(Path::new(p), there)), [None, None, None]);
+        assert_eq!(["", "look_volume = 1.0\nlook_hold_to_close = true\n", "look_hold_to_close=false # no", "a = 1\r\nlook_hold_to_close = false\r\n", "not_look_hold_to_close = false"].map(closes_after_hold), [true, true, false, false, true]);
     }
 
     #[test]
@@ -442,7 +583,7 @@ mod tests {
     /// Without a preview nothing is waited for before a move.
     #[test]
     fn a_closed_preview_holds_nothing_up() {
-        let (mut p, _told) = Preview::new();
+        let (mut p, _told) = Preview::new(0);
         let from = Instant::now();
         p.let_go().wait();
         assert!(from.elapsed() < Duration::from_secs(1) && p.shown().is_none());

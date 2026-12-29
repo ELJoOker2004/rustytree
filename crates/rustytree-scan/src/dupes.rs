@@ -39,9 +39,17 @@ pub enum Step {
     Whole,
 }
 
+/// The user's files and the parts of programs are searched apart: every program needs its own copy, so those are read only when asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Whose {
+    Own,
+    Parts,
+}
+
 /// How far a search is. The files and bytes are those of the step it is in.
 #[derive(Default)]
 pub struct Progress {
+    left: Mutex<Arc<Vec<NodeId>>>,
     step: AtomicU8,
     files: AtomicU64,
     all_files: AtomicU64,
@@ -61,6 +69,15 @@ impl Progress {
 
     pub fn bytes(&self) -> (u64, u64) {
         (self.bytes.load(Relaxed), self.all_bytes.load(Relaxed))
+    }
+
+    /// The files that can still turn out to have copies. Another list with each step, never a changed one.
+    pub fn left(&self) -> Arc<Vec<NodeId>> {
+        self.left.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn leave(&self, files: impl Iterator<Item = NodeId>) {
+        *self.left.lock().unwrap_or_else(|e| e.into_inner()) = Arc::new(files.collect());
     }
 
     fn begin(&self, step: Step, files: usize, bytes: u64) {
@@ -152,6 +169,10 @@ pub struct Found {
     pub groups: Vec<Group>,
     /// Files of a size that others have too, which could not be compared.
     pub skipped: u32,
+    /// In a search of the user's files: how many parts of programs have the size of another one, and what they take. None of them was read.
+    pub parts: (u64, u64),
+    /// The size of each of them.
+    pub part_sizes: Vec<u64>,
     /// Stopped: what is listed is right, and there may be more.
     pub cancelled: bool,
 }
@@ -201,11 +222,44 @@ struct Seen {
     print: Print,
 }
 
+/// What was read of a file, and when it was last written to then.
+#[derive(Clone)]
+struct Past {
+    seen: Seen,
+    whole: Option<Print>,
+}
+
+/// What the searches in one scan have read. A file that is as it was then is not read again by the next one, which may look at smaller
+/// files too.
+#[derive(Default)]
+pub struct Memory(Mutex<HashMap<NodeId, Past>>);
+
+impl Memory {
+    /// Its edges' print, when they were read of this size and this time.
+    fn edges(&self, node: NodeId, size: u64, written: u64) -> Option<Seen> {
+        self.lock().get(&node).map(|r| &r.seen).filter(|s| (s.size, s.copy.written) == (size, written)).cloned()
+    }
+
+    fn whole(&self, s: &Seen) -> Option<Print> {
+        self.lock().get(&s.copy.node).filter(|r| (r.seen.size, r.seen.copy.written, r.seen.copy.id) == (s.size, s.copy.written, s.copy.id))?.whole
+    }
+
+    fn keep(&self, s: &Seen, whole: Option<Print>) {
+        self.lock().insert(s.copy.node, Past { seen: s.clone(), whole });
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<NodeId, Past>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 struct Search<'a> {
     tree: &'a Tree,
     cancel: &'a AtomicBool,
     progress: &'a Progress,
+    memory: &'a Memory,
     skipped: AtomicU32,
+    whose: Whose,
     /// The frames of all sequences.
     in_run: HashSet<NodeId>,
 }
@@ -234,6 +288,11 @@ impl Search<'_> {
         if self.tree.is_cloud(node) || l.attrs & (sys::CLOUD_ATTRS | sys::FILE_ATTRIBUTE_DIRECTORY) != 0 || l.size != size {
             return None;
         }
+        if let Some(s) = self.memory.edges(node, size, l.written) {
+            self.progress.bytes.fetch_add(size.min(2 * EDGE), Relaxed);
+            let copy = Copy { kept, part: self.whose == Whose::Parts, in_run: self.in_run.contains(&node), ..s.copy };
+            return Some(Seen { copy, ..s });
+        }
         let mut f = sys::open_file(&p, true)?;
         let k = sys::known(&f)?;
         if k.size != size || self.tree.file_id(node).is_some_and(|id| id != k.id) {
@@ -247,17 +306,24 @@ impl Search<'_> {
             f.seek(SeekFrom::End(-(EDGE as i64))).ok()?;
             self.read(&mut f, &mut h, EDGE)?;
         }
-        let (part, in_run) = (crate::parts::is_part(&p), self.in_run.contains(&node));
-        Some(Seen { copy: Copy { node, id: k.id, written: k.written, names: k.names, kept, part, in_run, frames: Arc::default() }, size, print: h.end()? })
+        let seen = Seen { copy: Copy { node, id: k.id, written: k.written, names: k.names, kept, part: self.whose == Whose::Parts, in_run: self.in_run.contains(&node), frames: Arc::default() }, size, print: h.end()? };
+        self.memory.keep(&seen, None);
+        Some(seen)
     }
 
     /// The whole content's print of a file that is still the one whose edges were read, before this and after it.
     fn whole(&self, s: &Seen) -> Option<Print> {
+        if let Some(p) = self.memory.whole(s) {
+            self.progress.bytes.fetch_add(s.size, Relaxed);
+            return Some(p);
+        }
         let same = |f: &File| sys::known(f).is_some_and(|k| (k.id, k.size, k.written) == (s.copy.id, s.size, s.copy.written));
         let mut f = sys::open_file(&self.tree.path(s.copy.node), true).filter(same)?;
         let mut h = sys::Sha::new()?;
         self.read(&mut f, &mut h, s.size)?;
-        if same(&f) { h.end() } else { None }
+        let print = if same(&f) { h.end() } else { None }?;
+        self.memory.keep(s, Some(print));
+        Some(print)
     }
 
     /// One step over many files, some at a time.
@@ -289,7 +355,7 @@ struct Run {
 }
 
 /// The sequences below `folder` that may be copies, by their looks: the same numbers, and the same size of each frame. No file is touched.
-fn runs(tree: &Tree, folder: NodeId, min: u64, sets: &[Vec<(i64, NodeId)>], keep: impl Fn(&Path) -> bool) -> Vec<Vec<Run>> {
+fn runs(tree: &Tree, folder: NodeId, min: u64, sets: &[Vec<(i64, NodeId)>], ours: impl Fn(&Path) -> bool, keep: impl Fn(&Path) -> bool) -> Vec<Vec<Run>> {
     let none = Totals::default();
     let size = |n: NodeId| tree.total(n, &none).size;
     let is_here = |n: NodeId| std::iter::successors(Some(n), |&n| tree.parent(n)).any(|n| n == folder);
@@ -303,7 +369,7 @@ fn runs(tree: &Tree, folder: NodeId, min: u64, sets: &[Vec<(i64, NodeId)>], keep
     }
     let mut out: Vec<Vec<Run>> = by_looks.into_values().filter(|g| g.len() > 1).filter_map(|g| {
         let first = |r: &Run| tree.path(r.files[0]);
-        let mut g: Vec<Run> = g.into_iter().filter(|r| !is_in_a_bin(&first(r))).collect();
+        let mut g: Vec<Run> = g.into_iter().filter(|r| !is_in_a_bin(&first(r)) && ours(&first(r))).collect();
         g.iter_mut().for_each(|r| r.kept = r.files.iter().any(|&f| keep(&tree.path(f))));
         (g.len() > 1 && g.iter().any(|r| !r.kept)).then_some(g)
     }).collect();
@@ -326,24 +392,36 @@ fn alike(all: Vec<Vec<Run>>, print: impl Fn(NodeId) -> Option<Print>) -> Vec<Vec
     }).collect()
 }
 
-/// Searches the files below `folder`. `keep` says of a path that the file has to stay where it is: groups of such files alone are left out
-/// before anything of them is read.
-pub fn find(tree: &Tree, folder: NodeId, min: u64, keep: impl Fn(&Path) -> bool + Sync, cancel: &AtomicBool, progress: &Progress) -> Found {
+/// Searches the files below `folder`, those of the user or those that are `part` of a program. `keep` says of a path that the file has to
+/// stay where it is: groups of such files alone are left out before anything of them is read.
+#[allow(clippy::too_many_arguments)]
+pub fn find(tree: &Tree, folder: NodeId, min: u64, whose: Whose, part: impl Fn(&Path) -> bool + Sync, keep: impl Fn(&Path) -> bool + Sync, cancel: &AtomicBool, progress: &Progress, memory: &Memory) -> Found {
     let mut numbered = Numbered::with_caches();
     numbered.read(tree);
     let sets: Vec<Vec<(i64, NodeId)>> = numbered.whole(tree).collect();
-    let s = Search { tree, cancel, progress, skipped: AtomicU32::new(0), in_run: sets.iter().flatten().map(|f| f.1).collect() };
+    let s = Search { tree, cancel, progress, memory, skipped: AtomicU32::new(0), whose, in_run: sets.iter().flatten().map(|f| f.1).collect() };
+    let parts = Mutex::new(Vec::new());
     progress.begin(Step::Sizes, 0, 0);
     let mut todo: Vec<(NodeId, u64, bool)> = same_size(tree, folder, min).into_par_iter().flat_map_iter(|g| {
         let paths = g.into_iter().map(|(id, size)| (id, size, tree.path(id))).filter(|f| !is_in_a_bin(&f.2));
-        let g: Vec<_> = paths.map(|(id, size, p)| (id, size, cancel.load(Relaxed) || keep(&p))).collect();
-        // (the frames of sequences alone are nothing to compare here)
-        if g.len() < 2 || g.iter().all(|f| f.2 || s.in_run.contains(&f.0)) { Vec::new() } else { g }
+        let (theirs, own): (Vec<_>, Vec<_>) = paths.partition(|f| part(&f.2));
+        let worth = |g: Vec<(NodeId, u64, std::path::PathBuf)>| {
+            let g: Vec<_> = if g.len() < 2 { Vec::new() } else { g.into_iter().map(|(id, size, p)| (id, size, cancel.load(Relaxed) || keep(&p))).collect() };
+            // (the frames of sequences alone are nothing to compare here)
+            if g.iter().all(|f| f.2 || s.in_run.contains(&f.0)) { Vec::new() } else { g }
+        };
+        let theirs = worth(theirs);
+        if whose == Whose::Parts {
+            return theirs;
+        }
+        parts.lock().unwrap_or_else(|e| e.into_inner()).extend(theirs.iter().map(|f| f.1));
+        worth(own)
     }).collect();
-    let mut runs = if cancel.load(Relaxed) { Vec::new() } else { runs(tree, folder, min, &sets, &keep) };
+    let mut runs = if cancel.load(Relaxed) { Vec::new() } else { runs(tree, folder, min, &sets, |p| part(p) == (whose == Whose::Parts), &keep) };
     let size = |id: NodeId| tree.total(id, &Totals::default()).size;
     let there: HashSet<NodeId> = todo.iter().map(|f| f.0).collect();
     todo.extend(runs.iter().flatten().flat_map(|r| r.files.iter().map(|&f| (f, size(f), r.kept))).filter(|f| !there.contains(&f.0)));
+    progress.leave(todo.iter().map(|f| f.0));
     progress.begin(Step::Edges, todo.len(), todo.iter().map(|f| f.1.min(2 * EDGE)).sum());
     let seen = s.step(&todo, |&(id, size, kept)| s.edges(id, size, kept));
     let mut read: HashMap<NodeId, Seen> = if runs.is_empty() { HashMap::new() } else { seen.iter().map(|s| (s.copy.node, s.clone())).collect() };
@@ -352,6 +430,7 @@ pub fn find(tree: &Tree, folder: NodeId, min: u64, keep: impl Fn(&Path) -> bool 
     let mut open: Vec<Seen> = open.into_iter().flatten().collect();
     let there: HashSet<NodeId> = open.iter().map(|s| s.copy.node).collect();
     open.extend(runs.iter().flatten().flat_map(|r| &r.files).filter(|n| !there.contains(n)).filter_map(|n| read.get(n)).filter(|s| s.size > 2 * EDGE).cloned());
+    progress.leave(done.iter().flatten().chain(&open).map(|s| s.copy.node).chain(runs.iter().flatten().flat_map(|r| r.files.iter().copied())));
     progress.begin(Step::Whole, open.len(), open.iter().map(|f| f.size).sum());
     let whole = s.step(&open, |f| Some(Seen { print: s.whole(f)?, ..f.clone() }));
     // (of a large file only what was read whole counts from here on)
@@ -383,7 +462,8 @@ pub fn find(tree: &Tree, folder: NodeId, min: u64, keep: impl Fn(&Path) -> bool 
         (files.len() > 1).then_some(Group { size, files })
     }));
     found.sort_by_key(|g| (std::cmp::Reverse((g.wasted(), g.size)), g.files[0].node));
-    Found { groups: found, skipped: s.skipped.into_inner(), cancelled: cancel.load(Relaxed) }
+    let part_sizes = parts.into_inner().unwrap_or_else(|e| e.into_inner());
+    Found { groups: found, skipped: s.skipped.into_inner(), parts: (part_sizes.len() as u64, part_sizes.iter().sum()), part_sizes, cancelled: cancel.load(Relaxed) }
 }
 
 /// A search in the background. Dropping it stops it.
@@ -395,7 +475,7 @@ pub struct Running {
 }
 
 impl Running {
-    pub fn start(tree: Arc<Tree>, folder: NodeId, min: u64, keep: fn(&Path) -> bool) -> Running {
+    pub fn start(tree: Arc<Tree>, folder: NodeId, min: u64, whose: Whose, keep: fn(&Path) -> bool, memory: Arc<Memory>) -> Running {
         let (progress, cancel, result) = (Arc::<Progress>::default(), Arc::<AtomicBool>::default(), Arc::<Mutex<Option<Found>>>::default());
         let (p, c, r) = (progress.clone(), cancel.clone(), result.clone());
         let thread = std::thread::Builder::new().name("rustytree-copies".into()).spawn(move || {
@@ -403,7 +483,7 @@ impl Running {
             let threads = if sys::has_heads(tree.root()) { 1 } else { 4 };
             let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|i| format!("rustytree-copies-{i}")).start_handler(|_| sys::lower_priority()).build();
             if let Ok(pool) = pool {
-                let found = pool.install(|| find(&tree, folder, min, keep, &c, &p));
+                let found = pool.install(|| find(&tree, folder, min, whose, crate::parts::is_part, keep, &c, &p, &memory));
                 *r.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
             }
         });
@@ -460,7 +540,8 @@ mod tests {
     }
 
     fn search(t: &Tree, folder: NodeId, min: u64, keep: impl Fn(&Path) -> bool + Sync) -> Found {
-        find(t, folder, min, keep, &AtomicBool::new(false), &Progress::default())
+        // (the folder for temporary files lies where programs keep theirs)
+        find(t, folder, min, Whose::Own, |_| false, keep, &AtomicBool::new(false), &Progress::default(), &Memory::default())
     }
 
     fn names(t: &Tree, f: &Found) -> Vec<Vec<String>> {
@@ -677,10 +758,10 @@ mod tests {
         }
         let t = d.scan();
         assert_eq!(search(&t, 0, 1, |_| false).groups.iter().map(|g| g.size).collect::<Vec<_>>(), [10, 25]);
-        let f = find(&t, 0, 1, |_| false, &AtomicBool::new(true), &Progress::default());
+        let f = find(&t, 0, 1, Whose::Own, |_| false, |_| false, &AtomicBool::new(true), &Progress::default(), &Memory::default());
         assert!(f.cancelled && f.groups.is_empty() && f.skipped == 0);
         // in the background, to its end
-        let r = Running::start(t, 0, 1, |_| false);
+        let r = Running::start(t, 0, 1, Whose::Parts, |_| false, Arc::default());
         let from = std::time::Instant::now();
         let found = loop {
             match r.take() {
@@ -690,5 +771,50 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(1));
         };
         assert!(!found.cancelled && found.groups.len() == 2 && r.progress.step() == Step::Whole);
+        assert_eq!(r.progress.left().len(), 6);
+    }
+
+    #[test]
+    fn a_second_search_reads_only_what_the_first_did_not() {
+        let d = Temp::new("memory");
+        let big = noise(400_000);
+        for n in ["a.bin", "b.bin", "c.bin"] {
+            d.file(n, &big);
+        }
+        ["small a", "small b"].iter().for_each(|n| _ = d.file(n, b"the same text"));
+        let (t, m) = (d.scan(), Memory::default());
+        let go = |min| find(&t, 0, min, Whose::Own, |_| false, |_| false, &AtomicBool::new(false), &Progress::default(), &m);
+        assert_eq!(go(100_000).groups.len(), 1);
+        // written to with its size and its time kept, which only a second look at the contents would show: they were not read again
+        let c = d.0.join("c.bin");
+        let when = fs::metadata(&c).unwrap().modified().unwrap();
+        fs::write(&c, vec![1; big.len()]).unwrap();
+        let set = |t| fs::File::options().write(true).open(&c).unwrap().set_modified(t).unwrap();
+        set(when);
+        assert_eq!(go(1).groups.iter().map(|g| (g.size, g.files.len())).collect::<Vec<_>>(), [(400_000, 3), (13, 2)]);
+        // with another time it is
+        set(when + std::time::Duration::from_secs(9));
+        assert_eq!(go(1).groups.iter().map(|g| (g.size, g.files.len())).collect::<Vec<_>>(), [(400_000, 2), (13, 2)]);
+    }
+
+    #[test]
+    fn the_parts_of_programs_are_counted_and_read_only_when_asked_for() {
+        let d = Temp::new("parts");
+        for n in ["Paint/core.dll", "Film/core.dll", "Web/core.dll", "Photos/church.jpg", "Photos copy/church.jpg", "Chat/church.dll"] {
+            d.file(n, if n.contains("core") { b"a library".as_slice() } else { b"a picture of a church" });
+        }
+        let t = d.scan();
+        let go = |whose| {
+            let p = Progress::default();
+            let f = find(&t, 0, 1, whose, |p| p.extension().is_some_and(|e| e == "dll"), |_| false, &AtomicBool::new(false), &p, &Memory::default());
+            (f, p.left().len())
+        };
+        // the picture that a program keeps is neither a copy of the user's nor of another program's
+        let (own, left) = go(Whose::Own);
+        assert_eq!((names(&t, &own), own.parts, left), (vec![vec!["church.jpg".to_string(); 2]], (3, 27), 2));
+        assert!(own.groups[0].files.iter().all(|c| !c.part));
+        let (parts, left) = go(Whose::Parts);
+        assert_eq!((names(&t, &parts), left), (vec![vec!["core.dll".to_string(); 3]], 3));
+        assert!(parts.groups[0].files.iter().all(|c| c.part));
     }
 }

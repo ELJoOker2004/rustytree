@@ -2,14 +2,19 @@
 //! marked to begin with, and one copy of every file stays: the last one cannot be marked, and before each move it is looked whether a
 //! copy that stays is still there as it was read.
 
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::Instant;
 
-use rustytree_scan::dupes::{self, Copy, Found, Frame, Group, Running};
-use rustytree_scan::{NodeId, Tree, frames};
+use rustytree_scan::dupes::{self, Copy, Found, Frame, Group, Memory, Running, Whose};
+use rustytree_scan::{FileId, NodeId, Totals, Tree, frames};
 
+use crate::lang::say;
+use crate::older::Ticked;
 use crate::recycle::{self, Checked, No};
 
 pub enum State {
@@ -17,6 +22,14 @@ pub enum State {
     Before,
     Searching(Running, Instant),
     Done(Found),
+}
+
+/// The parts of programs, which a search only counts.
+pub enum Parts {
+    Unread,
+    Searching(Running),
+    /// Their groups stand behind the user's.
+    Read,
 }
 
 /// A line of the list: a group's heading, or one of its files.
@@ -32,6 +45,8 @@ pub struct Moving {
     stop: AtomicBool,
     done: AtomicU64,
     pub all: u64,
+    /// Those that went and are still in the window.
+    gone: Mutex<Vec<NodeId>>,
 }
 
 impl Moving {
@@ -46,17 +61,68 @@ impl Moving {
     pub fn done(&self) -> u64 {
         self.done.load(Relaxed)
     }
+
+    fn went(&self, n: NodeId) {
+        self.gone.lock().unwrap_or_else(|e| e.into_inner()).push(n);
+    }
+
+    /// Those that went since it was asked last.
+    pub fn take_gone(&self) -> Vec<NodeId> {
+        std::mem::take(&mut *self.gone.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+
+/// What the groups listed come to: added up once and not for every picture of the window, for there may be a hundred thousand of them.
+#[derive(Default)]
+pub struct Sums {
+    /// The user's groups, and what could be freed in them.
+    pub groups: u64,
+    pub wasted: u64,
+    /// The marked files, and what is free without them.
+    pub marked: (u64, u64),
+    /// How many are marked in the groups that have any.
+    by_group: HashMap<usize, usize>,
+    /// The files that stand out on the map: the marked ones, else all of the list.
+    on_map: Option<Rc<HashSet<NodeId>>>,
+    programs: Option<(u64, u64)>,
 }
 
 pub struct Copies {
     pub state: State,
     /// The folder searched.
     pub folder: NodeId,
+    /// The smallest file it looked at, and the smallest that is listed.
+    min: u64,
+    floor: u64,
+    /// What the searches in this scan have read.
+    memory: Arc<Memory>,
+    /// What was marked before this search: it is again, where it is still found.
+    marked_before: HashSet<NodeId>,
+    pub parts: Parts,
+    /// They are listed. Folded again they are neither marked nor moved.
+    pub parts_open: bool,
+    /// How many of the groups found are the user's.
+    own: usize,
     marks: HashSet<NodeId>,
+    /// Those marked one by one, by which came first; and so many were.
+    by_hand: HashMap<NodeId, u64>,
+    presses: u64,
+    /// The one of each group that stays is the oldest, as last asked for; else the newest.
+    pub oldest: bool,
     /// For each group whether it is listed: with a filter those with a file that passes, whole, for what a copy is shows only beside the
     /// others. What is not listed is neither marked nor moved.
     listed: Vec<bool>,
+    /// For each group whether its files are listed under it.
+    open: Vec<bool>,
     pub lines: Vec<Line>,
+    /// The group of every file listed.
+    group_of: HashMap<NodeId, usize>,
+    /// Another one whenever the list is.
+    stamp: u64,
+    places: RefCell<HashMap<usize, Rc<Vec<String>>>>,
+    names: RefCell<HashMap<usize, (String, usize)>>,
+    /// Forgotten whenever the list or a mark changes.
+    sums: RefCell<Option<Rc<Sums>>>,
     /// What came of the last action.
     pub note: Option<String>,
     /// Copies of this search went to the bin.
@@ -64,10 +130,101 @@ pub struct Copies {
     pub moving: Option<Arc<Moving>>,
 }
 
+/// What a search found and what was chosen in it, to find it again after another scan.
+pub struct FoundNow {
+    found: Found,
+    folder: NodeId,
+    min: u64,
+    floor: u64,
+    own: usize,
+    /// The parts of programs were read, and are listed.
+    parts: (bool, bool),
+    open: Vec<bool>,
+    marks: HashSet<NodeId>,
+    oldest: bool,
+}
+
+/// The same with the place of every file.
+pub struct Noted {
+    was: FoundNow,
+    folder: PathBuf,
+    files: HashMap<NodeId, (PathBuf, String)>,
+}
+
+impl FoundNow {
+    /// Not on the interface thread.
+    pub fn write_down(self, tree: &Tree) -> Noted {
+        let mut folders: HashMap<NodeId, PathBuf> = HashMap::new();
+        let files = self.found.groups.iter().flat_map(|g| &g.files).flat_map(|c| std::iter::once(c.node).chain(c.nodes())).filter_map(|n| {
+            let up = tree.parent(n)?;
+            Some((n, (folders.entry(up).or_insert_with(|| tree.path(up)).clone(), tree.name(n).into_owned())))
+        }).collect();
+        Noted { folder: tree.path(self.folder), files, was: self }
+    }
+}
+
+impl Noted {
+    /// Looks for it in another scan. A file is the same when it has the size, the time and, where the scan knows it, the id it was read
+    /// with; right before a move each one is looked at anyway. Not on the interface thread.
+    pub fn find(&self, tree: &Tree) -> Option<FoundNow> {
+        let folder = tree.find(&self.folder)?;
+        let mut folders: HashMap<&PathBuf, HashMap<String, NodeId>> = HashMap::new();
+        let totals = Totals::default();
+        let mut find = |n: NodeId, id: FileId, size: u64, written: u64| {
+            let (up, name) = self.files.get(&n)?;
+            let names = folders.entry(up).or_insert_with(|| tree.find(up).map(|f| tree.children(f).map(|c| (tree.name(c).into_owned(), c)).collect()).unwrap_or_default());
+            let now = *names.get(name)?;
+            let total = tree.total(now, &totals);
+            let same = !tree.is_dir(now) && !tree.is_gone(now) && total.size == size && is_time(total.mtime, written) && tree.file_id(now).is_none_or(|i| i == id);
+            same.then_some(now)
+        };
+        let mut nodes: HashMap<NodeId, NodeId> = HashMap::new();
+        let mut was = self.was.found.clone();
+        let (mut own, mut open) = (0, Vec::new());
+        let mut groups = Vec::new();
+        for (at, mut g) in std::mem::take(&mut was.groups).into_iter().enumerate() {
+            g.files = g.files.into_iter().filter_map(|c| {
+                let frames = c.frames.iter().map(|f| Some(Frame { node: find(f.node, f.id, f.size, f.written)?, ..f.clone() })).collect::<Option<Vec<_>>>()?;
+                let node = if frames.is_empty() { find(c.node, c.id, g.size, c.written)? } else { frames[0].node };
+                nodes.insert(c.node, node);
+                Some(Copy { node, frames: frames.into(), ..c })
+            }).collect();
+            // (alone it is no copy any more)
+            if g.files.len() > 1 {
+                own += usize::from(at < self.was.own);
+                open.push(self.was.open.get(at) == Some(&true));
+                groups.push(g);
+            }
+        }
+        was.groups = groups;
+        let marks = self.was.marks.iter().filter_map(|n| nodes.get(n).copied()).collect();
+        Some(FoundNow { found: was, folder, own, open, marks, ..self.was })
+    }
+}
+
+/// Whether the scan's time of a file (in seconds, as far as it is kept) is that of the FILETIME it was read with.
+fn is_time(scanned: u32, written: u64) -> bool {
+    scanned == 0 || scanned == rustytree_scan::unix(written as i64)
+}
+
 impl Default for Copies {
     fn default() -> Self {
-        Copies { state: State::Before, folder: 0, marks: HashSet::new(), listed: Vec::new(), lines: Vec::new(), note: None, moved: false, moving: None }
+        Copies { state: State::Before, folder: 0, min: 0, floor: 0, memory: Arc::default(), marked_before: HashSet::new(), parts: Parts::Unread, parts_open: false, own: 0, marks: HashSet::new(), by_hand: HashMap::new(), presses: 0, oldest: false, listed: Vec::new(), open: Vec::new(), lines: Vec::new(), group_of: HashMap::new(), stamp: 0, places: RefCell::default(), names: RefCell::default(), sums: RefCell::default(), note: None, moved: false, moving: None }
     }
+}
+
+/// Where the files of a group lie, in words that show how they differ: what all of the paths begin with is left out.
+fn apart(folders: &[Vec<String>], root: &str) -> Vec<String> {
+    let first = folders.first().map_or(&[][..], |f| &f[..]);
+    let common = folders.iter().map(|f| f.iter().zip(first).take_while(|(a, b)| a == b).count()).min().unwrap_or(0);
+    folders.iter().map(|f| {
+        // (one that lies where the paths part has the name of that folder)
+        let from = if f.len() == common { common.saturating_sub(1) } else { common };
+        match f[from..].join("\\") {
+            s if s.is_empty() => root.to_string(),
+            s => s,
+        }
+    }).collect()
 }
 
 /// Whether it is marked. (A frame stays, also where the mark is that of its whole sequence.)
@@ -81,7 +238,8 @@ fn may_mark(g: &Group, marks: &HashSet<NodeId>, c: &Copy) -> bool {
 }
 
 /// The copies to go when one of the user's own stays: the newest or the oldest, or one with other names, which would free nothing, or a
-/// frame of a sequence. A copy that Windows or a program needs does not count as that one: it lies where it can be cleaned away without a word. And what is part
+/// frame of a sequence. A
+/// copy that Windows or a program needs does not count as that one: it lies where it can be cleaned away without a word. And what is part
 /// of a program does not go this way at all: every program needs its own.
 fn all_but_one(g: &Group, newest: bool) -> Vec<NodeId> {
     let going: Vec<&Copy> = g.files.iter().filter(|c| c.frees() && !c.part).collect();
@@ -98,11 +256,58 @@ fn all_but_one(g: &Group, newest: bool) -> Vec<NodeId> {
 impl Copies {
     /// Forgets the search; copies on their way to the bin go on.
     pub fn reset(&mut self) {
-        *self = Copies { moving: self.moving.take(), ..Default::default() };
+        *self = Copies { moving: self.moving.take(), stamp: self.stamp + 1, ..Default::default() };
     }
 
-    pub fn search(&mut self, tree: Arc<Tree>, folder: NodeId, min: u64) {
-        *self = Copies { state: State::Searching(Running::start(tree, folder, min, |p| recycle::kept(p).is_some()), Instant::now()), folder, ..Default::default() };
+    /// Another scan is on the screen, where the same number is another file.
+    pub fn forget_what_was_read(&mut self) {
+        (self.memory, self.marked_before) = (Arc::default(), HashSet::new());
+    }
+
+    /// `afresh`: what was read in this scan is read again.
+    pub fn search(&mut self, tree: Arc<Tree>, folder: NodeId, min: u64, afresh: bool) {
+        let memory = if afresh { Arc::default() } else { self.memory.clone() };
+        let marked_before = if self.found().is_some() { std::mem::take(&mut self.marks) } else { std::mem::take(&mut self.marked_before) };
+        let run = Running::start(tree, folder, min, Whose::Own, |p| recycle::kept(p).is_some(), memory.clone());
+        *self = Copies { state: State::Searching(run, Instant::now()), folder, min, floor: min, memory, marked_before, oldest: self.oldest, stamp: self.stamp + 1, ..Default::default() };
+    }
+
+    /// What was found, for [`take_back`](Self::take_back); `None` before a search and while one runs.
+    pub fn found_now(&self) -> Option<FoundNow> {
+        let State::Done(found) = &self.state else { return None };
+        let parts = matches!(self.parts, Parts::Read);
+        let mut found = found.clone();
+        if !parts {
+            found.groups.truncate(self.own);
+        }
+        Some(FoundNow { found, folder: self.folder, min: self.min, floor: self.floor, own: self.own, parts: (parts, parts && self.parts_open), open: self.open.clone(), marks: self.marks.clone(), oldest: self.oldest })
+    }
+
+    pub fn take_back(&mut self, b: FoundNow) {
+        let marks = b.marks;
+        let parts = if b.parts.0 { Parts::Read } else { Parts::Unread };
+        *self = Copies { listed: b.found.groups.iter().map(|g| g.size >= b.floor).collect(), state: State::Done(b.found), folder: b.folder, min: b.min, floor: b.floor, own: b.own, open: b.open, parts, parts_open: b.parts.1, oldest: b.oldest, moving: self.moving.take(), stamp: self.stamp + 1, ..Default::default() };
+        // (one by one: a group of which only marked ones are left keeps one)
+        let again: Vec<(usize, usize)> = self.groups().flat_map(|(g, x)| x.files.iter().enumerate().filter(|(_, c)| marks.contains(&c.node)).map(move |(i, _)| (g, i))).collect();
+        for (g, i) in again {
+            self.set(g, i, true);
+        }
+        self.note = Some(say("Found before this scan. Search again for new files.").into());
+        self.lay();
+    }
+
+    /// Where to search: a changed size is about the folder searched, and a new search about the one shown.
+    pub fn folder_or(&self, shown: NodeId, afresh: bool) -> NodeId {
+        if afresh || matches!(self.state, State::Before) { shown } else { self.folder }
+    }
+
+    /// Lists only files of this size and more. True when smaller ones than those looked at are asked for: then it takes another search.
+    pub fn list_from(&mut self, floor: u64) -> bool {
+        if matches!(self.state, State::Before) {
+            return false;
+        }
+        self.floor = floor;
+        floor < self.min
     }
 
     /// Takes what the search found when it has ended. True when none is running.
@@ -114,27 +319,207 @@ impl Copies {
     }
 
     fn take(&mut self, f: Found) {
-        self.listed = vec![true; f.groups.len()];
+        self.listed = f.groups.iter().map(|g| g.size >= self.floor).collect();
+        self.open = vec![false; f.groups.len()];
+        self.own = f.groups.len();
         self.state = if f.cancelled && f.groups.is_empty() { State::Before } else { State::Done(f) };
+        let before = std::mem::take(&mut self.marked_before);
+        let again: Vec<(usize, usize)> = self.groups().flat_map(|(g, x)| x.files.iter().enumerate().filter(|(_, c)| before.contains(&c.node)).map(move |(i, _)| (g, i))).collect();
+        for (g, i) in again {
+            self.set(g, i, true);
+        }
         self.lay();
     }
 
-    /// Lists only the groups with a file that `passes`.
-    pub fn sift(&mut self, passes: impl Fn(NodeId) -> bool) {
-        let State::Done(f) = &self.state else { return };
-        self.listed = f.groups.iter().map(|g| g.files.iter().any(|c| c.nodes().any(&passes))).collect();
+    /// Lists the parts of programs, or folds them again. True when they have to be read first.
+    pub fn toggle_parts(&mut self, tree: Arc<Tree>) -> bool {
+        self.parts_open = !self.parts_open;
+        if !self.parts_open {
+            // (one that is still running is stopped)
+            if matches!(self.parts, Parts::Searching(_)) {
+                self.parts = Parts::Unread;
+            }
+            self.keep_marks();
+        }
+        let begins = self.parts_open && matches!(self.parts, Parts::Unread);
+        if begins {
+            self.parts = Parts::Searching(Running::start(tree, self.folder, self.min, Whose::Parts, |p| recycle::kept(p).is_some(), self.memory.clone()));
+        }
+        self.lay();
+        begins
+    }
+
+    /// Takes what that search found when it has ended. True when none is running.
+    pub fn look_at_parts(&mut self) -> bool {
+        let Parts::Searching(r) = &self.parts else { return true };
+        let Some(f) = r.take() else { return false };
+        self.take_parts(f);
+        true
+    }
+
+    fn take_parts(&mut self, f: Found) {
+        let State::Done(all) = &mut self.state else { return };
+        if f.cancelled {
+            (self.parts, self.parts_open) = (Parts::Unread, false);
+        } else {
+            self.parts = Parts::Read;
+            self.listed.extend(f.groups.iter().map(|g| g.size >= self.floor));
+            self.open.extend(f.groups.iter().map(|_| false));
+            all.skipped += f.skipped;
+            all.groups.extend(f.groups);
+        }
+        self.lay();
+    }
+
+    pub fn sums(&self) -> Rc<Sums> {
+        self.sums.borrow_mut().get_or_insert_with(|| {
+            let (groups, wasted) = self.own_groups().fold((0, 0), |a, g| (a.0 + 1, a.1 + g.wasted()));
+            let mut s = Sums { groups, wasted, programs: self.add_programs(), ..Default::default() };
+            for (i, g) in self.groups().filter(|_| !self.marks.is_empty()) {
+                for c in g.files.iter().filter(|c| self.is_marked(c)) {
+                    s.marked.0 += c.count();
+                    s.marked.1 += if c.frees() { g.size } else { 0 };
+                    *s.by_group.entry(i).or_default() += 1;
+                }
+            }
+            let all = s.marked.0 == 0;
+            let on_map: HashSet<NodeId> = self.groups().flat_map(|(_, g)| &g.files).filter(|c| all || self.is_marked(c)).flat_map(Copy::nodes).collect();
+            s.on_map = (!on_map.is_empty()).then(|| Rc::new(on_map));
+            Rc::new(s)
+        }).clone()
+    }
+
+    /// How many parts of programs may be copies, and what they take; once they were read, those that are. `None`: nothing to say of them.
+    pub fn of_programs(&self) -> Option<(u64, u64)> {
+        self.sums().programs
+    }
+
+    fn add_programs(&self) -> Option<(u64, u64)> {
+        let f = self.found()?;
+        let is_read = matches!(self.parts, Parts::Read);
+        let read = || f.groups.iter().skip(self.own).filter(|g| g.size >= self.floor).fold((0, 0), |a, g| (a.0 + g.files.len() as u64, a.1 + g.files.len() as u64 * g.size));
+        let unread = || match self.floor > self.min {
+            true => f.part_sizes.iter().filter(|&&s| s >= self.floor).fold((0, 0), |a, s| (a.0 + 1, a.1 + s)),
+            false => f.parts,
+        };
+        Some(if is_read { read() } else { unread() }).filter(|p| is_read || p.0 > 0)
+    }
+
+    /// The line at which they begin.
+    pub fn first_part(&self) -> Option<usize> {
+        self.lines.iter().position(|l| matches!(l, Line::Head(g) if *g >= self.own))
+    }
+
+    /// The files that stand out on the map, those of a sequence too: the marked ones, and while there are none all of the list.
+    /// `None` before the search and when it found nothing.
+    pub fn on_map(&self) -> Option<Rc<HashSet<NodeId>>> {
+        self.sums().on_map.clone()
+    }
+
+    fn keep_marks(&mut self) {
         let left: HashSet<NodeId> = self.groups().flat_map(|(_, g)| &g.files).filter(|c| !c.stays()).map(|c| c.node).collect();
         self.marks.retain(|n| left.contains(n));
+        self.sums.take();
+    }
+
+    /// Lists only the groups with a file that `passes`, and of the size asked for.
+    pub fn sift(&mut self, passes: impl Fn(NodeId) -> bool) {
+        let State::Done(f) = &self.state else { return };
+        let listed: Vec<bool> = f.groups.iter().map(|g| g.size >= self.floor && g.files.iter().any(|c| c.nodes().any(&passes))).collect();
+        // (asked for with every new picture of the map)
+        if listed == self.listed {
+            return;
+        }
+        self.listed = listed;
+        self.keep_marks();
         self.lay();
     }
 
     /// The groups listed, by their numbers in what was found.
     pub fn groups(&self) -> impl Iterator<Item = (usize, &Group)> {
-        self.found().into_iter().flat_map(|f| f.groups.iter().enumerate()).filter(|(i, _)| self.listed.get(*i) == Some(&true))
+        self.found().into_iter().flat_map(|f| f.groups.iter().enumerate()).filter(|(i, _)| self.listed.get(*i) == Some(&true) && (*i < self.own || self.parts_open))
+    }
+
+    /// Those of the user.
+    pub fn own_groups(&self) -> impl Iterator<Item = &Group> {
+        self.groups().filter(|(i, _)| *i < self.own).map(|(_, g)| g)
+    }
+
+    /// Whether the search found any of the user's, listed or not.
+    pub fn has_own(&self) -> bool {
+        self.own > 0
     }
 
     fn lay(&mut self) {
-        self.lines = self.groups().flat_map(|(g, x)| std::iter::once(Line::Head(g)).chain((0..x.files.len()).map(move |i| Line::File(g, i)))).collect();
+        let files = |g: usize, x: &Group| if self.is_open(g) { x.files.len() } else { 0 };
+        self.lines = self.groups().flat_map(|(g, x)| std::iter::once(Line::Head(g)).chain((0..files(g, x)).map(move |i| Line::File(g, i)))).collect();
+        // (a frame may be in the group of its sequence and in one of its own: the sequence says more)
+        let (runs, files): (Vec<_>, Vec<_>) = self.groups().flat_map(|(g, x)| x.files.iter().map(move |c| (c, g))).partition(|(c, _)| !c.frames.is_empty());
+        self.group_of = files.into_iter().chain(runs).flat_map(|(c, g)| c.nodes().map(move |n| (n, g))).collect();
+        self.places.take();
+        self.names.take();
+        self.sums.take();
+        self.stamp += 1;
+    }
+
+    pub fn stamp(&self) -> u64 {
+        self.stamp
+    }
+
+    pub fn is_open(&self, group: usize) -> bool {
+        self.open.get(group) == Some(&true)
+    }
+
+    pub fn open(&mut self, group: usize, on: bool) {
+        if self.is_open(group) != on && let Some(o) = self.open.get_mut(group) {
+            *o = on;
+            self.lay();
+        }
+    }
+
+    pub fn group_of(&self, n: NodeId) -> Option<usize> {
+        self.group_of.get(&n).copied()
+    }
+
+    /// Opens the group of a file, and says at which line the file stands.
+    pub fn show(&mut self, n: NodeId) -> Option<usize> {
+        let g = self.group_of(n)?;
+        self.open(g, true);
+        let i = self.found()?.groups.get(g)?.files.iter().position(|c| c.nodes().any(|x| x == n))?;
+        self.lines.iter().position(|l| *l == Line::File(g, i))
+    }
+
+    /// What a group is called: the shortest of its files' names (`film.mp4`, and not `film (1).mp4`).
+    pub fn name(&self, tree: &Tree, group: usize) -> String {
+        self.named(tree, group).0
+    }
+
+    /// How many different names its files have.
+    pub fn names_in(&self, tree: &Tree, group: usize) -> usize {
+        self.named(tree, group).1
+    }
+
+    fn named(&self, tree: &Tree, group: usize) -> (String, usize) {
+        self.names.borrow_mut().entry(group).or_insert_with(|| {
+            let names: Vec<String> = self.found().and_then(|f| f.groups.get(group)).into_iter().flat_map(|g| &g.files).map(|c| name_of(tree, c)).collect();
+            (names.iter().min_by_key(|n| n.chars().count()).cloned().unwrap_or_default(), names.iter().collect::<HashSet<_>>().len())
+        }).clone()
+    }
+
+    /// Where a file of a group lies, seen beside the others.
+    pub fn place(&self, tree: &Tree, group: usize, file: usize) -> String {
+        let all = self.places.borrow_mut().entry(group).or_insert_with(|| {
+            let folder = |n| tree.parent(n).map(|p| tree.path(p)).map(|p| p.strip_prefix(tree.root()).unwrap_or(&p).iter().map(|c| c.to_string_lossy().into_owned()).collect()).unwrap_or_default();
+            let folders: Vec<Vec<String>> = self.found().and_then(|f| f.groups.get(group)).into_iter().flat_map(|g| &g.files).map(|c| folder(c.node)).collect();
+            let root = tree.root().file_name().unwrap_or(tree.root().as_os_str()).to_string_lossy();
+            Rc::new(apart(&folders, &root))
+        }).clone();
+        all.get(file).cloned().unwrap_or_default()
+    }
+
+    /// How many files of a group are marked.
+    pub fn marked_in(&self, group: usize) -> usize {
+        self.sums().by_group.get(&group).copied().unwrap_or(0)
     }
 
     pub fn found(&self) -> Option<&Found> {
@@ -156,29 +541,86 @@ impl Copies {
         let Some(g) = self.found().and_then(|f| f.groups.get(group)) else { return true };
         let Some(c) = g.files.get(file) else { return true };
         let (n, may, on) = (c.node, may_mark(g, &self.marks, c), has_mark(&self.marks, c));
-        if on { self.marks.remove(&n) } else { may && self.marks.insert(n) }
+        self.sums.take();
+        if on { self.marks.remove(&n) } else { may && self.mark(n) }
+    }
+
+    fn mark(&mut self, n: NodeId) -> bool {
+        self.presses += 1;
+        self.by_hand.insert(n, self.presses);
+        self.marks.insert(n)
+    }
+
+    /// Marks a file whose box was pressed. When all its other copies are marked it changes places with the one marked last, which stays
+    /// instead: so one of them always does.
+    pub fn press(&mut self, group: usize, file: usize) {
+        if self.set(group, file, true) {
+            return;
+        }
+        let Some(g) = self.found().and_then(|f| f.groups.get(group)) else { return };
+        let marked = || g.files.iter().filter(|c| self.is_marked(c));
+        // (a button marks them all at once: then the one it would have kept next)
+        let last = marked().filter_map(|c| Some((*self.by_hand.get(&c.node)?, c.node))).max().map(|x| x.1);
+        let last = last.or_else(|| if self.oldest { marked().min_by_key(|c| c.written) } else { marked().rev().max_by_key(|c| c.written) }.map(|c| c.node));
+        let (Some(last), Some(n)) = (last, g.files.get(file).map(|c| c.node)) else { return };
+        self.marks.remove(&last);
+        self.mark(n);
+        self.sums.take();
+    }
+
+    /// What the box of a group marks.
+    fn all_in(&self, group: usize) -> Vec<NodeId> {
+        self.found().and_then(|f| f.groups.get(group)).map_or_else(Vec::new, |g| all_but_one(g, !self.oldest))
+    }
+
+    /// The box of a group. `None` where it has none: nothing in it may go. (Whichever stays: with as many marked there is no more to mark.)
+    pub fn ticked(&self, group: usize) -> Option<Ticked> {
+        let all = self.all_in(group).len();
+        (all > 0).then(|| match self.marked_in(group) {
+            0 => Ticked::No,
+            n if n >= all => Ticked::All,
+            _ => Ticked::Part,
+        })
+    }
+
+    pub fn set_group(&mut self, group: usize, on: bool) {
+        let ids: Vec<NodeId> = self.found().and_then(|f| f.groups.get(group)).into_iter().flat_map(|g| &g.files).map(|c| c.node).collect();
+        ids.iter().for_each(|n| _ = (self.marks.remove(n), self.by_hand.remove(n)));
+        if on {
+            self.marks.extend(self.all_in(group));
+        }
+        self.sums.take();
+    }
+
+    pub fn mark_only(&mut self, group: usize) {
+        self.clear();
+        self.set_group(group, true);
+    }
+
+    /// Lets go of a group and of all that are listed after it.
+    pub fn unmark_from(&mut self, group: usize) {
+        let below: Vec<usize> = self.groups().map(|(i, _)| i).filter(|&i| i >= group).collect();
+        below.into_iter().for_each(|i| self.set_group(i, false));
     }
 
     /// Marks all but one of every group, and says how many parts of programs were left out.
     pub fn mark_all(&mut self, newest: bool) -> u64 {
+        self.oldest = !newest;
+        self.by_hand.clear();
         self.marks = self.groups().flat_map(|(_, g)| all_but_one(g, newest)).collect();
+        self.sums.take();
         self.groups().flat_map(|(_, g)| &g.files).filter(|c| c.part && c.frees()).count() as u64
     }
 
     pub fn clear(&mut self) {
         self.marks.clear();
+        self.by_hand.clear();
+        self.sums.take();
     }
 
     /// The marked files, and what is free without them.
     pub fn marked(&self) -> (u64, u64) {
-        let mut all = (0, 0);
-        for (_, g) in self.groups() {
-            for c in g.files.iter().filter(|c| self.is_marked(c)) {
-                all.0 += c.count();
-                all.1 += if c.frees() { g.size } else { 0 };
-            }
-        }
-        all
+        self.sums().marked
     }
 
     /// The groups with something marked, and the files of it: of a sequence all.
@@ -193,11 +635,14 @@ impl Copies {
         if let State::Done(f) = &mut self.state {
             f.groups.iter_mut().for_each(|g| g.files.retain(|c| !c.nodes().any(gone)));
             // (what is listed stays so)
-            let mut listed = std::mem::take(&mut self.listed).into_iter();
+            let mut listed = std::mem::take(&mut self.listed).into_iter().zip(std::mem::take(&mut self.open)).enumerate();
+            let own = std::mem::take(&mut self.own);
             f.groups.retain(|g| {
-                let (on, stays) = (listed.next().unwrap_or(true), g.files.len() > 1);
+                let ((at, (on, open)), stays) = (listed.next().unwrap_or((own, (true, false))), g.files.len() > 1);
                 if stays {
+                    self.own += usize::from(at < own);
                     self.listed.push(on);
+                    self.open.push(open);
                 }
                 stays
             });
@@ -276,6 +721,10 @@ fn move_by(list: &[(Group, HashSet<NodeId>)], m: &Moving, fits: impl Fn(&Copy) -
                 m.done.fetch_add(1, Relaxed);
                 if matches!(r, Ok(()) | Err(No::Unsure)) {
                     out.gone.push(f.node);
+                    // (a sequence leaves the window whole, after its last frame)
+                    if i + 1 == files.len() {
+                        files.iter().for_each(|(_, f)| m.went(f.node));
+                    }
                 }
                 match r {
                     Ok(()) => out.freed += if c.frees() { *size } else { 0 },
@@ -321,6 +770,7 @@ fn each_with(list: &[(NodeId, Checked)], m: &Moving, send: impl Fn(usize, &Check
         m.done.fetch_add(1, Relaxed);
         if matches!(r, Ok(()) | Err(No::Unsure)) {
             out.gone.push(*n);
+            m.went(*n);
         }
         match r {
             Ok(()) => out.freed += c.size,
@@ -358,7 +808,7 @@ fn older_goes(stay: Option<&Stays>, c: &Checked, send: impl Fn(&Checked) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustytree_scan::{FileId, Options, Scan};
+    use rustytree_scan::{Options, Scan};
     use std::cell::RefCell;
     use std::fs;
 
@@ -382,7 +832,7 @@ mod tests {
     fn nothing_is_marked_at_first_and_the_last_copy_never_is() {
         let mut c = with(vec![Group { size: 10, files: vec![copy(1, 5), copy(2, 9), copy(3, 5)] }]);
         assert!(c.marks.is_empty() && c.marked() == (0, 0) && c.to_move().is_empty());
-        assert_eq!(c.lines, [Line::Head(0), Line::File(0, 0), Line::File(0, 1), Line::File(0, 2)]);
+        assert_eq!(c.lines, [Line::Head(0)]);
         assert!(c.toggle(0, 0) && c.toggle(0, 1));
         assert!(!c.toggle(0, 2));
         assert_eq!((sorted(&c), c.marked()), (vec![1, 2], (2, 20)));
@@ -391,6 +841,36 @@ mod tests {
         assert_eq!(sorted(&c), [2, 3]);
         c.clear();
         assert!(c.marks.is_empty());
+    }
+
+    #[test]
+    fn a_press_on_the_last_copy_changes_places_with_the_one_marked_last() {
+        let mut c = with(vec![Group { size: 10, files: vec![copy(1, 5), copy(2, 9)] }, Group { size: 9, files: vec![copy(3, 5), copy(4, 9), copy(5, 7), copy(6, 1)] }]);
+        c.press(0, 0);
+        c.press(0, 1);
+        assert_eq!(sorted(&c), [2]);
+        c.press(0, 0);
+        assert_eq!(sorted(&c), [1]);
+        // by the order of the presses, not of the list; nothing is let go while another one still stays
+        for i in [2, 0] {
+            c.press(1, i);
+        }
+        assert_eq!(sorted(&c), [1, 3, 5]);
+        c.press(1, 3);
+        c.press(1, 1);
+        assert_eq!(sorted(&c), [1, 3, 4, 5]);
+        // after a button, that kept the newest: the next newest
+        c.mark_all(true);
+        assert_eq!(sorted(&c), [1, 3, 5, 6]);
+        c.press(1, 1);
+        assert_eq!(sorted(&c), [1, 3, 4, 6]);
+        // what has to stay is not marked and moves nothing; drawing over a box still marks no last copy
+        let mut c = with(vec![Group { size: 10, files: vec![Copy { kept: true, ..copy(1, 5) }, copy(2, 9)] }]);
+        c.press(0, 1);
+        c.press(0, 0);
+        assert_eq!(sorted(&c), [2]);
+        let mut c = with(vec![Group { size: 10, files: vec![copy(1, 5), copy(2, 9)] }]);
+        assert!(c.set(0, 0, true) && !c.set(0, 1, true));
     }
 
     #[test]
@@ -443,6 +923,63 @@ mod tests {
     }
 
     #[test]
+    fn what_was_found_is_found_again_after_another_scan() {
+        let d = std::env::temp_dir().join(format!("rustytree-copies-again-{}", std::process::id()));
+        fs::create_dir_all(d.join("b")).unwrap();
+        let write = |n: &str, what: &str| fs::write(d.join(n), what).unwrap();
+        for (names, what) in [(["1", "2", "b/3"], "same"), (["4", "5", "b/6"], "other"), (["7", "8", "b/9"], "third")] {
+            names.iter().for_each(|n| write(n, what));
+        }
+        let scan = || Scan::start(&d, Options::default()).wait().unwrap().0;
+        let tree = scan();
+        let group = |names: [&str; 3]| {
+            let files: Vec<Copy> = names.iter().map(|n| {
+                let node = tree.find(&d.join(n)).unwrap();
+                let l = recycle::check(&tree.path(node), tree.file_id(node), false);
+                let written = fs::metadata(d.join(n)).map(|m| std::os::windows::fs::MetadataExt::last_write_time(&m)).unwrap();
+                Copy { id: l.map(|l| l.id).unwrap_or(FileId { volume: 0, file: 0 }), ..copy(node, written) }
+            }).collect();
+            Group { size: fs::metadata(d.join(names[0])).unwrap().len(), files }
+        };
+        let mut c = with(vec![group(["1", "2", "b/3"]), group(["4", "5", "b/6"]), group(["7", "8", "b/9"])]);
+        c.folder = 0;
+        if c.found().is_some_and(|f| f.groups.iter().flat_map(|g| &g.files).any(|f| f.id.file == 0)) {
+            eprintln!("skipped: the bin of this drive takes nothing");
+            return fs::remove_dir_all(&d).unwrap();
+        }
+        for (g, i) in [(0, 0), (0, 2), (1, 1), (1, 2), (2, 0)] {
+            assert!(c.set(g, i, true));
+        }
+        let noted = c.found_now().unwrap().write_down(&tree);
+        // one of the first group is gone, the one that stays of the second was written to, and two of the third are other files now
+        fs::remove_file(d.join("1")).unwrap();
+        write("4", "another length");
+        for n in ["7", "8"] {
+            write(n, "neither");
+        }
+        write("0", "a new one moves the numbers of the others");
+        let tree = scan();
+        let mut c = Copies::default();
+        c.take_back(noted.find(&tree).unwrap());
+        let names = |c: &Copies| c.groups().map(|(_, g)| g.files.iter().map(|f| tree.name(f.node).into_owned()).collect::<Vec<_>>()).collect::<Vec<_>>();
+        assert_eq!(names(&c), [["2", "3"], ["5", "6"]]);
+        // both that are left of the second were marked: one of them stays all the same
+        let mut marked: Vec<_> = c.marks.iter().map(|&n| tree.name(n).into_owned()).collect();
+        marked.sort_unstable();
+        assert_eq!(marked, ["3", "5"]);
+        assert!(c.note.is_some() && c.groups().all(|(g, _)| g < c.own));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn what_went_is_handed_on_once() {
+        let m = Moving::of(3);
+        m.went(4);
+        m.went(7);
+        assert_eq!((m.take_gone(), m.take_gone()), (vec![4, 7], vec![]));
+    }
+
+    #[test]
     fn marking_all_leaves_one_of_each() {
         let (linked, kept) = (Copy { names: 2, ..copy(5, 1) }, Copy { kept: true, ..copy(8, 1) });
         let groups = vec![
@@ -467,6 +1004,25 @@ mod tests {
         assert_eq!(c.marked(), (1, 0));
     }
 
+    #[test]
+    fn the_box_of_a_group_leaves_the_one_that_was_asked_for() {
+        let part = Copy { part: true, ..copy(20, 1) };
+        let mut c = with(vec![Group { size: 30, files: vec![copy(1, 5), copy(2, 9), copy(3, 7)] }, Group { size: 20, files: vec![copy(4, 1), copy(5, 2)] }, Group { size: 10, files: vec![part.clone(), Copy { node: 21, ..part }] }]);
+        assert_eq!([0, 1, 2].map(|g| c.ticked(g)), [Some(Ticked::No), Some(Ticked::No), None]);
+        c.set_group(0, true);
+        assert_eq!((sorted(&c), c.ticked(0)), (vec![1, 3], Some(Ticked::All)));
+        c.set(0, 0, false);
+        assert_eq!(c.ticked(0), Some(Ticked::Part));
+        c.mark_all(false);
+        assert_eq!(sorted(&c), [2, 3, 5]);
+        c.unmark_from(1);
+        assert_eq!(sorted(&c), [2, 3]);
+        c.mark_only(1);
+        assert_eq!(sorted(&c), [5]);
+        c.mark_all(!c.oldest);
+        assert_eq!(sorted(&c), [2, 3, 5]);
+    }
+
     /// A sequence of three frames whose first one is `node`.
     fn run(node: NodeId, written: u64) -> Copy {
         Copy { frames: (node..node + 3).map(|n| Frame { node: n, id: copy(n, 0).id, written, size: 10 }).collect(), ..copy(node, written) }
@@ -475,8 +1031,9 @@ mod tests {
     #[test]
     fn a_sequence_is_marked_and_moved_whole() {
         let mut c = with(vec![Group { size: 30, files: vec![run(1, 5), run(4, 9)] }]);
+        assert_eq!((c.group_of(6), c.show(5)), (Some(0), Some(2)));
         c.mark_all(true);
-        assert_eq!((sorted(&c), c.marked()), (vec![1], (3, 30)));
+        assert_eq!((sorted(&c), c.marked(), c.marked_in(0)), (vec![1], (3, 30), 1));
         assert!(!c.toggle(0, 1));
         let list = c.to_move();
         assert_eq!(list[0].1, HashSet::from([1, 2, 3]));
@@ -508,10 +1065,11 @@ mod tests {
         let mut c = with(vec![Group { size: 30, files: vec![run(1, 5), run(4, 9)] }, Group { size: 10, files: vec![frame(1), frame(4), copy(7, 1), copy(8, 9)] }]);
         for (newest, all) in [(true, [1, 7, 8]), (false, [4, 7, 8])] {
             c.mark_all(newest);
-            assert_eq!((sorted(&c), c.marked()), (all.to_vec(), (5, 50)));
+            assert_eq!((sorted(&c), c.marked(), c.marked_in(1)), (all.to_vec(), (5, 50), 2));
             assert_eq!(c.to_move()[1].1, HashSet::from([7, 8]));
         }
         assert!(!c.toggle(1, 0) && c.set(1, 0, true) && !c.is_marked(&frame(1)));
+        assert_eq!((c.group_of(1), c.group_of(7)), (Some(0), Some(1)));
     }
 
     #[test]
@@ -525,7 +1083,7 @@ mod tests {
             };
             Group { size, files: files.iter().map(of).collect() }
         };
-        let mut c = with(vec![
+        let mut groups = vec![
             // 1 to 4, the same library in four programs: each needs its own
             group(50, &[(r"C:\Users\Anna\AppData\Local\Paint\core.dll", 5), (r"D:\film\.venv\Lib\core.dll", 7), (r"D:\web\node_modules\x\core.dll", 9), (r"D:\Tools\core.dll", 8)]),
             // 5 and 6, a picture and the one a program keeps of it: neither goes, for the picture is the only one of the user's own
@@ -534,14 +1092,12 @@ mod tests {
             group(30, &[(r"D:\Photos\sea.jpg", 5), (r"D:\Photos copy\sea.jpg", 7), (r"C:\Users\Anna\AppData\Roaming\Chat\sea.jpg", 9)]),
             // 10 and 11, without a program
             group(20, &[(r"D:\Films\holiday.mp4", 5), (r"E:\Backup\holiday.mp4", 7)]),
-        ]);
+        ];
         // 12 to 14: a program's file with other names frees nothing, and is not the one to stay either
         let mut linked = group(10, &[(r"D:\Tools\.cache\a.bin", 1), (r"D:\a.bin", 5), (r"D:\b.bin", 7)]);
         linked.files[0].names = 2;
-        if let State::Done(f) = &mut c.state {
-            f.groups.push(linked);
-        }
-        c.sift(|_| true);
+        groups.push(linked);
+        let mut c = with(groups);
         for (newest, all) in [(true, [7, 10, 13]), (false, [8, 11, 14])] {
             assert_eq!(c.mark_all(newest), 6);
             assert_eq!(sorted(&c), all);
@@ -553,6 +1109,77 @@ mod tests {
     }
 
     #[test]
+    fn places_say_how_the_copies_differ() {
+        let of = |all: &[&str]| apart(&all.iter().map(|p| p.split('/').filter(|s| !s.is_empty()).map(String::from).collect()).collect::<Vec<_>>(), "Demo");
+        assert_eq!(of(&["Videos/Family", "Backup/Old laptop"]), ["Videos\\Family", "Backup\\Old laptop"]);
+        assert_eq!(of(&["work/film/a/lib", "work/film/b/lib"]), ["a\\lib", "b\\lib"]);
+        // one folder in the other, both files in one folder, and one at the very top
+        assert_eq!(of(&["work/film", "work/film/old"]), ["film", "old"]);
+        assert_eq!(of(&["Downloads", "Downloads"]), ["Downloads", "Downloads"]);
+        assert_eq!(of(&["", "Backup"]), ["Demo", "Backup"]);
+        assert!(of(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_group_opens_under_its_heading() {
+        let mut c = with(vec![Group { size: 30, files: vec![copy(1, 5), copy(2, 9)] }, Group { size: 20, files: vec![copy(3, 5), copy(4, 9)] }]);
+        assert_eq!(c.lines, [Line::Head(0), Line::Head(1)]);
+        let stamp = c.stamp();
+        // a file chosen on the map opens its group
+        assert_eq!((c.show(4), c.group_of(4), c.show(9)), (Some(3), Some(1), None));
+        assert_eq!(c.lines, [Line::Head(0), Line::Head(1), Line::File(1, 0), Line::File(1, 1)]);
+        assert!(c.is_open(1) && !c.is_open(0) && c.stamp() != stamp);
+        // what is folded is marked all the same, and the heading says how many
+        c.mark_all(true);
+        assert_eq!((sorted(&c), c.marked_in(0), c.marked_in(1)), (vec![1, 3], 1, 1));
+        // the filter hides the first one: the second is still open; the same list again changes nothing
+        c.sift(|n| n == 3);
+        let stamp = c.stamp();
+        c.sift(|n| n == 3);
+        assert_eq!((c.lines.len(), c.stamp(), c.group_of(1)), (3, stamp, None));
+        c.open(1, false);
+        assert_eq!(c.lines, [Line::Head(1)]);
+    }
+
+    #[test]
+    fn the_parts_of_programs_stand_behind_the_users_files_and_can_be_folded() {
+        let d = std::env::temp_dir().join(format!("rustytree-app-fold-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        (1..8).for_each(|i| fs::write(d.join(format!("{i}")), "x").unwrap());
+        let tree = Scan::start(&d, Options::default()).wait().unwrap().0;
+        let part = |n| Copy { part: true, ..copy(n, 5) };
+        let mut c = with(vec![Group { size: 30, files: vec![copy(1, 5), copy(2, 9)] }, Group { size: 20, files: vec![copy(3, 5), copy(4, 9)] }]);
+        assert_eq!(c.of_programs(), None);
+        if let State::Done(f) = &mut c.state {
+            f.parts = (9, 900);
+        }
+        c.lay();
+        assert_eq!((c.of_programs(), c.first_part()), (Some((9, 900)), None));
+        c.parts_open = true;
+        c.take_parts(Found { groups: vec![Group { size: 10, files: vec![part(5), part(6), part(7)] }], skipped: 2, ..Default::default() });
+        assert_eq!((c.lines.len(), c.first_part(), c.of_programs(), c.found().unwrap().skipped), (3, Some(2), Some((3, 30)), 2));
+        assert_eq!((c.own_groups().count(), c.groups().count()), (2, 3));
+        // marked by hand, and folded: what cannot be seen is not moved
+        assert!(c.toggle(2, 0) && c.toggle(0, 0));
+        assert_eq!(c.marked(), (2, 40));
+        assert!(!c.toggle_parts(tree.clone()));
+        assert_eq!((c.lines.len(), sorted(&c), c.to_move().len(), c.group_of(5)), (2, vec![1], 1, None));
+        // open again nothing is read a second time; a group of the user's that is gone does not make a part one of theirs
+        assert!(!c.toggle_parts(tree.clone()));
+        if let State::Done(f) = &mut c.state {
+            f.groups[0].files.truncate(1);
+        }
+        c.drop_gone(&tree);
+        assert_eq!((c.own_groups().count(), c.first_part(), c.of_programs()), (1, Some(1), Some((3, 30))));
+        // a search that was stopped leaves them unread
+        let mut c = with(vec![]);
+        c.parts_open = true;
+        c.take_parts(Found { cancelled: true, ..Default::default() });
+        assert!(!c.parts_open && matches!(c.parts, Parts::Unread) && !c.has_own());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn a_group_that_the_filter_hides_is_neither_marked_nor_moved() {
         let mut c = with(vec![Group { size: 30, files: vec![copy(1, 5), copy(2, 9)] }, Group { size: 20, files: vec![copy(3, 5), copy(4, 9)] }, Group { size: 10, files: vec![copy(5, 5), copy(6, 9)] }]);
         c.mark_all(true);
@@ -560,12 +1187,69 @@ mod tests {
         // one copy passes: its group is listed whole, and the marks of the others are gone
         c.sift(|n| n == 4 || n == 6);
         assert_eq!((sorted(&c), c.marked(), c.to_move().len()), (vec![3, 5], (2, 30), 2));
-        assert_eq!(c.lines, [Line::Head(1), Line::File(1, 0), Line::File(1, 1), Line::Head(2), Line::File(2, 0), Line::File(2, 1)]);
+        assert_eq!(c.lines, [Line::Head(1), Line::Head(2)]);
         c.mark_all(false);
         assert_eq!(sorted(&c), [4, 6]);
         // without the filter they are back, unmarked
         c.sift(|_| true);
-        assert_eq!((c.lines.len(), sorted(&c)), (9, vec![4, 6]));
+        assert_eq!((c.lines.len(), sorted(&c)), (3, vec![4, 6]));
+    }
+
+    #[test]
+    fn a_larger_smallest_size_only_hides_and_a_smaller_one_asks_for_a_search() {
+        let mut c = with(vec![Group { size: 30, files: vec![copy(1, 5), copy(2, 9)] }, Group { size: 20, files: vec![copy(3, 5), copy(4, 9)] }]);
+        c.min = 15;
+        assert!(!c.list_from(25));
+        c.sift(|_| true);
+        assert_eq!((c.lines.clone(), c.sums().groups), (vec![Line::Head(0)], 1));
+        assert!(!c.list_from(15));
+        c.sift(|_| true);
+        assert_eq!(c.lines.len(), 2);
+        assert!(c.list_from(1) && !Copies::default().list_from(1));
+        // what was marked is so again after that search, and one of each stays also when more was marked
+        c.marked_before = HashSet::from([1, 3, 4, 99]);
+        c.take(Found { groups: vec![Group { size: 20, files: vec![copy(3, 5), copy(4, 9)] }, Group { size: 5, files: vec![copy(1, 5), copy(7, 9)] }], ..Default::default() });
+        assert_eq!(sorted(&c), [1, 3]);
+        assert_eq!(c.marked(), (2, 25));
+    }
+
+    #[test]
+    fn what_is_added_up_follows_every_change() {
+        let d = std::env::temp_dir().join(format!("rustytree-app-sums-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        (1..8).for_each(|i| fs::write(d.join(format!("{i}")), "x").unwrap());
+        let tree = Scan::start(&d, Options::default()).wait().unwrap().0;
+        let mut c = with(vec![Group { size: 30, files: vec![copy(1, 5), copy(2, 9), copy(3, 7)] }, Group { size: 20, files: vec![copy(4, 5), copy(5, 9)] }]);
+        // (added up anew, without what is kept)
+        let is_right = |c: &Copies| {
+            let kept = c.sums();
+            c.sums.take();
+            let new = c.sums();
+            let marked = |g: usize| c.found().unwrap().groups[g].files.iter().filter(|x| c.is_marked(x)).count();
+            let by_group = c.groups().all(|(g, _)| c.marked_in(g) == marked(g));
+            by_group && (kept.groups, kept.wasted, kept.marked, kept.programs, &kept.by_group) == (new.groups, new.wasted, new.marked, new.programs, &new.by_group)
+        };
+        let steps: [(&str, &dyn Fn(&mut Copies)); 10] = [
+            ("found", &|_| ()), ("all marked", &|c| _ = c.mark_all(true)), ("one taken off", &|c| _ = c.toggle(0, 0)), ("the filter", &|c| c.sift(|n| n == 5)), ("no filter", &|c| c.sift(|_| true)),
+            ("the smallest size", &|c| { c.list_from(25); c.sift(|_| true) }), ("back", &|c| { c.list_from(0); c.sift(|_| true) }), ("marked again", &|c| _ = c.mark_all(false)),
+            ("one is in the bin", &|c| { tree.forget(1); c.drop_gone(&tree) }), ("none marked", &|c| c.clear()),
+        ];
+        for (what, step) in steps {
+            // (what is asked for between two steps must not be there after the second)
+            c.sums();
+            step(&mut c);
+            assert!(is_right(&c), "{what}");
+        }
+        assert_eq!((c.sums().groups, c.sums().wasted, c.marked()), (2, 50, (0, 0)));
+        // on the map: all of the list, then only the marked ones, and nothing where nothing is listed
+        let on = |c: &Copies| { let mut v: Vec<_> = c.on_map().iter().flat_map(|s| s.iter().copied()).collect(); v.sort(); v };
+        assert_eq!(on(&c), [2, 3, 4, 5]);
+        c.toggle(1, 0);
+        assert_eq!(on(&c), [4]);
+        c.clear();
+        c.sift(|_| false);
+        assert!(c.on_map().is_none() && Copies::default().on_map().is_none());
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
@@ -613,7 +1297,7 @@ mod tests {
             fs::write(f.join("x.txt"), "the same in both").unwrap();
         }
         let tree = Scan::start(&d, Options::default()).wait().unwrap().0;
-        let found = dupes::find(&tree, 0, 1, |_| false, &AtomicBool::new(false), &dupes::Progress::default());
+        let found = dupes::find(&tree, 0, 1, Whose::Own, |_| false, |_| false, &AtomicBool::new(false), &dupes::Progress::default(), &Memory::default());
         assert_eq!(found.groups[0].files.len(), 2);
         fs::rename(&b, d.join("b aside")).unwrap();
         let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&b).arg(&a).output().unwrap();
@@ -682,14 +1366,22 @@ mod tests {
         all.iter().for_each(|p| fs::write(p, "the same in all three").unwrap());
         let tree = Scan::start(&d, Options::default()).wait().unwrap().0;
         let mut c = Copies::default();
-        c.search(tree.clone(), 0, 1);
+        c.search(tree.clone(), 0, 1, false);
         let from = Instant::now();
         while !c.look() {
             assert!(from.elapsed().as_secs() < 20, "it never ends");
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        assert_eq!(c.found().unwrap().groups[0].files.len(), 3);
-        // (by hand: the folder for temporary files lies where programs keep theirs)
+        // (the folder for temporary files lies where programs keep theirs: they are counted, and read once they are asked for)
+        assert!(!c.has_own() && c.lines.is_empty() && c.of_programs() == Some((3, 63)) && c.on_map().is_none());
+        assert!(c.toggle_parts(tree.clone()));
+        while !c.look_at_parts() {
+            assert!(from.elapsed().as_secs() < 20, "it never ends");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert_eq!((c.found().unwrap().groups[0].files.len(), c.of_programs(), c.first_part()), (3, Some((3, 63)), Some(0)));
+        // (by hand, for no button marks them)
+        assert_eq!((c.mark_all(true), c.marked()), (3, (0, 0)));
         assert!(c.toggle(0, 1) && c.toggle(0, 2) && !c.toggle(0, 0));
         let list = c.to_move();
         assert_eq!(list[0].1.len(), 2);

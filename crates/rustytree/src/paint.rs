@@ -1,15 +1,15 @@
 //! Drawing the map: some thousand rectangles and the names that fit, straight into the window (an element for each would be slow).
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::rc::Rc;
 
-use gpui::{App, Bounds, BorderStyle, Font, FontWeight, Hsla, Pixels, Rgba, ShapedLine, SharedString, TextAlign, TextRun, Window, hsla, point, px, quad, size};
-use rustytree_scan::map::{Rect, Tile, What};
+use gpui::{App, Bounds, BorderStyle, BoxShadow, Corners, Context, Font, FontWeight, Hsla, IntoElement, Pixels, Render, Rgba, ShapedLine, SharedString, Styled, TextAlign, TextRun, Window, canvas, hsla, point, px, quad, size};
+use rustytree_scan::map::{Key, Rect, Tile, What};
 use rustytree_scan::{NodeId, Tree, stats};
 
 use crate::flow::Flow;
 use crate::look::Look;
-use crate::model::{Model, strength};
+use crate::model::{Model, share, strength};
 use crate::settings::{Paint, Settings};
 use crate::text;
 
@@ -70,17 +70,41 @@ pub fn heat_on(look: &Look, t: f32) -> Hsla {
     if look.dark { heat(t) } else { mix(heat(t), hsla(0., 0., 1., 1.), 0.08) }
 }
 
-pub fn level(look: &Look, depth: u8) -> Hsla {
-    mix(ground(look), look.accent, [0.10, 0.17, 0.25, 0.34, 0.44, 0.55, 0.67, 0.80, 0.92][depth.min(8) as usize])
+/// How deep an entry lies, for [`Paint::Level`]: from the folder shown inwards. All of it is spread over as many depths as the map has.
+pub const LEVELS: [u32; 10] = [0x3D72E8, 0x1E9FD8, 0x14AE9B, 0x3BAE4A, 0x9CB82B, 0xE6B422, 0xEE8A26, 0xE4513D, 0xDD4A94, 0xA05CE0];
+
+/// The colour of a depth, 1 for what lies directly in the folder shown, on a map that goes `of` deep.
+pub fn level(look: &Look, depth: u8, of: u8) -> Hsla {
+    // (on a map of few depths the last colours would be too near to the first)
+    let last = if of < 8 { 7. } else { LEVELS.len() as f32 - 1. };
+    let at = (depth.max(1) - 1) as f32 / (of.max(2) - 1) as f32 * last;
+    let of = |i: usize| Hsla::from(gpui::rgb(LEVELS[i.min(LEVELS.len() - 1)]));
+    let c = mix(of(at as usize), of(at as usize + 1), at.fract());
+    if look.dark { c } else { mix(c, hsla(0., 0., 1., 1.), 0.12) }
 }
 
-/// In a map that shows where something is: `Some(true)` stands out, `Some(false)` less, and the rest is grey.
-pub fn shade(look: &Look, mark: Option<bool>) -> Hsla {
-    match mark {
-        Some(true) => mix(ground(look), look.accent, 0.9),
-        Some(false) => mix(ground(look), look.accent, 0.4),
-        None => mix(ground(look), hsla(0., 0., if look.dark { 1. } else { 0. }, 1.), 0.13),
-    }
+/// Tiles from this size on, on their short side, are shaded: bright in the middle, darker towards the edge. Fully from three times that:
+/// beside a small one without it a full shade would be another colour.
+const SHADED: f32 = 20.;
+
+/// The shade of a tile that lies in `r`, inside its line.
+fn shaded(window: &mut Window, look: &Look, r: Bounds<Pixels>, edge: f32, seen: f32) {
+    let short = f32::from(r.size.width.min(r.size.height));
+    let deep = short * 0.32;
+    let dark = hsla(0., 0., 0., if look.dark { 0.42 } else { 0.24 } * seen * ((short - SHADED) / (2. * SHADED)).clamp(0., 1.));
+    window.paint_inset_shadows(r.inset(px(edge)), Corners::default(), &[BoxShadow { color: dark, offset: point(px(0.), px(0.)), blur_radius: px(deep.min(60.)), spread_radius: px(0.), inset: true }]);
+}
+
+/// The colour of what does not stand out while something does: its own, so far towards the ground that the marked ones stand out, and no further.
+/// (More of it, and yellow turns brown.)
+pub fn faded(look: &Look, c: Hsla) -> Hsla {
+    if look.dark { mix(c, hsla(0., 0., 0., 1.), 0.26) } else { mix(c, hsla(0., 0., 1., 1.), 0.42) }
+}
+
+/// The frame of a marked tile: white, with a fine dark line around it that keeps it apart from light neighbours. How wide the two are.
+fn marked_frame(r: &Rect) -> (f32, f32) {
+    let short = r.w.min(r.h);
+    if short < 4. { (0., 0.) } else if short < 12. { (0., 1.) } else { (1., 2.) }
 }
 
 /// What the tiles lie on, never see-through: the text on them is chosen by their colour.
@@ -90,9 +114,36 @@ fn ground(look: &Look) -> Hsla {
 
 /// White on all it can be read on, so that the tiles of one type do not mix black and white; else black.
 pub fn ink(c: Hsla) -> Hsla {
+    ink_from(c, 0.3)
+}
+
+/// Black on what is lighter than `from`; at 0.19 always the one that is read better.
+fn ink_from(c: Hsla, from: f32) -> Hsla {
     let l = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
     let c = Rgba::from(c);
-    if 0.2126 * l(c.r) + 0.7152 * l(c.g) + 0.0722 * l(c.b) > 0.3 { hsla(0., 0., 0., 0.88) } else { hsla(0., 0., 1., 0.95) }
+    if 0.2126 * l(c.r) + 0.7152 * l(c.g) + 0.0722 * l(c.b) > from { hsla(0., 0., 0., 0.88) } else { hsla(0., 0., 1., 0.95) }
+}
+
+/// What stands out on the map: that keeps its colour, and the rest is faded.
+#[derive(Clone, Default)]
+pub struct Marked {
+    /// Entries with all that lies in them.
+    pub whole: Rc<HashSet<NodeId>>,
+    /// The tiles they are seen in, also when they are too small for one of their own.
+    pub held: Rc<HashSet<Key>>,
+    /// They are marked to go, which gives them a frame; else they are the ones of the list.
+    pub framed: bool,
+}
+
+impl Marked {
+    pub fn has(&self, tree: &Tree, k: Key) -> bool {
+        // (or it lies in a folder that is marked)
+        self.held.contains(&k) || std::iter::successors(Some(k.0), |&n| tree.parent(n)).any(|n| self.whole.contains(&n))
+    }
+
+    fn is_same(&self, o: &Marked) -> bool {
+        self.framed == o.framed && (Rc::ptr_eq(&self.whole, &o.whole) || self.whole == o.whole) && (Rc::ptr_eq(&self.held, &o.held) || self.held == o.held)
+    }
 }
 
 pub struct Map {
@@ -102,8 +153,8 @@ pub struct Map {
     pub look: Look,
     pub font: Font,
     pub flow: Option<Rc<Flow>>,
-    /// With these the map only shows where they are: `true` stands out, `false` less, and the rest is grey.
-    pub shades: Option<Rc<HashMap<NodeId, bool>>>,
+    /// `None`: nothing is, and the map is the usual one.
+    pub marked: Option<Marked>,
 }
 
 struct Pen<'a> {
@@ -144,6 +195,12 @@ impl Pen<'_> {
     }
 }
 
+/// What the tile of the small files says, longest first.
+pub fn rest_words(s: &Settings, entries: u32, weight: u64) -> Vec<String> {
+    let files = format!("+{}", text::files(entries as u64));
+    if s.by == crate::settings::By::Files { vec![files] } else { vec![format!("{files} · {}", text::size(weight)), files, format!("+{}", text::count(entries as u64))] }
+}
+
 pub fn bounds(origin: gpui::Point<Pixels>, r: &Rect) -> Bounds<Pixels> {
     Bounds::new(point(origin.x + px(r.x), origin.y + px(r.y)), size(px(r.w), px(r.h)))
 }
@@ -152,30 +209,75 @@ impl Map {
     fn color(&self, t: &Tile, largest: u64) -> Hsla {
         let (look, s) = (&self.look, &self.settings);
         let white = hsla(0., 0., if look.dark { 1. } else { 0. }, 1.);
-        if let Some(shades) = self.shades.as_ref().filter(|_| !matches!(t.what, What::Folder { .. })) {
-            // (or it lies in a folder that is one of them)
-            let found = std::iter::successors(Some(t.node), |&n| self.tree.parent(n)).find_map(|n| shades.get(&n));
-            return shade(look, found.copied());
-        }
         match t.what {
-            What::Rest { .. } if s.paint == Paint::Size => mix(ground(look), heat(0.), 0.6),
+            // (a folder's frame has the colour of its level, darker than what lies in it; its small files are a calm tile among the others)
+            What::Folder { .. } if s.paint == Paint::Level => mix(ground(look), self.level(t), 0.5),
+            What::Rest { .. } if s.paint == Paint::Level => mix(ground(look), self.level(t), 0.8),
+            _ if s.paint == Paint::Level => self.level(t),
+            // (as strong as the largest of them)
+            What::Rest { largest, .. } if matches!(s.paint, Paint::Size | Paint::Share) => mix(ground(look), self.color(&Tile { node: largest, what: What::Leaf, ..*t }, 0), 0.75),
             What::Rest { .. } => mix(ground(look), white, 0.14),
-            _ if s.paint == Paint::Level => level(look, t.depth),
+            What::Folder { .. } if s.paint == Paint::Share => mix(ground(look), heat_on(look, self.share(t)), 0.34),
+            What::Leaf if s.paint == Paint::Share => heat_on(look, self.share(t)),
+            What::Leaf if s.paint == Paint::Size => heat_on(look, self.model.scale.at(self.size(t))),
             What::Folder { .. } if !look.dark => mix(ground(look), white, 0.035 + 0.012 * t.depth.min(6) as f32),
             What::Folder { .. } => mix(ground(look), white, 0.05 + 0.022 * t.depth.min(6) as f32),
             What::Leaf => {
-                // (a folder too small to open is as strong as the largest file in it)
-                let by = strength(self.model.totals.pile(t.node).map_or_else(|| self.tree.total(t.node, &self.model.totals).largest, |p| p.total.size), largest);
-                match s.paint {
-                    Paint::Size => heat_on(look, by.powf(1.7)),
-                    _ => mix(ground(look), s.color(self.kind(t.node)), match () { _ if !s.mark => 0.9, _ if look.dark => 0.5 + 0.5 * by, _ => 0.62 + 0.33 * by }),
-                }
+                let by = strength(self.size(t), largest);
+                mix(ground(look), s.color(self.kind(t.node)), match () { _ if !s.mark => 0.9, _ if look.dark => 0.5 + 0.5 * by, _ => 0.62 + 0.33 * by })
             }
         }
     }
 
+    /// Whether the marks leave a tile as it is.
+    fn is_marked(&self, t: &Tile) -> bool {
+        !matches!(t.what, What::Folder { .. }) && self.marked.as_ref().is_some_and(|m| m.has(&self.tree, t.key()))
+    }
+
+    /// (With marks on the map a frame says that, and not the size.)
+    fn is_framed(&self, t: &Tile) -> bool {
+        self.marked.is_none() && is_framed(t, &self.tree, &self.model, &self.settings)
+    }
+
+    /// (A folder too small to open is as strong as the largest file in it.)
+    fn size(&self, t: &Tile) -> u64 {
+        self.model.totals.pile(t.node).map_or_else(|| self.tree.total(t.node, &self.model.totals).largest, |p| p.total.size)
+    }
+
+    fn share(&self, t: &Tile) -> f32 {
+        let (totals, metric) = (&self.model.totals, self.settings.by.metric());
+        let folder = self.tree.parent(t.node).map_or(0, |p| metric.of(&self.tree.total(p, totals)));
+        share(metric.of(&totals.seen(&self.tree, t.node)), folder, metric.of(&self.model.shown))
+    }
+
+    fn level(&self, t: &Tile) -> Hsla {
+        level(&self.look, t.depth, self.model.levels)
+    }
+
+    /// The line around a folder, where the colours say something of folders too.
+    fn folder_line(&self, t: &Tile, hair: f32) -> Option<(f32, Hsla)> {
+        if !matches!(t.what, What::Folder { .. }) || t.rect.w < 9. || t.rect.h < 9. {
+            return None;
+        }
+        let c = match self.settings.paint {
+            Paint::Level => self.level(t),
+            Paint::Share => heat_on(&self.look, self.share(t)),
+            _ => return None,
+        };
+        Some((hair, mix(ground(&self.look), c, 0.8)))
+    }
+
     fn kind(&self, node: u32) -> rustytree_scan::Kind {
         if self.tree.is_dir(node) { stats::main_kind(&self.tree, &self.model.totals, node) } else { self.tree.kind(node) }
+    }
+
+    /// Whether the other one looks the same, standing still.
+    pub fn is_same(&self, o: &Map) -> bool {
+        let marked = match (&self.marked, &o.marked) {
+            (Some(a), Some(b)) => a.is_same(b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        marked && Rc::ptr_eq(&self.model, &o.model) && std::sync::Arc::ptr_eq(&self.tree, &o.tree) && self.settings == o.settings && self.look == o.look && self.font == o.font
     }
 
     pub fn paint(&self, area: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
@@ -185,6 +287,7 @@ impl Map {
         let way = self.flow.as_deref().and_then(|f| f.at(begun).map(|at| (f, at)));
         let place = |i: usize, t: &Tile| way.map_or((t.rect, 1.), |(f, at)| f.tile(i, t, at));
         let drawn = |i: usize| way.is_none_or(|(f, _)| f.draws(i));
+        let fade = |c: Hsla, marked: bool| if self.marked.is_some() && !marked { faded(&self.look, c) } else { c };
         // (the tiles' edges are on whole pixels from here on)
         let area = Bounds::new(window.pixel_snap_point(area.origin), area.size);
         let hair = 1. / window.scale_factor();
@@ -205,14 +308,15 @@ impl Map {
                         continue;
                     }
                     let round = s.round.min(r.w * 0.13).min(r.h * 0.13);
-                    let c = self.color(&t, largest.unwrap_or(m.root.largest));
-                    let (edge, line) = if largest.is_some() { edge(&self.look, &t, c, is_framed(&t, &self.tree, m, s), hair) } else { (0., c) };
+                    let c = fade(self.color(&t, largest.unwrap_or(m.root.largest)), self.is_marked(&t));
+                    let (edge, line) = if largest.is_some() { edge(&self.look, &t, c, self.is_framed(&t), hair) } else { (0., c) };
                     window.paint_quad(quad(bounds(area.origin, r), px(round), c.opacity(seen), px(edge), line.opacity(seen), BorderStyle::Solid));
                 }
             };
             gone(false, window);
             for (i, t) in m.tiles.iter().enumerate() {
-                let c = self.color(t, largest);
+                let marked = self.is_marked(t);
+                let c = fade(self.color(t, largest), marked);
                 colors.push(c);
                 if !drawn(i) {
                     continue;
@@ -220,7 +324,7 @@ impl Map {
                 let (rect, seen) = place(i, t);
                 let round = s.round.min(rect.w * 0.13).min(rect.h * 0.13);
                 // (a fine edge on every tile that has room for one; on the smallest it would be a net over the map)
-                let (edge, line) = edge(&self.look, t, c, is_framed(t, &self.tree, m, s), hair);
+                let (edge, line) = self.folder_line(t, hair).map(|(w, l)| (w, fade(l, false))).unwrap_or_else(|| edge(&self.look, t, c, self.is_framed(t), hair));
                 // (the sheets below are darker on the dark ground, and lighter on the light one)
                 let (away, behind, between, lines) = if self.look.dark {
                     (hsla(0., 0., 0., 1.), 0.35, 0.18, mix(c, hsla(0., 0., 1., 1.), 0.45))
@@ -228,6 +332,7 @@ impl Map {
                     (hsla(0., 0., 1., 1.), 0.45, 0.25, mix(line, c, 0.35))
                 };
                 let back = if is_stack(t, m) { mix(c, away, behind) } else { c };
+                let soft = s.paint == Paint::Level && t.what == What::Leaf && rect.w >= SHADED && rect.h >= SHADED;
                 window.paint_quad(quad(bounds(area.origin, &rect), px(round), back.opacity(seen), px(edge), line.opacity(seen), BorderStyle::Solid));
                 if is_stack(t, m) {
                     // (sheets over one another, the front one with the words on it)
@@ -236,6 +341,18 @@ impl Map {
                         let sheet = Rect::new(rect.x + from, rect.y + from, rect.w - 2. * from - out, rect.h - 2. * from - out);
                         window.paint_quad(quad(bounds(area.origin, &sheet), px(round), mix(c, away, shade).opacity(seen), px(hair), lines.opacity(seen), BorderStyle::Solid));
                     }
+                }
+                if soft {
+                    let out = if is_stack(t, m) { STACK } else { 0. };
+                    shaded(window, &self.look, bounds(area.origin, &Rect { w: rect.w - out, h: rect.h - out, ..rect }), edge, seen);
+                }
+                if marked && self.marked.as_ref().is_some_and(|m| m.framed) {
+                    let (dark, wide) = marked_frame(&rect);
+                    let clear = hsla(0., 0., 0., 0.);
+                    let round = px(round);
+                    let whole = bounds(area.origin, &rect);
+                    window.paint_quad(quad(whole, round, clear, px(dark), hsla(0., 0., 0., 0.6 * seen), BorderStyle::Solid));
+                    window.paint_quad(quad(whole.inset(px(dark)), round, clear, px(wide), hsla(0., 0., 1., seen), BorderStyle::Solid));
                 }
             }
             gone(true, window);
@@ -248,7 +365,7 @@ impl Map {
             // (the words are those of the new place, so that they are cut once and not in every frame; they are there once they fit)
             let r = &t.rect;
             let (now, seen) = place(i, t);
-            let ink = ink(c).opacity(seen * words);
+            let ink = if s.paint == Paint::Kind { ink(c) } else { ink_from(c, 0.19) }.opacity(seen * words);
             let at = |dx: f32, dy: f32| point(area.origin.x + px(now.x + dx), area.origin.y + px(now.y + dy));
             let mut put = |l: ShapedLine, dx: f32, dy: f32, window: &mut Window| {
                 if way.is_none() || dx + f32::from(l.width) <= now.w && dy + high <= now.h {
@@ -258,9 +375,18 @@ impl Map {
             let (total, pile) = (m.totals.seen(&self.tree, t.node), m.totals.pile(t.node));
             let of = self.tree.parent(t.node).map_or(m.shown, |p| self.tree.total(p, &m.totals));
             let folder = matches!(t.what, What::Folder { .. });
-            if let What::Rest { entries } = t.what {
-                if r.w > 90. && r.h > high + 6. && let Some(l) = pen.fit(&format!("+ {}", text::count(entries as u64)), false, ink.opacity(0.75), r.w - 12., window) {
-                    put(l, 6., 3., window);
+            if let What::Rest { entries, weight, .. } = t.what {
+                if r.w > 40. && r.h > high + 6. {
+                    let words = rest_words(s, entries, weight);
+                    let fits = |w: &String, window: &mut Window| Some(pen.line(w.into(), false, ink.opacity(0.9), window)).filter(|l| f32::from(l.width) <= r.w - 12.);
+                    let first = words.iter().enumerate().find_map(|(i, w)| Some((i, fits(w, window)?)));
+                    if let Some((i, l)) = first {
+                        put(l, 6., 3., window);
+                        // (no room for the size beside the number: under it)
+                        if i > 0 && r.h > 2. * high + 6. && let Some(l) = fits(&text::size(weight), window) {
+                            put(l, 6., 3. + high, window);
+                        }
+                    }
                 }
                 continue;
             }
@@ -333,6 +459,17 @@ impl Map {
     }
 }
 
+/// The map standing still. GPUI keeps its drawing from one picture of the window to the next, so that the pointer and a list that is scrolled
+/// do not draw some thousand tiles and names again; a map that looks different gets another one of these.
+pub struct Still(pub Rc<Map>);
+
+impl Render for Still {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let map = self.0.clone();
+        canvas(|_, _, _| {}, move |b, _, window, cx| map.paint(b, window, cx)).size_full()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,6 +478,19 @@ mod tests {
     fn text_is_read_on_every_colour() {
         assert!(ink(gpui::black()).l > 0.5 && ink(gpui::white()).l < 0.5 && ink(heat(0.5)).l < 0.5 && ink(heat(0.)).l > 0.5);
         assert_eq!((crate::look::hex(heat(0.)), crate::look::hex(heat(1.))), ("#1F6644".into(), "#E23131".into()));
+        // (words on the colours of the depths: at least 4.5 to 1, as large tables of contrast ask for)
+        let light = |c: Hsla| {
+            let (l, c) = (|v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }, Rgba::from(c));
+            0.2126 * l(c.r) + 0.7152 * l(c.g) + 0.0722 * l(c.b)
+        };
+        let look = Look::plain(true);
+        let levels = (1..=14).flat_map(|of| (1..=of).map(move |d| (d, of))).map(|(d, of)| level(&look, d, of));
+        assert_eq!((crate::look::hex(level(&look, 1, 1)), crate::look::hex(level(&look, 5, 5)), crate::look::hex(level(&look, 10, 10))), ("#3D72E8".into(), "#E4513D".into(), "#A05CE0".into()));
+        for c in levels.chain(HEAT.iter().map(|&c| Hsla::from(gpui::rgb(c)))) {
+            let ink = ink_from(c, 0.19);
+            let (a, b) = (light(mix(c, hsla(0., 0., ink.l, 1.), ink.a)), light(c));
+            assert!((a.max(b) + 0.05) / (a.min(b) + 0.05) >= 4., "{}", crate::look::hex(c));
+        }
         assert_eq!(crate::look::hex(mix(gpui::black(), gpui::white(), 0.5)), "#808080");
     }
 }

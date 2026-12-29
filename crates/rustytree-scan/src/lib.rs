@@ -27,7 +27,7 @@ pub mod stats;
 #[doc(hidden)]
 pub mod synth;
 mod sys;
-pub use sys::is_link_tag;
+pub use sys::{is_link_tag, unix};
 mod tree;
 pub mod versions;
 pub mod walk;

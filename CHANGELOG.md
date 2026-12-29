@@ -1,0 +1,137 @@
+# What changed in RustyTree
+
+The newest version comes first. A version's number is its date: year and month, day, and which one of that day. Not every version here was published as a release.
+
+## 2612.29.9 (29 December 2026)
+
+New
+- While files go to the Recycle Bin, the tree, the map and the lists follow: what is gone leaves them at once.
+- "What's new" at the bottom of the settings shows this list. After an update a line at the bottom of the window says so once.
+- "Scan again" keeps the duplicates found and their marks, as far as the files are still the same.
+- Pointing at "It has changed since the scan" says what changed first.
+
+Changed
+- After a click on a line of a list the arrow keys go on in that list, through the groups and what is unfolded under them.
+- On the map the versions of the chosen group have a frame in the accent colour while something is marked, so that a white frame always means marked.
+
+## 2612.29.7 (29 December 2026)
+
+New
+- Space shows the row under the pointer, without a click. Hold Space and move, and the preview follows. After the arrow keys it shows the chosen row, as before.
+- Space on a version that is a folder shows its first frame, its largest film or its largest picture, not only a card with its size. Ctrl+Space does the same as Space.
+- A version that is a folder can be unfolded: its five largest files or sequences, and how many more there are.
+- Marking the last copy that stays unmarks the one marked before it, so that one always stays.
+- `rustytree.exe --settings` opens with the settings unfolded; `--menu on` and `--menu off` put "Scan with RustyTree" into the right-click menu or take it out, without a window.
+- This list of changes.
+
+Changed
+- The map in "Clean up" keeps its colours: what is marked has its full colour and a white frame, the rest is only a little dimmed. While no copy is marked, all duplicates of the list have their full colour.
+- New settings begin with colours by depth. Settings saved before stay as they are.
+- A filter unfolds the groups to look at yourself, and each of them says in its line why it is there.
+- A copy's row says its name first, then its folder.
+- Notes in the lists no longer move the rows.
+
+## 2612.29.6 (29 December 2026)
+
+New
+- A double click puts a slider back to its default.
+- "Scan again" keeps the marks and the unfolded groups.
+- The row with the number of files shows on the map where they lie.
+
+Changed
+- Another number of versions to keep marks nothing more where you chose only some.
+- Removing one RustyTree leaves the right-click menu entry of another one alone.
+
+## 2612.29.5 (29 December 2026)
+
+New
+- A choice of how the map is coloured, small files of a folder drawn as one tile, and a box that marks a whole group of older versions.
+
+Fixed
+- A small group of older versions no longer turns the map grey.
+
+## 2612.29.4 (29 December 2026)
+
+New
+- The edge between the map and the list can be dragged, and a click on the drive's name opens the list of drives.
+
+Changed
+- Lists that wait for the scan say how far it is.
+
+Fixed
+- Small folders keep their marks on the map.
+
+## 2612.29.3 (29 December 2026)
+
+Changed
+- Older versions are one line each beside the map, and the doubtful ones come last.
+
+Fixed
+- A render pass with a version number of its own is no longer called another version.
+
+## 2612.29.2 (29 December 2026)
+
+Changed
+- The preview lies over the window, and closes when a held Space is let go.
+
+## 2612.29.1 (29 December 2026)
+
+New
+- Pointing at a row lights its place on the map, and the other way round.
+- Shift and a click mark all lines of a list from the one clicked before.
+- Hold the mouse wheel and move: the tree and the lists scroll along.
+- Sliders for the corners, spacing and depth of the map.
+
+Changed
+- "Clean up" opens with the older versions, then with the list used last.
+- Moving the mouse and scrolling no longer draw the whole map again.
+- Another smallest size for duplicates reads only the files that were not read yet.
+
+Fixed
+- Space finds a rustyfiles that is running in any folder.
+- The right-click menu entry still works after an update of the add-on.
+
+## 2612.28.8 (28 December 2026)
+
+Fixed
+- Every file of a chosen simulation lights up on the map, not only the first.
+
+## 2612.28.7 (28 December 2026)
+
+Fixed
+- The frames of an image sequence or a simulation are no longer listed as copies of each other. Only a whole sequence can be a duplicate, and it goes whole. Please update before you clean up duplicates.
+- Space finds a portable rustyfiles too: the one that started RustyTree comes first.
+
+## 2612.28.6 (28 December 2026)
+
+Changed
+- Duplicates are shown on the map, beside the list. (Not yet in the release 2612.28.7.)
+
+## 2612.28.5 (28 December 2026)
+
+New
+- Space shows the chosen file in the preview of rustyfiles, and the arrow keys go on to the next one.
+
+Changed
+- "Keep the newest" and "Keep the oldest" leave the parts of programs alone.
+- The light theme has thin, light frames.
+
+Fixed
+- The map no longer flickers when the pointer goes from file to file.
+- The filter takes `*.rar *.zip` as two file types.
+
+## 2612.28.4 (28 December 2026)
+
+New
+- Older versions of files and folders are listed under "Clean up", and can be moved to the Recycle Bin.
+
+## 2612.28.3 (28 December 2026)
+
+New
+- A filter for the map, the tree and the lists: a part of a name, `kind:video`, `ext:zip`, `size:>1gb`.
+- Numbered files are shown as one row and one tile.
+
+## 2612.28.2 (28 December 2026)
+
+New
+- The first public version: a folder tree beside a map that shows what takes up the space on a drive, the largest files, the file types and duplicates.

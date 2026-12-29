@@ -2,11 +2,15 @@
 //! Nothing is marked to begin with. A button marks all but the newest ones, but nothing of a group in which something does not fit
 //! together (`rustytree_scan::versions`): there a person has to look. One version of each group always stays.
 
+use std::cell::RefCell;
+use std::hash::{Hash, Hasher};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
 
-use rustytree_scan::versions::{self, Group, Warning};
-use rustytree_scan::{FileId, NodeId, Tree};
+use rustytree_scan::versions::{self, Contents, Group, Warning};
+use rustytree_scan::{FileId, Filter, NodeId, State, Totals, Tree};
 
 use crate::lang::say;
 use crate::recycle;
@@ -15,27 +19,173 @@ use crate::text;
 /// A line of the list. The numbers are those of a group, and of a version or a warning in it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Line {
-    /// The heading over so many groups that somebody should look at.
-    ToCheck(usize),
+    /// Over the groups that somebody should look at: why nothing in them is marked by itself.
+    Doubtful,
     Head(usize),
     Warning(usize, usize),
     Version(usize, usize),
+    /// In a version that is a folder and unfolded: one of its largest files, and then what else there is.
+    Inside(usize, usize, usize),
+    More(usize, usize),
     /// So many groups have nothing older than what is kept.
     Quiet(usize),
     /// What is left out of the search.
     LeftOut,
 }
 
+/// The box of a group: how much is marked of what would be marked in it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ticked {
+    No,
+    Part,
+    All,
+}
+
+impl From<bool> for Ticked {
+    fn from(on: bool) -> Ticked {
+        if on { Ticked::All } else { Ticked::No }
+    }
+}
+
 /// A group, and which of its versions Windows, a program or the account needs.
 pub struct Found {
     group: Group<NodeId>,
     kept: Vec<bool>,
+    /// Of each version that is a folder.
+    contents: Vec<Option<Contents<NodeId>>>,
 }
+
+/// So many of the largest files of a folder are listed.
+const INSIDE: usize = 5;
 
 /// Searches the whole tree. Not on the interface thread.
 pub fn search(tree: &Tree) -> Vec<Found> {
     let needed = |ids: &[NodeId]| ids.iter().any(|&n| recycle::kept(&tree.path(n)).is_some());
-    versions::in_tree(tree).into_iter().map(|g| Found { kept: g.versions.iter().map(|v| needed(&v.ids)).collect(), group: g }).collect()
+    versions::in_tree(tree).into_iter().map(|g| Found {
+        kept: g.versions.iter().map(|v| needed(&v.ids)).collect(),
+        contents: g.versions.iter().map(|v| v.is_dir.then(|| v.ids.first().map(|&n| versions::contents(tree, n, INSIDE))).flatten()).collect(),
+        group: g,
+    }).collect()
+}
+
+/// What somebody chose in the list, by the numbers of the scan it was chosen in.
+pub struct Chosen {
+    marks: Vec<(Name<NodeId>, Vec<NodeId>, Vec<Warning>)>,
+    /// The groups unfolded, the one whose places the map shows, and those chosen by hand: by their newest versions.
+    open: Vec<Name<NodeId>>,
+    /// The versions unfolded.
+    inside: Vec<Name<NodeId>>,
+    shown: Option<Name<NodeId>>,
+    by_hand: Vec<Name<NodeId>>,
+    doubts_open: bool,
+    keep: usize,
+}
+
+/// A version: the folder it is in, its name, and whether it is a folder.
+type Name<F> = (F, String, bool);
+
+/// The same by path, so that another scan can find it, where every entry has another number.
+pub struct Noted {
+    /// With what is in each ([`print_of`]) and what did not fit in its group.
+    marks: Vec<(Name<PathBuf>, Option<u64>, Vec<Warning>)>,
+    open: Vec<Name<PathBuf>>,
+    inside: Vec<Name<PathBuf>>,
+    shown: Option<Name<PathBuf>>,
+    by_hand: Vec<Name<PathBuf>>,
+    doubts_open: bool,
+    keep: usize,
+}
+
+/// What of it is still there and still the same, by the numbers of the new scan.
+pub struct Back {
+    marks: Vec<NodeId>,
+    lost: usize,
+    open: Vec<NodeId>,
+    inside: Vec<NodeId>,
+    shown: Option<NodeId>,
+    by_hand: Vec<NodeId>,
+    doubts_open: bool,
+    keep: usize,
+}
+
+/// One number for all that is in a version: the name, size and time of every file, all levels down. `None` where a folder in it was not
+/// read: then nobody can say that it is the same.
+fn print_of(tree: &Tree, ids: &[NodeId]) -> Option<u64> {
+    let (all, mut sum) = (Totals::default(), 0u64);
+    let mut open: Vec<(NodeId, u64)> = ids.iter().map(|&n| (n, 0)).collect();
+    while let Some((n, above)) = open.pop() {
+        if tree.is_gone(n) {
+            continue;
+        }
+        let t = tree.total(n, &all);
+        let mut h = std::hash::DefaultHasher::new();
+        (above, tree.name_bytes(n), tree.is_dir(n), t.size, t.mtime).hash(&mut h);
+        let h = h.finish();
+        // (a sum, for a folder lists its files in no order)
+        sum = sum.wrapping_add(h);
+        if tree.is_dir(n) {
+            if tree.state(n) != Some(State::Listed) {
+                return None;
+            }
+            open.extend(tree.children(n).map(|c| (c, h)));
+        }
+    }
+    Some(sum)
+}
+
+impl Chosen {
+    /// Writes it down by path. Not on the interface thread.
+    pub fn write_down(self, tree: &Tree) -> Noted {
+        let name = |(f, name, dir): Name<NodeId>| (tree.path(f), name, dir);
+        Noted {
+            marks: self.marks.into_iter().map(|(n, ids, w)| (name(n), print_of(tree, &ids), w)).collect(),
+            open: self.open.into_iter().map(name).collect(),
+            inside: self.inside.into_iter().map(name).collect(),
+            shown: self.shown.map(name),
+            by_hand: self.by_hand.into_iter().map(name).collect(),
+            doubts_open: self.doubts_open,
+            keep: self.keep,
+        }
+    }
+}
+
+impl Noted {
+    /// Looks for it in another scan and what was found there. A mark comes back only on a version that holds the very same files, is not the
+    /// newest one now, and has nothing beside it that did not fit already when it was marked. Not on the interface thread.
+    pub fn find(&self, tree: &Tree, found: &[Found]) -> Back {
+        let mut at: HashMap<(NodeId, &str, bool), (usize, usize)> = HashMap::new();
+        for (g, f) in found.iter().enumerate() {
+            for (i, v) in f.group.versions.iter().enumerate() {
+                if let Some(p) = v.ids.first().and_then(|&n| tree.parent(n)) {
+                    at.insert((p, &v.name, v.is_dir), (g, i));
+                }
+            }
+        }
+        let mut folders: HashMap<&PathBuf, Option<NodeId>> = HashMap::new();
+        let all = self.marks.iter().map(|m| &m.0).chain(&self.open).chain(&self.inside).chain(&self.shown).chain(&self.by_hand);
+        all.for_each(|n| _ = folders.entry(&n.0).or_insert_with(|| tree.find(&n.0)));
+        let find = |n: &Name<PathBuf>| at.get(&(folders.get(&n.0).copied().flatten()?, n.1.as_str(), n.2)).copied();
+        // (the newest version of its group now)
+        let group = |n: &Name<PathBuf>| found[find(n)?.0].group.versions.first()?.ids.first().copied();
+        let marks: Vec<NodeId> = self.marks.iter().filter_map(|(n, print, warnings)| {
+            let (g, i) = find(n)?;
+            let (group, kept) = (&found[g].group, found[g].kept.get(i));
+            let v = &group.versions[i];
+            let fits = group.warnings.iter().filter(|w| w.blocks()).all(|w| warnings.contains(w));
+            let same = print.is_some() && print_of(tree, &v.ids) == *print;
+            (fits && same && kept == Some(&false) && v.number != group.versions[0].number).then(|| v.ids.first().copied()).flatten()
+        }).collect();
+        Back {
+            lost: self.marks.len() - marks.len(),
+            marks,
+            open: self.open.iter().filter_map(group).collect(),
+            inside: self.inside.iter().filter_map(|n| find(n).and_then(|(g, i)| found[g].group.versions[i].ids.first().copied())).collect(),
+            shown: self.shown.as_ref().and_then(group),
+            by_hand: self.by_hand.iter().filter_map(group).collect(),
+            doubts_open: self.doubts_open,
+            keep: self.keep,
+        }
+    }
 }
 
 /// A version on its way to the bin, and what of its group stays: that has to be there still when it goes.
@@ -52,48 +202,281 @@ pub struct Older {
     pub done: bool,
     /// By the first entry of a version.
     marks: HashSet<NodeId>,
+    /// The button marked all groups: another number to keep then means all of them again, but for those let go by hand since.
+    by_button: bool,
+    let_go: HashSet<NodeId>,
+    /// The groups where somebody chose only some of the older versions: another number to keep takes marks off there and puts none on.
+    chosen_by_hand: HashSet<NodeId>,
+    /// The number that the list was last laid out for.
+    keep: usize,
     listed: Vec<usize>,
+    /// So many of those are sure; the doubtful ones follow them.
+    sure: usize,
+    quiet: usize,
     pub lines: Vec<Line>,
+    /// The groups whose versions are listed, by the first entry of the newest one.
+    open: HashSet<NodeId>,
+    /// The one opened last: the map shows where its versions are.
+    chosen: Option<NodeId>,
+    doubts_open: bool,
+    /// The versions that are folders and whose files are listed, by their first entry.
+    inside: HashSet<NodeId>,
+    /// The filter the list is for, and whether that unfolds the doubtful groups: what somebody looks for is not to be hidden in there.
+    filter: Option<Arc<Filter>>,
+    by_filter: bool,
+    group_of: HashMap<NodeId, usize>,
     pub note: Option<String>,
+    /// Forgotten whenever the list or a mark changes.
+    sums: RefCell<Option<Rc<Sums>>>,
+}
+
+/// What the groups listed come to when so many versions stay: added up once and not for every picture of the window.
+pub struct Sums {
+    keep: usize,
+    pub frees: (u64, u64),
+    pub marked: (u64, u64, u64),
+    /// How many versions the button marks, and their size; `None` when they all are marked.
+    pub to_mark: Option<(u64, u64)>,
+    /// All entries marked, for the map; `None` when nothing is.
+    pub on_map: Option<Rc<HashSet<NodeId>>>,
 }
 
 impl Older {
+    pub fn sums(&self, keep: usize) -> Rc<Sums> {
+        let mut now = self.sums.borrow_mut();
+        now.take_if(|s| s.keep != keep);
+        now.get_or_insert_with(|| Rc::new(Sums { keep, frees: self.frees(keep), marked: self.marked(), to_mark: self.left_to_mark(keep), on_map: self.on_map().map(Rc::new) })).clone()
+    }
+
+    /// What is marked and unfolded, to find it again after another scan.
+    pub fn chosen_now(&self) -> Chosen {
+        let name = |g: usize, v: usize| {
+            let group = self.group(g)?;
+            group.versions.get(v).map(|v| (group.folder, v.name.clone(), v.is_dir))
+        };
+        let of = |keys: &HashSet<NodeId>| (0..self.found.len()).filter(|&g| self.key(g).is_some_and(|n| keys.contains(&n))).filter_map(|g| name(g, 0)).collect();
+        let marks = (0..self.found.len()).filter(|_| self.has_marks()).flat_map(|g| {
+            let group = &self.found[g].group;
+            (0..group.versions.len()).filter(move |&v| self.is_marked(g, v)).filter_map(move |v| Some((name(g, v)?, group.versions[v].ids.clone(), group.warnings.clone())))
+        }).collect();
+        let shown = self.chosen.and_then(|n| (0..self.found.len()).find(|&g| self.key(g) == Some(n))).and_then(|g| name(g, 0));
+        let inside = (0..self.found.len()).filter(|_| !self.inside.is_empty()).flat_map(|g| (0..self.found[g].group.versions.len()).map(move |v| (g, v))).filter(|&(g, v)| self.is_unfolded(g, v)).filter_map(|(g, v)| name(g, v)).collect();
+        Chosen { marks, open: of(&self.open), inside, shown, by_hand: of(&self.chosen_by_hand), doubts_open: self.doubts_open, keep: self.keep }
+    }
+
+    /// After another scan: what was chosen before it is chosen again, as far as it is still the same. The list is to be laid out after it.
+    /// The number that was to be kept then.
+    pub fn take_back(&mut self, b: Back) -> usize {
+        let at: HashMap<NodeId, (usize, usize)> = (0..self.found.len()).flat_map(|g| (0..self.found[g].group.versions.len()).map(move |v| (g, v))).filter_map(|(g, v)| Some((self.first(g, v)?, (g, v)))).collect();
+        self.keep = b.keep;
+        let mut lost = b.lost;
+        for n in b.marks {
+            if !at.get(&n).is_some_and(|&(g, v)| self.set(g, v, true) && self.is_marked(g, v)) {
+                lost += 1;
+            }
+        }
+        self.open.extend(b.open);
+        self.inside.extend(b.inside);
+        self.chosen = b.shown.or(self.chosen);
+        self.chosen_by_hand.extend(b.by_hand);
+        self.doubts_open |= b.doubts_open;
+        self.note = match lost {
+            0 => None,
+            1 => Some(say("1 mark was not kept: those files have changed.").into()),
+            n => Some(say("{n} marks were not kept: those files have changed.").replace("{n}", &text::count(n as u64))),
+        };
+        self.sums.take();
+        b.keep
+    }
+
     /// Takes what a search found. Marks stay on what is still there.
     pub fn take(&mut self, found: Vec<Found>) {
         let there: HashSet<NodeId> = found.iter().flat_map(|f| &f.group.versions).filter_map(|v| v.ids.first().copied()).collect();
         self.marks.retain(|n| there.contains(n));
+        self.open.retain(|n| there.contains(n));
+        self.inside.retain(|n| there.contains(n));
+        self.let_go.retain(|n| there.contains(n));
+        self.chosen_by_hand.retain(|n| there.contains(n));
         (self.found, self.done) = (found, true);
+        self.sums.take();
     }
 
-    /// Lists the groups that `passes` lets through and that have something older than the `keep` newest versions: first those to be
-    /// checked, then by what they would free. What is not listed is not marked.
+    /// Leaves out the versions that went meanwhile. The groups keep their numbers; the next search sets right what is said of them.
+    pub fn drop_gone(&mut self, tree: &Tree) {
+        let is_gone = |n: NodeId| std::iter::successors(Some(n), |&n| tree.parent(n)).any(|n| tree.is_gone(n));
+        for f in &mut self.found {
+            let stays: Vec<bool> = f.group.versions.iter().map(|v| !v.ids.iter().all(|&n| is_gone(n))).collect();
+            if stays.iter().all(|s| *s) {
+                continue;
+            }
+            let newest = |f: &Found| f.group.versions.first().and_then(|v| v.ids.first()).copied();
+            let before = newest(f);
+            let mut at = stays.iter();
+            f.group.versions.retain(|_| at.next() == Some(&true));
+            let mut at = stays.iter();
+            f.kept.retain(|_| at.next() == Some(&true));
+            let mut at = stays.iter();
+            f.contents.retain(|_| at.next() == Some(&true));
+            // (a group is known by its newest version)
+            if let (Some(old), Some(new)) = (before, newest(f)) && old != new {
+                for known in [&mut self.open, &mut self.let_go, &mut self.chosen_by_hand] {
+                    if known.remove(&old) {
+                        known.insert(new);
+                    }
+                }
+                self.chosen = self.chosen.map(|n| if n == old { new } else { n });
+            }
+        }
+        self.sums.take();
+    }
+
+    /// Lists the groups that `passes` lets through and that have something older than the `keep` newest versions, by what they would free,
+    /// and those to be looked at last. What is not listed is not marked.
     pub fn lay(&mut self, keep: usize, passes: impl Fn(&Group<NodeId>) -> bool) {
+        // (before a mark goes and the number is another one: afterwards such a group can look as if all of it were marked, or nothing)
+        let by_hand: Vec<NodeId> = (0..self.found.len()).filter(|&g| self.is_in_part(g)).filter_map(|g| self.key(g)).collect();
+        self.chosen_by_hand.extend(by_hand);
+        self.keep = keep;
         let (mut listed, mut quiet) = (Vec::new(), 0);
         for (i, f) in self.found.iter().enumerate().filter(|(_, f)| passes(&f.group)) {
             if f.group.older(keep).is_empty() { quiet += 1 } else { listed.push(i) }
         }
         listed.sort_by_cached_key(|&i| {
             let g = &self.found[i].group;
-            (!g.is_doubtful(), std::cmp::Reverse(freed(g, keep)), i)
+            (g.is_doubtful(), std::cmp::Reverse(freed(g, keep)), i)
         });
         let left: HashSet<NodeId> = listed.iter().flat_map(|&i| &self.found[i].group.versions).filter_map(|v| v.ids.first().copied()).collect();
         self.marks.retain(|n| left.contains(n));
+        self.sure = listed.iter().filter(|&&i| !self.found[i].group.is_doubtful()).count();
+        self.group_of = listed.iter().flat_map(|&i| self.found[i].group.versions.iter().flat_map(|v| &v.ids).map(move |&n| (n, i))).collect();
+        (self.listed, self.quiet) = (listed, quiet);
+        self.fold();
+    }
+
+    /// The lines, by which groups are open.
+    fn fold(&mut self) {
+        self.sums.take();
         self.lines.clear();
-        let doubtful = listed.iter().filter(|&&i| self.found[i].group.is_doubtful()).count();
-        if doubtful > 0 {
-            self.lines.push(Line::ToCheck(doubtful));
-        }
-        for &i in &listed {
+        let (sure, doubtful) = self.listed.split_at(self.sure);
+        let doubts_open = self.are_doubts_open();
+        for (at, &i) in sure.iter().chain(doubtful.iter().filter(|_| doubts_open)).enumerate() {
             let g = &self.found[i].group;
+            if at == sure.len() {
+                self.lines.push(Line::Doubtful);
+            }
             self.lines.push(Line::Head(i));
-            self.lines.extend((0..g.warnings.len()).map(|w| Line::Warning(i, w)));
-            self.lines.extend((0..g.versions.len()).map(|v| Line::Version(i, v)));
+            if self.is_open(i) {
+                self.lines.extend((0..g.warnings.len()).map(|w| Line::Warning(i, w)));
+                for v in 0..g.versions.len() {
+                    self.lines.push(Line::Version(i, v));
+                    if let Some(c) = self.contents(i, v).filter(|_| self.is_unfolded(i, v)) {
+                        let (listed, more) = (c.largest.len(), c.more > 0);
+                        self.lines.extend((0..listed).map(|k| Line::Inside(i, v, k)));
+                        self.lines.extend(more.then_some(Line::More(i, v)));
+                    }
+                }
+            }
         }
-        self.listed = listed;
-        if quiet > 0 {
-            self.lines.push(Line::Quiet(quiet));
+        if self.quiet > 0 {
+            self.lines.push(Line::Quiet(self.quiet));
         }
         self.lines.push(Line::LeftOut);
+    }
+
+    fn key(&self, g: usize) -> Option<NodeId> {
+        self.first(g, 0)
+    }
+
+    pub fn is_open(&self, g: usize) -> bool {
+        self.key(g).is_some_and(|n| self.open.contains(&n))
+    }
+
+    /// Unfolds a group, which chooses it, or folds it.
+    pub fn open(&mut self, g: usize, on: bool) {
+        let Some(n) = self.key(g) else { return };
+        if on {
+            self.open.insert(n);
+            self.chosen = Some(n);
+        } else {
+            self.open.remove(&n);
+            self.chosen.take_if(|c| *c == n);
+        }
+        self.fold();
+    }
+
+    /// What a version holds, when it is a folder with something in it.
+    pub fn contents(&self, g: usize, v: usize) -> Option<&Contents<NodeId>> {
+        self.found.get(g)?.contents.get(v)?.as_ref().filter(|c| !c.largest.is_empty())
+    }
+
+    pub fn is_unfolded(&self, g: usize, v: usize) -> bool {
+        self.first(g, v).is_some_and(|n| self.inside.contains(&n))
+    }
+
+    /// Lists the largest files of a version that is a folder, or folds it.
+    pub fn unfold(&mut self, g: usize, v: usize, on: bool) {
+        let Some(n) = self.first(g, v) else { return };
+        if on { self.inside.insert(n) } else { self.inside.remove(&n) };
+        self.fold();
+    }
+
+    /// The picture or film that shows what is in a version, when it is this folder.
+    pub fn picture(&self, n: NodeId) -> Option<NodeId> {
+        let g = self.group_of(n)?;
+        let v = (0..self.group(g)?.versions.len()).find(|&v| self.first(g, v) == Some(n))?;
+        self.contents(g, v)?.picture
+    }
+
+    /// The list is about to be laid out for this filter. A new one unfolds the doubtful groups, until somebody folds them.
+    pub fn filter(&mut self, now: Option<Arc<Filter>>) {
+        if self.filter != now {
+            self.by_filter = now.is_some();
+            self.filter = now;
+        }
+    }
+
+    /// The entries have other numbers now.
+    pub fn fold_all(&mut self) {
+        self.open.clear();
+        self.inside.clear();
+        (self.by_button, self.let_go, self.chosen_by_hand) = (false, HashSet::new(), HashSet::new());
+        self.chosen = None;
+        self.fold();
+    }
+
+    /// The group whose versions the map shows.
+    pub fn chosen(&self) -> Option<usize> {
+        self.chosen.and_then(|n| self.group_of(n))
+    }
+
+    /// The group listed that this entry is a version of.
+    pub fn group_of(&self, n: NodeId) -> Option<usize> {
+        self.group_of.get(&n).copied()
+    }
+
+    /// How many groups somebody should look at.
+    pub fn doubtful(&self) -> usize {
+        self.listed.len() - self.sure
+    }
+
+    /// (with nothing else to show they are not hidden)
+    pub fn are_doubts_open(&self) -> bool {
+        self.doubts_open || self.by_filter || self.sure == 0
+    }
+
+    pub fn open_doubts(&mut self, on: bool) {
+        (self.doubts_open, self.by_filter) = (on, false);
+        if !on && self.chosen().and_then(|g| self.group(g)).is_some_and(|g| g.is_doubtful()) {
+            self.chosen = None;
+        }
+        self.fold();
+    }
+
+    /// Unfolds the group and says in which line it is.
+    pub fn show(&mut self, g: usize) -> Option<usize> {
+        self.doubts_open |= self.group(g)?.is_doubtful();
+        self.open(g, true);
+        self.lines.iter().position(|l| *l == Line::Head(g))
     }
 
     /// The search is over and there is no group anywhere.
@@ -130,15 +513,95 @@ impl Older {
     /// Marks a version or takes its mark off. False when it is the last one of its group without a mark: that one stays.
     pub fn set(&mut self, g: usize, v: usize, on: bool) -> bool {
         let Some(n) = self.first(g, v).filter(|_| !self.is_kept(g, v)) else { return true };
-        if !on {
-            self.marks.remove(&n);
-            return true;
-        }
+        self.sums.take();
         let all = self.group(g).map_or(0, |g| g.versions.len());
-        let others = (0..all).filter(|&i| i != v && !self.is_marked(g, i)).count();
-        others > 0 && {
-            self.marks.insert(n);
-            true
+        let may = !on || (0..all).any(|i| i != v && !self.is_marked(g, i));
+        match on {
+            false => _ = self.marks.remove(&n),
+            true if may => _ = self.marks.insert(n),
+            true => {}
+        }
+        self.remember(g);
+        may
+    }
+
+    /// Whether somebody let go of the whole group.
+    fn remember(&mut self, g: usize) {
+        let Some(n) = self.key(g) else { return };
+        self.chosen_by_hand.remove(&n);
+        if self.marked_in(g) == 0 { self.let_go.insert(n) } else { self.let_go.remove(&n) };
+    }
+
+    /// Some of it is marked, and not all that is older than the number says.
+    fn is_in_part(&self, g: usize) -> bool {
+        self.marked_in(g) > 0 && {
+            let all = self.older_in(g, self.keep);
+            all.is_empty() || all.iter().any(|n| !self.marks.contains(n))
+        }
+    }
+
+    /// What its box marks: all but the `keep` newest, and none that is needed. (In a doubtful one too: there somebody looks at it.)
+    fn older_in(&self, g: usize, keep: usize) -> Vec<NodeId> {
+        let Some(f) = self.found.get(g) else { return Vec::new() };
+        let from = f.group.versions.len() - f.group.older(keep).len();
+        f.group.versions[from..].iter().zip(&f.kept[from..]).filter(|x| !x.1).filter_map(|x| x.0.ids.first().copied()).collect()
+    }
+
+    /// The box of a group. `None` where it has none: nothing in it may go, or something does not fit and nobody has unfolded it.
+    pub fn ticked(&self, g: usize, keep: usize) -> Option<Ticked> {
+        if self.group(g)?.is_doubtful() && !self.is_open(g) {
+            return None;
+        }
+        let all = self.older_in(g, keep);
+        (!all.is_empty()).then(|| match self.marked_in(g) {
+            0 => Ticked::No,
+            _ if all.iter().all(|n| self.marks.contains(n)) => Ticked::All,
+            _ => Ticked::Part,
+        })
+    }
+
+    /// Its box is pressed: exactly what it stands for is marked, or nothing in the group.
+    pub fn set_group(&mut self, g: usize, keep: usize, on: bool) {
+        let ids: Vec<NodeId> = self.group(g).into_iter().flat_map(|g| &g.versions).filter_map(|v| v.ids.first().copied()).collect();
+        ids.iter().for_each(|n| _ = self.marks.remove(n));
+        if on {
+            self.marks.extend(self.older_in(g, keep));
+        }
+        self.remember(g);
+        self.sums.take();
+    }
+
+    pub fn mark_only(&mut self, g: usize, keep: usize) {
+        self.clear();
+        self.set_group(g, keep, true);
+    }
+
+    /// Lets go of a group and of all that are listed after it.
+    pub fn unmark_from(&mut self, g: usize) {
+        let from = self.listed.iter().position(|&i| i == g).unwrap_or(self.listed.len());
+        for i in self.listed[from..].to_vec() {
+            self.set_group(i, 1, false);
+        }
+    }
+
+    /// Another number of versions stays: the marks follow it, in the groups that have any, and after the button in all but those let go.
+    /// Where somebody chose only some versions, the mark goes from what stays now, and nothing is marked that nobody marked.
+    pub fn mark_again(&mut self, keep: usize) {
+        for g in self.listed.clone() {
+            let Some(n) = self.key(g) else { continue };
+            if self.chosen_by_hand.contains(&n) {
+                let older = self.older_in(g, keep);
+                let stay: Vec<NodeId> = self.group(g).into_iter().flat_map(|g| &g.versions).filter_map(|v| v.ids.first().copied()).filter(|n| !older.contains(n)).collect();
+                stay.iter().for_each(|n| _ = self.marks.remove(n));
+                self.sums.take();
+                continue;
+            }
+            let sure = !self.group(g).is_some_and(|g| g.is_doubtful());
+            if self.marked_in(g) > 0 || self.by_button && sure && !self.let_go.contains(&n) {
+                self.set_group(g, keep, true);
+                // (with nothing older than that nobody let go of it)
+                self.let_go.remove(&n);
+            }
         }
     }
 
@@ -151,23 +614,39 @@ impl Older {
         })
     }
 
-    /// Whether [`mark_all`](Self::mark_all) would mark anything.
-    pub fn can_mark(&self, keep: usize) -> bool {
-        self.to_mark(keep).next().is_some()
+    /// What [`mark_all`](Self::mark_all) marks: how many versions, and their size. `None` when nothing would change.
+    fn left_to_mark(&self, keep: usize) -> Option<(u64, u64)> {
+        let all: HashSet<NodeId> = self.to_mark(keep).collect();
+        (!all.is_subset(&self.marks)).then(|| {
+            let sizes = self.listed.iter().filter_map(|&i| self.group(i)).flat_map(|g| &g.versions).filter(|v| v.ids.first().is_some_and(|n| all.contains(n))).map(|v| v.size);
+            (all.len() as u64, sizes.fold(0, |a, s| s.saturating_add(a)))
+        })
+    }
+
+    pub fn marked_in(&self, g: usize) -> usize {
+        (0..self.group(g).map_or(0, |g| g.versions.len())).filter(|&v| self.is_marked(g, v)).count()
     }
 
     pub fn mark_all(&mut self, keep: usize) {
         self.marks = self.to_mark(keep).collect();
+        (self.by_button, self.let_go, self.chosen_by_hand) = (true, HashSet::new(), HashSet::new());
+        self.sums.take();
     }
 
     pub fn clear(&mut self) {
         self.marks.clear();
+        (self.by_button, self.let_go, self.chosen_by_hand) = (false, HashSet::new(), HashSet::new());
+        self.sums.take();
     }
 
     /// Takes the mark off the version with this entry: it cannot go.
     pub fn unmark(&mut self, id: NodeId) {
         let first = self.found.iter().flat_map(|f| &f.group.versions).find(|v| v.ids.contains(&id)).and_then(|v| v.ids.first().copied());
         first.iter().for_each(|n| _ = self.marks.remove(n));
+        // (and another number does not mark it again)
+        let group = first.and_then(|n| (0..self.found.len()).find(|&g| self.group(g).is_some_and(|x| x.versions.iter().any(|v| v.ids.first() == Some(&n)))));
+        self.chosen_by_hand.extend(group.and_then(|g| self.key(g)));
+        self.sums.take();
     }
 
     fn marked_ones(&self) -> impl Iterator<Item = (&Found, Vec<usize>)> {
@@ -211,24 +690,51 @@ impl Older {
         self.marked_ones().flat_map(|(f, _)| f.group.warnings.iter().filter(|w| w.blocks()).map(|w| format!("{}: {}", f.group.title, words(w)))).collect()
     }
 
-    /// For the map: the marked entries, and the older ones that are not marked.
-    pub fn shades(&self, keep: usize) -> HashMap<NodeId, bool> {
-        let mut out = HashMap::new();
-        for g in self.listed.iter().filter_map(|&i| self.group(i)) {
-            let from = g.versions.len() - g.older(keep).len();
-            for (i, v) in g.versions.iter().enumerate() {
-                let marked = v.ids.first().is_some_and(|n| self.marks.contains(n));
-                if marked || i >= from {
-                    out.extend(v.ids.iter().map(|&n| (n, marked)));
-                }
-            }
-        }
-        out
+    /// For the map, where whatever is marked stands out.
+    fn on_map(&self) -> Option<HashSet<NodeId>> {
+        self.has_marks().then(|| self.marked_ones().flat_map(|(f, of)| of.into_iter().flat_map(|v| f.group.versions[v].ids.iter().copied())).collect())
     }
+}
+
+/// What a group is called: its title without the place of the number (`film_v#.mp4`: `film.mp4`). `None` when nothing is left, as for
+/// folders that are called by their number alone.
+pub fn plain(title: &str) -> Option<String> {
+    let Some((before, after)) = title.split_once('#') else { return Some(title.into()) };
+    let is_end = |c: char| matches!(c, ' ' | '_' | '-' | '.' | '(' | '[');
+    // (`film v 2`, `film version_2`: something can stand between the word and the number)
+    let before = before.trim_end_matches(is_end);
+    let word = before.len() - before.chars().rev().take_while(char::is_ascii_alphabetic).count();
+    let short = if ["v", "ver", "version", "rev"].iter().any(|w| before[word..].eq_ignore_ascii_case(w)) { &before[..word] } else { before };
+    let stem = short.trim_end_matches(is_end);
+    (!stem.is_empty()).then(|| format!("{stem}{}", after.trim_start_matches([')', ']'])))
 }
 
 fn freed(g: &Group<NodeId>, keep: usize) -> u64 {
     g.older(keep).iter().fold(0, |a, v| v.size.saturating_add(a))
+}
+
+/// What does not fit, in two words for the line of the group.
+pub fn short(w: &Warning) -> &'static str {
+    match w {
+        Warning::OtherNumber { .. } => say("other number"),
+        Warning::OtherNames { .. } => say("names differ"),
+        Warning::Holds { .. } => say("mixed versions"),
+        Warning::Twice { .. } => say("same number"),
+        Warning::Unfinished { .. } => say("looks unfinished"),
+        Warning::OlderIsNewer { .. } => say("dates do not fit"),
+        Warning::SameTime => say("same time"),
+        Warning::Unread { .. } => say("not all read"),
+        // (says nothing against a group: `Warning::blocks`)
+        Warning::Missing { .. } => "",
+    }
+}
+
+/// The same for the line of the group, with the versions in it where that is what helps.
+pub fn reason(w: &Warning) -> String {
+    match w {
+        Warning::Holds { others, .. } if others.len() < 3 => words(w),
+        _ => short(w).to_string(),
+    }
 }
 
 /// What does not fit, for the user.
@@ -238,15 +744,18 @@ pub fn words(w: &Warning) -> String {
             say("{version}: {items} have {other} in their names").replace("{version}", of).replace("{items}", &text::files_of(*count, *files)).replace("{other}", says)
         }
         Warning::OtherNames { of } => say("The names in {version} are not those of the other versions").replace("{version}", of),
+        Warning::Holds { of, others } => say("{version} also holds {items}").replace("{version}", of).replace("{items}", &others.join(", ")),
         Warning::Twice { a, b } => say("{version} and {other} are the same number").replace("{version}", a).replace("{other}", b),
-        Warning::Unfinished { newest, files, size, missing, before, before_files, before_size } => {
+        Warning::Unfinished { newest, of, files, size, missing, before, before_files, before_size } => {
             // (by what gives it away)
             let (this, that) = match () {
                 _ if *missing > 0 => (text::files_of(*files, files.saturating_add(*missing)), text::files(*before_files)),
                 _ if files != before_files => (text::files(*files), text::files(*before_files)),
                 _ => (text::size(*size), text::size(*before_size)),
             };
-            say("{version} looks unfinished: {items}, and {other} has {more}").replace("{version}", newest).replace("{items}", &this).replace("{other}", before).replace("{more}", &that)
+            // (which files, or the numbers contradict those of the whole version beside them)
+            let words = if of.is_empty() { say("{version} looks unfinished: {items}, and {other} has {more}").to_string() } else { say("{version} looks unfinished: {items} of {kind}, and {other} has {more}").replace("{kind}", of) };
+            words.replace("{version}", newest).replace("{items}", &this).replace("{other}", before).replace("{more}", &that)
         }
         Warning::OlderIsNewer { older, newer } => say("{version} was changed later than {other}").replace("{version}", older).replace("{other}", newer),
         Warning::SameTime => say("All were saved at the same time").to_string(),
@@ -268,7 +777,7 @@ mod tests {
     fn found(ids: &[NodeId], warnings: Vec<Warning>, kept: &[usize]) -> Found {
         let n = ids.len() as u32;
         let versions = ids.iter().enumerate().map(|(i, &id)| version(n - i as u32, &[id], 10)).collect();
-        Found { group: Group { title: "a_v#.mp4".into(), folder: 0, versions, warnings }, kept: (0..ids.len()).map(|i| kept.contains(&i)).collect() }
+        Found { group: Group { title: "a_v#.mp4".into(), folder: 0, versions, warnings }, kept: (0..ids.len()).map(|i| kept.contains(&i)).collect(), contents: vec![None; ids.len()] }
     }
 
     fn older(found: Vec<Found>, keep: usize) -> Older {
@@ -289,16 +798,44 @@ mod tests {
     }
 
     #[test]
+    fn versions_that_went_leave_the_list_and_the_others_stay() {
+        let d = std::env::temp_dir().join(format!("rustytree-leave-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for i in 1..=5 {
+            std::fs::write(d.join(format!("a_v{i}.mp4")), "x").unwrap();
+        }
+        let (tree, _) = rustytree_scan::Scan::start(&d, rustytree_scan::Options::default()).wait().unwrap();
+        let n = |i: usize| tree.find(&d.join(format!("a_v{i}.mp4"))).unwrap();
+        let mut o = older(vec![found(&[n(5), n(4), n(3), n(2), n(1)], vec![], &[])], 1);
+        o.open(0, true);
+        for i in [1, 2, 5] {
+            tree.forget(n(i));
+        }
+        o.drop_gone(&tree);
+        o.lay(1, |_| true);
+        let left: Vec<_> = o.found[0].group.versions.iter().map(|v| v.ids[0]).collect();
+        assert_eq!((left, o.found[0].kept.len(), o.found[0].contents.len()), (vec![n(4), n(3)], 2, 2));
+        // (unfolded as it was, though another one is the newest now)
+        assert!(o.lines.starts_with(&[Line::Head(0), Line::Version(0, 0), Line::Version(0, 1)]), "{:?}", o.lines);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn nothing_is_marked_by_itself_and_never_where_something_does_not_fit() {
         let mut o = older(vec![found(&[1, 2, 3], vec![], &[]), found(&[4, 5, 6], vec![doubt()], &[]), found(&[7, 8, 9], vec![Warning::Missing { numbers: vec![2] }], &[]), found(&[10, 11], vec![], &[])], 2);
         assert!(!o.has_marks() && o.marked() == (0, 0, 0) && o.to_move_ids().is_empty());
-        // the one to be checked stands first; one with nothing older is only counted
-        use Line::{Head, LeftOut, Quiet, ToCheck, Version};
-        assert_eq!(o.lines, [ToCheck(1), Head(1), Line::Warning(1, 0), Version(1, 0), Version(1, 1), Version(1, 2), Head(0), Version(0, 0), Version(0, 1), Version(0, 2),
-            Head(2), Line::Warning(2, 0), Version(2, 0), Version(2, 1), Version(2, 2), Quiet(1), LeftOut]);
+        // a line for each; the doubtful ones are asked for, and one with nothing older is only counted
+        use Line::{Doubtful, Head, LeftOut, Quiet, Version};
+        assert_eq!((o.lines.as_slice(), o.doubtful()), (&[Head(0), Head(2), Quiet(1), LeftOut][..], 1));
+        o.open_doubts(true);
+        o.open(2, true);
+        assert_eq!(o.lines, [Head(0), Head(2), Line::Warning(2, 0), Version(2, 0), Version(2, 1), Version(2, 2), Doubtful, Head(1), Quiet(1), LeftOut]);
+        o.open(2, false);
+        o.open_doubts(false);
         assert_eq!(o.frees(2), (20, 10));
-        assert!(o.can_mark(2));
+        assert_eq!(o.sums(2).to_mark, Some((2, 20)));
         o.mark_all(2);
+        assert_eq!(o.sums(2).to_mark, None, "no button that does nothing");
         assert_eq!((marks(&o), o.marked()), (vec![3, 9], (2, 2, 20)));
         // by hand it can be marked, and then the question says what is wrong
         assert!(o.doubts().is_empty());
@@ -315,6 +852,107 @@ mod tests {
     }
 
     #[test]
+    fn another_scan_brings_back_only_marks_on_what_is_the_same() {
+        use std::time::{Duration, SystemTime};
+        let d = std::env::temp_dir().join(format!("rustytree-app-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let write = |name: &str, size: usize, day: u64| {
+            let p = d.join(name);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, vec![b'x'; size]).unwrap();
+            std::fs::File::options().write(true).open(&p).unwrap().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + day * 86_400)).unwrap();
+        };
+        for v in 1..=4u64 {
+            for name in ["film", "clip", "art", "pic"] {
+                write(&format!("{name}_v0{v}.mp4"), 5000 + v as usize, v);
+            }
+            for name in ["job", "set"] {
+                write(&format!("{name}_v0{v}\\sub\\{name}.mp4"), 5000 + v as usize, v);
+            }
+        }
+        let read = || {
+            let tree = rustytree_scan::Scan::start(&d, Default::default()).wait().unwrap().0;
+            let mut o = Older::default();
+            o.take(search(&tree));
+            o.lay(2, |_| true);
+            (tree, o)
+        };
+        let of = |o: &Older, name: &str| (0..o.found.len()).find(|&g| o.found[g].group.title.starts_with(name)).unwrap();
+        let marked = |o: &Older| {
+            let mut m: Vec<_> = o.marked_ones().flat_map(|(f, of)| of.into_iter().map(|v| f.group.versions[v].name.clone())).collect();
+            m.sort();
+            m
+        };
+        let (tree, mut o) = read();
+        assert_eq!((o.found.len(), o.sure), (6, 6));
+        for name in ["film", "clip", "job", "set"] {
+            o.set_group(of(&o, name), 2, true);
+        }
+        // (its second newest, by hand)
+        assert!(o.set(of(&o, "art"), 1, true) && o.set(of(&o, "pic"), 3, true));
+        o.open(of(&o, "film"), true);
+        o.open(of(&o, "job"), true);
+        let job = of(&o, "job");
+        o.unfold(job, 1, true);
+        let all = marked(&o);
+        // nothing changed: all of it is there again
+        let noted = o.chosen_now().write_down(&tree);
+        let (tree, mut o) = read();
+        assert_eq!(o.take_back(noted.find(&tree, &o.found)), 2);
+        o.lay(2, |_| true);
+        assert_eq!((marked(&o), o.note.clone()), (all, None));
+        assert!(o.is_open(of(&o, "film")) && o.is_open(of(&o, "job")) && !o.is_open(of(&o, "clip")) && o.chosen() == Some(of(&o, "job")));
+        // what a folder holds is listed below it, also after another scan
+        let job = of(&o, "job");
+        let at = o.lines.iter().position(|l| *l == Line::Version(job, 1)).unwrap();
+        assert_eq!(o.lines[at + 1..at + 3], [Line::Inside(job, 1, 0), Line::Version(job, 2)]);
+        let p = &o.contents(job, 1).unwrap().largest[0];
+        assert_eq!((p.name.as_str(), p.place.as_str(), p.size), ("job.mp4", "sub", 5003));
+        assert!(o.picture(o.first(job, 1).unwrap()) == Some(p.ids[0]) && o.picture(o.first(of(&o, "film"), 1).unwrap()).is_none());
+        // a new version; another size; another time, deep in a folder; the marked one is the newest now; one that no longer fits
+        write("film_v05.mp4", 5005, 5);
+        write("clip_v01.mp4", 6000, 1);
+        write("job_v02\\sub\\job.mp4", 5002, 3);
+        std::fs::remove_file(d.join("art_v04.mp4")).unwrap();
+        write("pic_v03.mp4", 5003, 0);
+        let noted = o.chosen_now().write_down(&tree);
+        let (tree, mut o) = read();
+        assert!(o.group(of(&o, "pic")).unwrap().is_doubtful());
+        o.take_back(noted.find(&tree, &o.found));
+        o.lay(2, |_| true);
+        assert_eq!(marked(&o), ["clip_v02.mp4", "film_v01.mp4", "film_v02.mp4", "job_v01", "set_v01", "set_v02"]);
+        assert_eq!(o.note.as_deref(), Some("4 marks were not kept: those files have changed."));
+        assert!(o.is_open(of(&o, "film")), "under another newest version");
+        // and another number marks nothing more in a group that is marked only in part now
+        o.lay(1, |_| true);
+        o.mark_again(1);
+        assert!(!marked(&o).contains(&"clip_v01.mp4".to_string()) && !marked(&o).contains(&"film_v04.mp4".to_string()));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_filter_unfolds_the_doubtful_groups_until_somebody_folds_them() {
+        let mut o = older(vec![found(&[1, 2, 3], vec![], &[]), found(&[4, 5, 6], vec![doubt()], &[])], 1);
+        let shown = |o: &Older| o.lines.contains(&Line::Head(1));
+        let filter = |t: &str| Some(Arc::new(Filter::parse(t, &|_, _, _| None)));
+        assert!(!shown(&o));
+        o.filter(filter("a"));
+        o.lay(1, |_| true);
+        assert!(shown(&o) && o.are_doubts_open());
+        o.open_doubts(false);
+        // (the same filter again, as after every change of the list)
+        o.filter(filter("a"));
+        o.lay(1, |_| true);
+        assert!(!shown(&o));
+        o.filter(filter("ab"));
+        o.lay(1, |_| true);
+        assert!(shown(&o));
+        o.filter(None);
+        o.lay(1, |_| true);
+        assert!(!shown(&o), "as it was before");
+    }
+
+    #[test]
     fn one_version_always_stays() {
         let mut o = older(vec![found(&[1, 2, 3], vec![], &[])], 1);
         assert!(o.set(0, 0, true) && o.set(0, 1, true) && !o.set(0, 2, true));
@@ -325,6 +963,109 @@ mod tests {
             o.mark_all(keep);
             assert!(o.marks.len() < 3 && !o.is_marked(0, 0), "keep {keep}");
         }
+    }
+
+    #[test]
+    fn the_box_of_a_group_marks_what_is_older_in_it() {
+        // (2: something does not fit; 3: an older one that Windows needs; 4: all of them)
+        let mut o = older(vec![found(&[1, 2, 3], vec![], &[]), found(&[4, 5, 6], vec![], &[]), found(&[7, 8, 9], vec![doubt()], &[]), found(&[10, 11, 12], vec![], &[2]), found(&[13, 14], vec![], &[1])], 1);
+        use Ticked::{All, No, Part};
+        let boxes = |o: &Older, keep| [0, 1, 2, 3, 4].map(|g| o.ticked(g, keep));
+        assert_eq!(boxes(&o, 1), [Some(No), Some(No), None, Some(No), None]);
+        o.set(0, 2, true);
+        assert_eq!(o.ticked(0, 1), Some(Part));
+        assert_eq!(o.ticked(0, 2), Some(All), "all that is older than two");
+        o.set_group(0, 1, true);
+        o.set_group(3, 1, true);
+        assert_eq!((boxes(&o, 1), marks(&o)), ([Some(All), Some(No), None, Some(All), None], vec![2, 3, 11]));
+        // the newest marked by hand and an older one not: the box puts that right, and one version stays
+        o.set_group(0, 1, false);
+        assert!(o.set(0, 0, true) && o.set(0, 1, true) && !o.set(0, 2, true));
+        assert_eq!(o.ticked(0, 1), Some(Part));
+        o.set_group(0, 1, true);
+        assert_eq!(marks(&o), [2, 3, 11]);
+        // unfolded, the doubtful one has a box too
+        o.show(2);
+        assert_eq!(o.ticked(2, 1), Some(No));
+        o.set_group(2, 1, true);
+        assert_eq!(marks(&o), [2, 3, 8, 9, 11]);
+        o.mark_only(1, 2);
+        assert_eq!(marks(&o), [6]);
+        o.set_group(3, 1, true);
+        o.set_group(2, 1, true);
+        o.unmark_from(o.listed[1]);
+        assert!(o.listed[1] != 0 && o.listed[0] == 0 && !o.has_marks());
+    }
+
+    #[test]
+    fn a_group_let_go_stays_so_with_another_number() {
+        let mut o = older(vec![found(&[1, 2, 3, 4], vec![], &[]), found(&[5, 6, 7, 8], vec![], &[]), found(&[9, 10], vec![], &[])], 1);
+        let keep = |o: &mut Older, n| {
+            o.lay(n, |_| true);
+            o.mark_again(n);
+        };
+        o.mark_all(1);
+        o.set_group(0, 1, false);
+        keep(&mut o, 2);
+        assert_eq!(marks(&o), [7, 8]);
+        // one of two versions had nothing to mark meanwhile; it was not let go
+        keep(&mut o, 1);
+        assert_eq!(marks(&o), [6, 7, 8, 10]);
+        // version by version is the same as the box
+        (1..4).for_each(|v| _ = o.set(1, v, false));
+        keep(&mut o, 3);
+        keep(&mut o, 1);
+        assert_eq!(marks(&o), [10], "the one nobody let go of");
+        // marked by hand, only that one follows the number
+        o.clear();
+        o.set_group(1, 1, true);
+        keep(&mut o, 2);
+        assert_eq!(marks(&o), [7, 8]);
+        // the button means all again
+        o.set_group(1, 2, false);
+        o.lay(1, |_| true);
+        o.mark_all(1);
+        assert_eq!(marks(&o).len(), 7);
+    }
+
+    #[test]
+    fn another_number_marks_nothing_more_where_only_some_were_chosen() {
+        let mut o = older(vec![found(&[1, 2, 3, 4, 5], vec![], &[]), found(&[6, 7, 8, 9], vec![], &[]), found(&[10, 11, 12], vec![], &[])], 1);
+        let keep = |o: &mut Older, n| {
+            o.lay(n, |_| true);
+            o.mark_again(n);
+        };
+        // two of the four older ones by hand in the first group, the box of the second
+        assert!(o.set(0, 1, true) && o.set(0, 4, true));
+        o.set_group(1, 1, true);
+        keep(&mut o, 2);
+        assert_eq!(marks(&o), [5, 8, 9], "2 stays now, and 3 and 4 were never marked");
+        // all that is older than four was chosen: it is still a choice of one, not of all
+        keep(&mut o, 4);
+        assert_eq!((o.ticked(0, 4), marks(&o)), (Some(Ticked::All), vec![5]));
+        keep(&mut o, 1);
+        assert_eq!(marks(&o), [5]);
+        // chosen by hand out of what the button marked, and gone from the list meanwhile
+        o.mark_all(1);
+        o.set(2, 2, false);
+        keep(&mut o, 3);
+        keep(&mut o, 1);
+        assert_eq!(marks(&o), [2, 3, 4, 5, 7, 8, 9]);
+        // one that cannot go does not come back with another number
+        o.unmark(5);
+        keep(&mut o, 2);
+        keep(&mut o, 1);
+        assert_eq!(marks(&o), [3, 4, 7, 8, 9]);
+        // its box again: all of it follows the number again
+        o.set_group(0, 1, true);
+        keep(&mut o, 2);
+        keep(&mut o, 1);
+        assert_eq!(marks(&o), [2, 3, 4, 5, 7, 8, 9]);
+        // the same version by version
+        o.set(0, 1, false);
+        o.set(0, 1, true);
+        keep(&mut o, 3);
+        assert_eq!(marks(&o), [4, 5, 9]);
     }
 
     #[test]
@@ -340,8 +1081,8 @@ mod tests {
     fn what_windows_needs_is_not_marked() {
         let mut o = older(vec![found(&[1, 2, 3], vec![], &[1])], 1);
         // (no button that would do nothing: all of it is needed, or has to be checked)
-        assert!(o.can_mark(1) && !o.can_mark(3));
-        assert!(!older(vec![found(&[1, 2], vec![], &[1]), found(&[4, 5], vec![doubt()], &[])], 1).can_mark(1));
+        assert!(o.sums(1).to_mark.is_some() && o.sums(3).to_mark.is_none());
+        assert!(!older(vec![found(&[1, 2], vec![], &[1]), found(&[4, 5], vec![doubt()], &[])], 1).sums(1).to_mark.is_some());
         o.mark_all(1);
         assert_eq!(marks(&o), [3]);
         o.set(0, 1, true);
@@ -372,9 +1113,46 @@ mod tests {
     fn the_map_knows_the_marked_and_the_older_ones() {
         let mut o = older(vec![found(&[1, 2, 3], vec![], &[])], 1);
         o.set(0, 2, true);
-        assert_eq!(o.shades(1), HashMap::from([(2, false), (3, true)]));
+        assert_eq!(o.on_map(), Some(HashSet::from([3])));
+        // what is kept for the next picture follows every mark and every number to keep
+        let is_right = |o: &Older, keep| {
+            let s = o.sums(keep);
+            (s.frees, s.marked, s.to_mark, s.on_map.as_deref()) == (o.frees(keep), o.marked(), o.left_to_mark(keep), o.on_map().as_ref())
+        };
+        assert!(is_right(&o, 1) && is_right(&o, 2));
+        o.set(0, 2, false);
+        assert!(is_right(&o, 2) && is_right(&o, 1));
+        o.set(0, 2, true);
+        assert!(is_right(&o, 1));
         // also the newest one, when it is marked by hand
         o.set(0, 0, true);
-        assert_eq!(o.shades(2), HashMap::from([(1, true), (3, true)]));
+        assert_eq!(o.on_map(), Some(HashSet::from([1, 3])));
+    }
+
+    #[test]
+    fn the_map_is_the_usual_one_until_something_is_marked() {
+        let mut o = older(vec![found(&[1, 2, 3], vec![], &[]), found(&[4, 5, 6], vec![], &[]), found(&[7, 8], vec![doubt()], &[])], 1);
+        assert_eq!((o.on_map(), o.chosen()), (None, None));
+        o.open(0, true);
+        assert_eq!((o.on_map(), o.chosen()), (None, Some(0)));
+        // what is marked elsewhere stays in sight beside it
+        o.set(1, 2, true);
+        assert_eq!(o.on_map(), Some(HashSet::from([6])));
+        o.open(0, false);
+        o.clear();
+        assert_eq!((o.on_map(), o.chosen()), (None, None));
+        // a tile of a doubtful one opens their part of the list; closed with it, it is no longer chosen
+        assert_eq!((o.show(2), o.group_of(8)), (Some(3), Some(2)));
+        assert_eq!((o.are_doubts_open(), o.chosen()), (true, Some(2)));
+        o.open_doubts(false);
+        assert_eq!(o.chosen(), None);
+        // with nothing else to show they are not hidden
+        assert!(older(vec![found(&[7, 8], vec![doubt()], &[])], 1).are_doubts_open());
+    }
+
+    #[test]
+    fn a_group_is_called_what_its_versions_share() {
+        let all = ["film_v#.mp4", "shot v#", "v#", "V#", "shot_v#_[0001–0240].jpg", "Plan (rev #).pdf", "ver#.psd", "nov #.txt"].map(|t| plain(t).unwrap_or_default());
+        assert_eq!(all, ["film.mp4", "shot", "", "", "shot_[0001–0240].jpg", "Plan.pdf", "", "nov.txt"]);
     }
 }

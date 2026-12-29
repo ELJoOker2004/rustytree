@@ -48,8 +48,23 @@ pub enum What {
     Leaf,
     /// A folder with its contents drawn inside; `header` when there is a strip for its name.
     Folder { header: bool },
-    /// The entries of the folder `node` that are too small to be drawn alone.
-    Rest { entries: u32 },
+    /// What of the folder `node` is one tile: so many files, what they weigh, the largest of them, and how to show them alone.
+    Rest { entries: u32, weight: u64, largest: NodeId, loose: Loose },
+}
+
+/// The part of a folder that is one tile on the map ([`What::Rest`]), so that a map can show it alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Loose {
+    /// Files that weigh less than this; `u64::MAX`: all of them, numbered ones too.
+    below: u64,
+    /// Whatever weighs less than this, folders too: what was too small to be seen.
+    dust: u64,
+}
+
+impl Loose {
+    fn has(&self, tree: &Tree, totals: &Totals, id: NodeId, weight: u64) -> bool {
+        weight < self.dust || weight < self.below && !tree.is_dir(id) && (self.below == u64::MAX || totals.pile(id).is_none())
+    }
 }
 
 /// What makes it the same tile in another map: the file or folder, and whether it is that or the small things in it.
@@ -90,6 +105,9 @@ pub struct Look {
     /// How large a folder must be to show its contents.
     pub open_from: (f32, f32),
     pub deepest: u8,
+    /// Files that would be smaller than this on a side are one tile when a folder has [`MANY`] of them; 0: only those smaller than
+    /// `least`. Infinite: all files of a folder, from two on.
+    pub join: f32,
     /// The space between tiles: 1 is the usual one, 0 none.
     pub gaps: f32,
     /// One pixel of the screen: 0.8 at 125%. All edges lie on whole ones, or some of the lines between tiles would be lost.
@@ -98,9 +116,12 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Look { least: 3., header: 20., header_from: (54., 44.), open_from: (34., 24.), deepest: 40, gaps: 1., pixel: 1. }
+        Look { least: 3., header: 20., header_from: (54., 44.), open_from: (34., 24.), deepest: 40, join: 0., gaps: 1., pixel: 1. }
     }
 }
+
+/// So many small files in a folder are one tile; one or two are still told apart.
+pub const MANY: usize = 3;
 
 /// The space around a tile: wide between the outer folders, a hair line deep inside.
 fn gap(depth: u8) -> f32 {
@@ -125,8 +146,17 @@ fn apart(gap: f32, pixel: f32) -> (f32, f32) {
 /// Lays out what is in `folder`. The tiles come outside in: a folder before its contents, so drawing them in order is right, and the
 /// last one under a point is the one that is seen there ([`hit`]).
 pub fn layout(tree: &Tree, totals: &Totals, folder: NodeId, area: Rect, metric: Metric, look: &Look) -> Vec<Tile> {
+    lay(tree, totals, folder, None, area, metric, look)
+}
+
+/// The same for what one tile of a map stood for: one by one, however small, as far as there is something to see.
+pub fn layout_loose(tree: &Tree, totals: &Totals, folder: NodeId, loose: Loose, area: Rect, metric: Metric, look: &Look) -> Vec<Tile> {
+    lay(tree, totals, folder, Some(loose), area, metric, look)
+}
+
+fn lay(tree: &Tree, totals: &Totals, folder: NodeId, only: Option<Loose>, area: Rect, metric: Metric, look: &Look) -> Vec<Tile> {
     let mut l = Layout { tree, totals, metric, look, tiles: Vec::new(), pool: Vec::new() };
-    l.fill(folder, area, 1);
+    l.fill(folder, only, area, 1);
     l.tiles
 }
 
@@ -138,12 +168,13 @@ pub fn layout_files(tree: &Tree, totals: &Totals, folder: NodeId, area: Rect, me
     }
     let small = (whole as f64 * (look.least * look.least) as f64 / area.area() as f64).ceil() as u64;
     let (mut items, mut rest, mut few, mut open) = (Vec::new(), 0u64, 0u32, vec![folder]);
+    let mut largest = (0u64, folder);
     while let Some(f) = open.pop() {
         for id in tree.children(f) {
             // (a folder with less in it than one visible tile has nothing to show: it is counted whole)
             match totals.weight(tree, id, metric) {
                 0 => {}
-                w if w < small => (rest, few) = (rest + w, few + totals.pile(id).map_or_else(|| tree.total(id, totals), |p| p.total).files),
+                w if w < small => (rest, few, largest) = (rest + w, few + totals.pile(id).map_or_else(|| tree.total(id, totals), |p| p.total).files, largest.max((w, id))),
                 _ if tree.is_dir(id) => open.push(id),
                 w => items.push((w, id)),
             }
@@ -159,7 +190,7 @@ pub fn layout_files(tree: &Tree, totals: &Totals, folder: NodeId, area: Rect, me
     squarify(&items, area, look.pixel, |k, r| {
         let r = r.less(after, after, before, before);
         if r.w >= 1. && r.h >= 1. {
-            let what = if k == joined { What::Rest { entries: few } } else { What::Leaf };
+            let what = if k == joined { What::Rest { entries: few, weight: rest, largest: largest.1, loose: Loose { below: 0, dust: small } } } else { What::Leaf };
             tiles.push(Tile { node: items[k].1, rect: r, depth: depth(tree, items[k].1, folder), what });
         }
     });
@@ -220,9 +251,13 @@ struct Layout<'a> {
 }
 
 impl Layout<'_> {
-    fn fill(&mut self, folder: NodeId, area: Rect, depth: u8) {
+    fn fill(&mut self, folder: NodeId, only: Option<Loose>, area: Rect, depth: u8) {
         let least = self.look.least;
-        let whole = self.tree.weight(folder, self.totals, self.metric);
+        let has = |id, w| only.is_none_or(|o| o.has(self.tree, self.totals, id, w));
+        let whole = match only {
+            None => self.tree.weight(folder, self.totals, self.metric),
+            Some(_) => self.tree.children(folder).into_iter().map(|id| (id, self.totals.weight(self.tree, id, self.metric))).filter(|x| has(x.0, x.1)).map(|x| x.1).sum(),
+        };
         if whole == 0 || area.w < least || area.h < least {
             return;
         }
@@ -230,19 +265,41 @@ impl Layout<'_> {
         let small = (whole as f64 * (least * least) as f64 / area.area() as f64).ceil() as u64;
         let mut items = self.pool.pop().unwrap_or_default();
         items.clear();
-        let (mut rest, mut few) = (0u64, 0u32);
+        let (mut rest, mut few, mut largest) = (0u64, 0u32, (0u64, folder));
+        let files = |id| self.totals.pile(id).map_or_else(|| self.tree.total(id, self.totals), |p| p.total).files;
         for id in self.tree.children(folder) {
             match self.totals.weight(self.tree, id, self.metric) {
                 0 => {}
-                w if w < small => (rest, few) = (rest + w, few + 1),
+                w if !has(id, w) => {}
+                w if w < small => (rest, few, largest) = (rest + w, few + files(id), largest.max((w, id))),
                 w => items.push((w, id)),
             }
         }
         items.sort_unstable_by(|a, b| b.cmp(a));
-        let joined = items.len();
+        let mut joined = items.len();
+        let mut loose = Loose { below: 0, dust: small };
+        // (what is shown alone was opened to be seen one by one)
+        if self.look.join > 0. && only.is_none() {
+            let all = self.look.join.is_infinite();
+            loose.below = if all { u64::MAX } else { (whole as f64 * (self.look.join * self.look.join) as f64 / area.area() as f64) as u64 };
+            let joins = |&(w, id): &(u64, NodeId)| loose.has(self.tree, self.totals, id, w);
+            if items.iter().rev().take_while(|i| i.0 < loose.below).filter(|i| joins(i)).count() >= if all { 2 } else { MANY } {
+                items.retain(|i| {
+                    let goes = joins(i);
+                    if goes {
+                        (rest, few, largest) = (rest + i.0, few + files(i.1), largest.max(*i));
+                    }
+                    !goes
+                });
+                // (it can be the largest there: in its place by weight all tiles keep their shape)
+                joined = items.partition_point(|i| i.0 >= rest);
+            } else {
+                loose.below = 0;
+            }
+        }
         if few > 0 {
-            // (last, whatever its weight: it is the part nobody looks for)
-            items.push((rest, folder));
+            // (the dust alone comes last, whatever its weight: it is the part nobody looks for)
+            items.insert(joined, (rest, folder));
         }
         let (before, after) = apart(gap(depth) * self.look.gaps, self.look.pixel);
         squarify(&items, area, self.look.pixel, |k, r| {
@@ -251,8 +308,8 @@ impl Layout<'_> {
                 return;
             }
             let (_, id) = items[k];
-            if k == joined {
-                self.tiles.push(Tile { node: folder, rect: r, depth, what: What::Rest { entries: few } });
+            if few > 0 && k == joined {
+                self.tiles.push(Tile { node: folder, rect: r, depth, what: What::Rest { entries: few, weight: rest, largest: largest.1, loose } });
                 return;
             }
             let open = depth < self.look.deepest && r.w >= self.look.open_from.0 && r.h >= self.look.open_from.1 && !self.tree.children(id).is_empty();
@@ -263,7 +320,7 @@ impl Layout<'_> {
             let header = r.w >= self.look.header_from.0 && r.h >= self.look.header_from.1;
             self.tiles.push(Tile { node: id, rect: r, depth, what: What::Folder { header } });
             let side = if depth < 3 { 3. } else { 2. };
-            self.fill(id, r.less(side, if header { self.look.header } else { side }, side, side), depth + 1);
+            self.fill(id, None, r.less(side, if header { self.look.header } else { side }, side, side), depth + 1);
         });
         self.pool.push(items);
     }
@@ -432,7 +489,7 @@ mod tests {
         // nothing is drawn in this one
         assert_eq!(aim(&t[..1], 50., 150., 20., None).unwrap().node, 1);
         // the small things in a folder are a tile like any other, and not the folder
-        t[2].what = What::Rest { entries: 7 };
+        t[2].what = What::Rest { entries: 7, weight: 7, largest: 1, loose: Loose::default() };
         t[2].node = 1;
         let r = t[2].rect;
         assert_eq!(aim(&t, r.x + 3., r.y + 3., 20., None).unwrap().key(), (1, true));

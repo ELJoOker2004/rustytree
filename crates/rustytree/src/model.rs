@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use rustytree_scan::map::{self, Look, Rect, Tile};
+use rustytree_scan::map::{self, Look, Loose, Rect, Tile, What};
 use rustytree_scan::piles::{Numbered, Pile};
 use rustytree_scan::stats::{self, Sum};
 use rustytree_scan::{Filter, Kind, Metric, NodeId, Total, Totals, Tree};
@@ -40,6 +40,8 @@ pub struct Ask {
     pub descending: bool,
     pub metric: Metric,
     pub flat: bool,
+    /// Only this part of the folder is on the map.
+    pub loose: Option<Loose>,
     pub area: (f32, f32),
     pub look: Look,
     pub tab: Tab,
@@ -56,6 +58,8 @@ pub struct Row {
     pub node: NodeId,
     pub depth: u16,
     pub files: bool,
+    /// So many of those are links, or other names of a file that counts elsewhere: they are no files in the numbers.
+    pub links: u32,
     /// All the numbered files that `node` stands for.
     pub pile: bool,
     pub total: Total,
@@ -73,6 +77,9 @@ pub struct Model {
     pub totals: Totals,
     pub rows: Vec<Row>,
     pub tiles: Vec<Tile>,
+    pub scale: Scale,
+    /// How deep the map goes: 1 when it shows only what lies directly in the folder.
+    pub levels: u8,
     pub largest: Vec<(NodeId, u64)>,
     pub types: Vec<(Kind, Sum, Vec<(String, Sum)>)>,
 }
@@ -115,7 +122,7 @@ impl Ask {
         let (mut list, mut files) = (Vec::new(), Vec::new());
         for id in self.tree.children(node).filter(|&id| !self.tree.is_gone(id) && totals.shows(&self.tree, id) && !totals.piles().hides(id)) {
             let total = totals.seen(&self.tree, id);
-            let r = Row { node: id, depth, files: false, pile: totals.pile(id).is_some(), total, weight: self.metric.of(&total), of: whole };
+            let r = Row { node: id, depth, files: false, links: 0, pile: totals.pile(id).is_some(), total, weight: self.metric.of(&total), of: whole };
             if self.tree.is_dir(id) { list.push(r) } else { files.push(r) }
         }
         let one_by_one = files.len() < 2 || list.is_empty() || self.open_files.contains(&node);
@@ -127,7 +134,8 @@ impl Ask {
                 t.files += f.total.files;
                 t.mtime = t.mtime.max(f.total.mtime);
             }
-            Row { node, depth, files: true, pile: false, total: t, weight: self.metric.of(&t), of: whole }
+            let links = files.iter().filter(|f| !f.pile && (self.tree.is_link(f.node) || self.tree.is_extra_name(f.node))).count() as u32;
+            Row { node, depth, files: true, links, pile: false, total: t, weight: self.metric.of(&t), of: whole }
         });
         match group {
             Some(g) => list.push(g),
@@ -157,7 +165,7 @@ impl Ask {
         let Some(p) = totals.pile(pile.node).filter(|_| pile.pile && self.open.contains(&pile.node)) else { return };
         let list = p.files.iter().map(|&f| {
             let total = self.tree.total(f, totals);
-            Row { node: f, depth: pile.depth + 1, files: false, pile: false, total, weight: self.metric.of(&total), of: pile.of }
+            Row { node: f, depth: pile.depth + 1, files: false, links: 0, pile: false, total, weight: self.metric.of(&total), of: pile.of }
         });
         if self.sort == Column::Name && self.descending { out.extend(list.rev()) } else { out.extend(list) }
     }
@@ -183,15 +191,15 @@ impl Ask {
         }
         let shown = t.total(self.view, &totals);
         let w = self.metric.of(&shown);
-        let mut m = Model { root: totals.root(), shown, whole, rows: vec![Row { node: self.view, depth: 0, files: false, pile: false, total: shown, weight: w, of: w }], ..Default::default() };
+        let mut m = Model { root: totals.root(), shown, whole, rows: vec![Row { node: self.view, depth: 0, files: false, links: 0, pile: false, total: shown, weight: w, of: w }], ..Default::default() };
         if self.open.contains(&self.view) {
             self.rows(&totals, self.view, 1, &mut m.rows);
         }
         let area = Rect::new(0., 0., self.area.0, self.area.1);
         match self.tab {
             Tab::Map if self.flat => m.tiles = map::layout_files(t, &totals, self.view, area, self.metric, &self.look),
-            Tab::Map | Tab::Older => m.tiles = map::layout(t, &totals, self.view, area, self.metric, &self.look),
-            Tab::Copies => {}
+            Tab::Map if let Some(loose) = self.loose => m.tiles = map::layout_loose(t, &totals, self.view, loose, area, self.metric, &self.look),
+            Tab::Map | Tab::Copies | Tab::Older => m.tiles = map::layout(t, &totals, self.view, area, self.metric, &self.look),
             Tab::Largest => m.largest = stats::largest(t, &totals, self.view, LARGEST, if self.metric == Metric::OnDisk { Metric::OnDisk } else { Metric::Size }),
             Tab::Types => {
                 for (ext, kind, sum) in stats::extensions(t, &totals, self.view) {
@@ -208,6 +216,10 @@ impl Ask {
                 m.types.sort_by_key(|x| std::cmp::Reverse(x.1.size));
             }
         }
+        // (a folder too small to open is as strong as the largest file in it)
+        let sizes = m.tiles.iter().filter(|x| x.what == What::Leaf).map(|x| totals.pile(x.node).map_or_else(|| t.total(x.node, &totals).largest, |p| p.total.size));
+        m.scale = Scale::of(sizes.collect());
+        m.levels = m.tiles.iter().map(|x| x.depth).max().unwrap_or(1);
         m.totals = totals;
         m
     }
@@ -228,6 +240,41 @@ pub fn step(rows: &[Row], at: Option<usize>, down: bool, first: usize) -> Option
     }
 }
 
+/// Which sizes the colours from green to red stand for, by the files on the map: a quarter of the way at the middle one, half at one that
+/// only 15 of 100 exceed, three quarters at 3 of 100, and all of it at the largest. One giant so takes no colour from the others.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Scale(pub [u64; 5]);
+
+impl Scale {
+    pub fn of(mut sizes: Vec<u64>) -> Scale {
+        sizes.retain(|&s| s > 0);
+        sizes.sort_unstable();
+        let at = |p: f64| sizes.get(((sizes.len().max(1) - 1) as f64 * p).ceil() as usize).copied().unwrap_or(0);
+        Scale([at(0.05), at(0.5), at(0.85), at(0.97), at(1.)])
+    }
+
+    /// 0 to 1.
+    pub fn at(&self, size: u64) -> f32 {
+        let s = &self.0;
+        if s[0] == s[4] {
+            // (all alike: none of them stands out)
+            return if size > s[4] { 1. } else { 0.25 };
+        }
+        let Some(i) = s.iter().rposition(|&x| size >= x) else { return 0. };
+        let Some(&next) = s.get(i + 1) else { return 1. };
+        let ln = |x: u64| (x.max(1) as f64).ln();
+        ((i as f64 + (ln(size) - ln(s[i])) / (ln(next) - ln(s[i])).max(1e-9)) / 4.) as f32
+    }
+}
+
+/// How strong a part of its folder is, 0 to 1. What fills a folder that is itself next to nothing in what is `shown` is not important:
+/// a folder counts in full from a hundredth of it on, and not at all below a ten-thousandth.
+pub fn share(weight: u64, folder: u64, shown: u64) -> f32 {
+    let part = |a: u64, b: u64| (a as f64 / b.max(1) as f64).clamp(0., 1.);
+    let counts = ((part(folder, shown).max(1e-9).log10() + 4.) / 2.).clamp(0., 1.);
+    (part(weight, folder).sqrt() * counts) as f32
+}
+
 /// How strong a file's colour is by its size: 1 for the largest file of the whole scan, 0 for one 400 times smaller.
 pub fn strength(size: u64, largest: u64) -> f32 {
     let ratio = (size.max(1) as f64 / largest.max(1) as f64).min(1.);
@@ -241,7 +288,7 @@ mod tests {
 
     fn ask(dir: &std::path::Path) -> Ask {
         let (tree, _) = Scan::start(dir, Options::default()).wait().unwrap();
-        Ask { tree, view: 0, open: HashSet::from([0]), open_files: HashSet::new(), sort: Column::Size, descending: true, metric: Metric::Size, flat: false, area: (600., 400.), look: Look::default(), tab: Tab::Map, filter: None, as_one: true, numbered: Default::default() }
+        Ask { tree, view: 0, open: HashSet::from([0]), open_files: HashSet::new(), sort: Column::Size, descending: true, metric: Metric::Size, flat: false, loose: None, area: (600., 400.), look: Look::default(), tab: Tab::Map, filter: None, as_one: true, numbered: Default::default() }
     }
 
     #[test]
@@ -266,6 +313,11 @@ mod tests {
         let m = a.answer();
         assert_eq!((m.shown.size, m.root.size, m.rows.len(), m.largest.len()), (950, 995, 3, 2));
         assert_eq!((m.rows[1].weight, m.rows[1].of, m.rows[1].depth), (900, 950, 1));
+        // (the lists of the clean-up lie beside the map)
+        for tab in [Tab::Copies, Tab::Older] {
+            a.tab = tab;
+            assert!(!a.answer().tiles.is_empty(), "{tab:?}");
+        }
         a.tab = Tab::Types;
         assert_eq!(a.answer().types.len(), 1);
         // with a filter only what passes has a row, and the whole is known beside it
@@ -328,7 +380,7 @@ mod tests {
 
     #[test]
     fn the_arrows_go_both_ways() {
-        let rows: Vec<Row> = [false, false, true, false, true].into_iter().enumerate().map(|(i, files)| Row { node: i as NodeId, depth: 1, files, pile: false, total: Total::default(), weight: 0, of: 0 }).collect();
+        let rows: Vec<Row> = [false, false, true, false, true].into_iter().enumerate().map(|(i, files)| Row { node: i as NodeId, depth: 1, files, links: 0, pile: false, total: Total::default(), weight: 0, of: 0 }).collect();
         let go = |at, down, first| step(&rows, at, down, first);
         assert_eq!([go(Some(0), true, 0), go(Some(1), true, 0), go(Some(3), true, 0)], [Some(1), Some(3), Some(3)]);
         assert_eq!([go(Some(3), false, 0), go(Some(1), false, 0), go(Some(0), false, 0)], [Some(1), Some(0), Some(0)]);
@@ -342,6 +394,15 @@ mod tests {
     #[test]
     fn a_colour_is_as_strong_as_the_file_is_large() {
         assert_eq!((strength(1000, 1000), strength(0, 1000), strength(1, 0)), (1., 0., 1.));
+        // one giant leaves the others their colours, and equal files none
+        let mut sizes: Vec<u64> = (1..=100).map(|i| i * 1000).collect();
+        sizes.push(1 << 40);
+        let s = Scale::of(sizes);
+        assert_eq!((s.at(1 << 40), s.at(0), s.at(s.0[1]), s.at(s.0[3])), (1., 0., 0.25, 0.75));
+        assert!(s.at(90_000) > 0.5 && s.at(60_000) > s.at(20_000) && s.at(99_000) < 0.8);
+        assert_eq!((Scale::of(vec![5; 9]).at(5), Scale::of(Vec::new()).at(0)), (0.25, 0.25));
+        // the only file of a tiny folder is nothing; half of a large one is something
+        assert_eq!((share(10, 10, 1_000_000), share(100, 100, 1000), share(25, 100, 1000)), (0., 1., 0.5));
         assert!(strength(500, 1000) > strength(100, 1000) && strength(2, 1000) == 0.);
     }
 }

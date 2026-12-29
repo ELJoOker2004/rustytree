@@ -7,14 +7,17 @@ mod flow;
 mod lang;
 mod look;
 mod model;
+mod news;
 mod older;
 mod paint;
 mod preview;
 mod ready;
 mod recycle;
 mod settings;
+mod spots;
 mod text;
 mod view;
+mod wheel_pan;
 mod win;
 
 use std::path::PathBuf;
@@ -31,6 +34,10 @@ pub struct Args {
     /// Read the drive's file table (the program was started as administrator for it).
     pub fast: bool,
     pub uninstall: bool,
+    /// Begin with the settings open.
+    pub settings: bool,
+    /// Only put the entry into the right-click menu ("on") or take it out ("off"), without a window.
+    pub menu: Option<String>,
 }
 
 fn args(list: impl Iterator<Item = std::ffi::OsString>) -> Args {
@@ -42,6 +49,8 @@ fn args(list: impl Iterator<Item = std::ffi::OsString>) -> Args {
             Some("--lang") => a.lang = list.next().map(|v| v.to_string_lossy().into_owned()),
             Some("--fast") => a.fast = true,
             Some("--uninstall") => a.uninstall = true,
+            Some("--settings") => a.settings = true,
+            Some("--menu") => a.menu = Some(list.next().map(|v| v.to_string_lossy().into_owned()).unwrap_or_default()),
             Some(s) if s.starts_with("--") => {}
             // (`C:` alone would be the folder a program is in on that drive; `.` at the end comes from the menu entry)
             Some(s) if s.len() == 2 && s.ends_with(':') => a.folder = Some(format!("{s}\\").into()),
@@ -55,12 +64,42 @@ fn args(list: impl Iterator<Item = std::ffi::OsString>) -> Args {
     a
 }
 
+/// `--menu on` and `--menu off`: for rustyfiles, which shows the switch in its own settings. Whether it worked.
+fn change_menu(how: &str, language: Option<&str>) -> bool {
+    if !matches!(how, "on" | "off") {
+        return false;
+    }
+    let mut s = settings::Settings::load();
+    let r = match how {
+        "on" => {
+            let language = language.filter(|c| *c != "system").map(String::from).or_else(|| Some(s.language.clone()).filter(|c| !c.is_empty()));
+            let language = language.or_else(|| Some(look::Look::parse(&std::fs::read_to_string(look::file()?).ok()?)?.language));
+            lang::set(&language.unwrap_or_default());
+            win::enter_menu(lang::say("Scan with RustyTree"))
+        }
+        _ => win::leave_menu(),
+    };
+    // (answered with this: the first start does not ask again)
+    if r.is_ok() && !s.menu_asked {
+        s.menu_asked = true;
+        // (put in by rustyfiles before the first start: that is no update)
+        if s.version.is_empty() {
+            s.version = env!("CARGO_PKG_VERSION").into();
+        }
+        s.chosen_now().save();
+    }
+    r.is_ok()
+}
+
 fn main() {
     win::remember_who_started_it();
     let a = args(std::env::args_os().skip(1));
     if a.uninstall {
-        let ok = win::set_menu(false, "").is_ok();
+        let ok = win::leave_menu().is_ok();
         std::process::exit(!ok as i32);
+    }
+    if let Some(how) = &a.menu {
+        std::process::exit(!change_menu(how, a.lang.as_deref()) as i32);
     }
     gpui_platform::application().with_assets(rf_ui::IconAssets).run(move |cx| {
         let s = settings::Settings::load();
@@ -109,6 +148,11 @@ mod tests {
         assert_eq!(read(&["c:"]).folder, Some(r"c:\".into()));
         assert_eq!(read(&[r"C:\.", "--fast"]), Args { folder: Some(r"C:\".into()), fast: true, ..Default::default() });
         assert!(read(&["--uninstall"]).uninstall);
+        assert_eq!(read(&["--settings"]), Args { settings: true, ..Default::default() });
+        assert_eq!(read(&["--menu", "on", "--lang", "pl"]), Args { menu: Some("on".into()), lang: Some("pl".into()), ..Default::default() });
+        // (with nothing after it there is still no window)
+        assert_eq!(read(&["--menu"]).menu.as_deref(), Some(""));
+        assert!(!change_menu("", None) && !change_menu("maybe", None));
         let here = std::env::current_dir().unwrap();
         assert_eq!((read(&["a folder"]).folder, read(&["."]).folder), (Some(here.join("a folder")), Some(here)));
     }
