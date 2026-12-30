@@ -234,6 +234,8 @@ impl Noted {
 
 /// A version on its way to the bin, and what of its group stays, version by version: that has to be there still when it goes.
 pub struct Going {
+    /// For the question.
+    pub name: String,
     pub ids: Vec<NodeId>,
     pub is_dir: bool,
     pub stay: Arc<Vec<Vec<NodeId>>>,
@@ -747,11 +749,17 @@ impl Older {
     }
 
     /// The marked versions, of all groups or `only` of this one.
-    pub fn to_move(&self, only: Option<usize>) -> Vec<Going> {
+    pub fn to_move(&self, tree: &Tree, only: Option<usize>) -> Vec<Going> {
         let mut out = Vec::new();
         for (f, of) in self.marked_in_groups(only) {
+            // (folders called by their number alone: "v02" says nothing without the folder around it)
+            let around = plain(&f.group.title).is_none().then(|| tree.path(f.group.folder).file_name().map(|n| n.to_string_lossy().into_owned())).flatten();
+            let name = |v: usize| {
+                let name = &f.group.versions[v].name;
+                around.as_ref().map_or_else(|| name.clone(), |a| format!("{a}\\{name}"))
+            };
             let stay = Arc::new(f.group.versions.iter().enumerate().filter(|(i, _)| !of.contains(i)).map(|(_, v)| v.ids.clone()).collect::<Vec<_>>());
-            out.extend(of.iter().map(|&v| Going { ids: f.group.versions[v].ids.clone(), is_dir: f.group.versions[v].is_dir, stay: stay.clone() }));
+            out.extend(of.iter().map(|&v| Going { name: name(v), ids: f.group.versions[v].ids.clone(), is_dir: f.group.versions[v].is_dir, stay: stay.clone() }));
         }
         out
     }
@@ -865,6 +873,29 @@ mod tests {
         assert_eq!((left, o.found[0].kept.len(), o.found[0].contents.len()), (vec![n(4), n(3)], 2, 2));
         // (unfolded as it was, though another one is the newest now)
         assert!(o.lines.starts_with(&[Line::Head(0), Line::Version(0, 0), Line::Version(0, 1)]), "{:?}", o.lines);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn what_goes_has_a_name_that_says_what_it_is() {
+        let d = std::env::temp_dir().join(format!("rustytree-names-{}", std::process::id()));
+        for n in ["shot_v01", "shot_v02", r"comp\v01", r"comp\v02"] {
+            std::fs::create_dir_all(d.join(n)).unwrap();
+            std::fs::write(d.join(n).join("a.txt"), "x").unwrap();
+        }
+        let (tree, _) = rustytree_scan::Scan::start(&d, rustytree_scan::Options::default()).wait().unwrap();
+        let n = |p: &str| tree.find(&d.join(p)).unwrap();
+        let of = |title: &str, folder: NodeId, names: [&str; 2], ids: [NodeId; 2]| {
+            let mut f = found(&ids, vec![], &[]);
+            (f.group.title, f.group.folder) = (title.into(), folder);
+            f.group.versions.iter_mut().zip(names).for_each(|(v, n)| v.name = n.into());
+            f
+        };
+        let mut o = older(vec![of("shot_v#", 0, ["shot_v02", "shot_v01"], [n("shot_v02"), n("shot_v01")]), of("v#", n("comp"), ["v02", "v01"], [n(r"comp\v02"), n(r"comp\v01")])], 1);
+        o.mark_all(1);
+        let mut names: Vec<_> = o.to_move(&tree, None).into_iter().map(|g| g.name).collect();
+        names.sort();
+        assert_eq!(names, [r"comp\v01", "shot_v01"]);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

@@ -182,7 +182,8 @@ struct GoingOlder {
     files: Vec<(NodeId, Checked)>,
     /// For each of them, the versions beside it that stay.
     stay: Vec<copies::Stays>,
-    versions: u64,
+    /// Of the versions, each once.
+    names: Vec<String>,
     /// What does not fit in their groups.
     doubts: Vec<String>,
 }
@@ -2842,7 +2843,7 @@ impl View {
 
     fn ask_delete_older(&mut self, only: Option<usize>, cx: &mut Context<Self>) {
         let Some(t) = self.tree.clone().filter(|_| self.may_delete() && self.older.has_marks()) else { return };
-        let going = self.older.to_move(only);
+        let going = self.older.to_move(&t, only);
         if going.is_empty() {
             return;
         }
@@ -2862,7 +2863,7 @@ impl View {
         cx.spawn(async move |this, cx| {
             let r = cx.background_spawn(async move {
                 let (mut ids, mut files, mut stay) = (Vec::new(), Vec::new(), Vec::new());
-                let versions = going.len() as u64;
+                let names = going.iter().map(|g| g.name.replace(char::is_control, " ")).collect();
                 // (the versions of one group stand together, and the same ones stay for all of them)
                 for of in going.chunk_by(|a, b| Arc::ptr_eq(&a.stay, &b.stay)) {
                     let left: Vec<_> = of[0].stay.iter().map(|v| Arc::new(v.iter().map(|&n| Asked::of(&t, n)).collect::<Vec<_>>())).collect();
@@ -2876,7 +2877,7 @@ impl View {
                     }
                 }
                 match recycle::check_all(&files) {
-                    Ok(c) => Ok(GoingOlder { files: ids.into_iter().zip(c).collect(), stay, versions, doubts }),
+                    Ok(c) => Ok(GoingOlder { files: ids.into_iter().zip(c).collect(), stay, names, doubts }),
                     Err((i, no)) => Err((ids[i], files[i].path.display().to_string(), no)),
                 }
             }).await;
@@ -4866,7 +4867,7 @@ impl View {
             Over::CheckOlder => shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), String::new(), vec![self.cancel("co-no", cx)]))),
             Over::DeleteOlder(g) => {
                 let (files, size) = g.files.iter().fold((0, 0), |a, (_, c)| (a.0 + if c.dir { c.files } else { 1 }, a.1 + c.size));
-                let what = format!("{} · {} · {}", text::versions(g.versions), text::files(files), text::size(size));
+                let what = format!("{}\n{} · {} · {}", first_names(&g.names), text::versions(g.names.len() as u64), text::files(files), text::size(size));
                 // (what the list warned of is said once more here)
                 let mut doubts: Vec<String> = g.doubts.iter().take(4).map(|d| d.replace(char::is_control, " ")).collect();
                 if g.doubts.len() > 4 {
@@ -4920,13 +4921,9 @@ impl View {
             Over::CheckBasket => shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), String::new(), vec![self.cancel("cb-no", cx)]))),
             Over::DeleteBasket(g) => {
                 let (files, size) = g.files.iter().fold((0, 0), |a, (_, c)| (a.0 + if c.dir { c.files } else { 1 }, a.1 + c.size));
-                let mut names: Vec<_> = g.names.iter().take(6).cloned().collect();
-                if g.names.len() > 6 {
-                    names.push("…".into());
-                }
                 let after = say("It can be put back from there. The space is free only once the bin is emptied.");
                 let title = say("Move {items} to the Recycle Bin?").replace("{items}", &text::items(g.names.len() as u64));
-                shade(whole).child(held(div()).child(self.question(title, format!("{}\n{} · {}\n\n{after}", names.join("\n"), text::files(files), text::size(size)), vec![
+                shade(whole).child(held(div()).child(self.question(title, format!("{}\n{} · {}\n\n{after}", first_names(&g.names), text::files(files), text::size(size)), vec![
                     self.cancel("db-no", cx),
                     self.strong_button("db-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
                         if e.click_count() == 1 {
@@ -5096,6 +5093,12 @@ impl Render for View {
     }
 }
 
+/// What goes, by name, for a question: the first six, a line for each.
+fn first_names(names: &[String]) -> String {
+    let more = (names.len() > 6).then_some("…");
+    names.iter().take(6).map(String::as_str).chain(more).collect::<Vec<_>>().join("\n")
+}
+
 /// What the button under a list says: what it moves, or, with nothing marked, only what it is for.
 fn go_words(n: u64, size: u64) -> String {
     if n == 0 { return say("Move to the Recycle Bin").into() }
@@ -5139,6 +5142,12 @@ mod tests {
     #[test]
     fn the_button_under_a_list_says_what_it_moves_and_is_there_before_that() {
         assert_eq!([go_words(0, 0), go_words(3, 5 << 20)], ["Move to the Recycle Bin".to_string(), "Move 3 to the Recycle Bin (5.0 MB)".into()]);
+    }
+
+    #[test]
+    fn a_question_names_the_first_six() {
+        let names = |n: usize| first_names(&(1..=n).map(|i| format!("v{i}")).collect::<Vec<_>>());
+        assert_eq!([names(1), names(6), names(7)], ["v1", "v1\nv2\nv3\nv4\nv5\nv6", "v1\nv2\nv3\nv4\nv5\nv6\n…"]);
     }
 
     #[test]
