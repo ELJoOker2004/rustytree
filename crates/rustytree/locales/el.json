@@ -241,5 +241,6 @@
  "An older one was changed later": "Μια παλαιότερη άλλαξε αργότερα",
  "Two have the same number": "Δύο έχουν τον ίδιο αριθμό",
  "Not everything could be read": "Δεν διαβάστηκαν όλα",
- "{version} has files with numbers of their own: {items}": "Το {version} έχει αρχεία με δικούς τους αριθμούς: {items}"
+ "{version} has files with numbers of their own: {items}": "Το {version} έχει αρχεία με δικούς τους αριθμούς: {items}",
+ "This is the newest of {n} versions.": "Αυτή είναι η νεότερη από {n} εκδόσεις."
 }

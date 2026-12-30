@@ -241,5 +241,6 @@
  "An older one was changed later": "Старија је измењена касније",
  "Two have the same number": "Две имају исти број",
  "Not everything could be read": "Није могло све да се прочита",
- "{version} has files with numbers of their own: {items}": "{version} има датотеке са сопственим бројевима: {items}"
+ "{version} has files with numbers of their own: {items}": "{version} има датотеке са сопственим бројевима: {items}",
+ "This is the newest of {n} versions.": "Ово је најновија од верзија ({n})."
 }

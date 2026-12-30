@@ -147,6 +147,20 @@ enum Over {
     First,
 }
 
+impl Over {
+    /// Enter closes it: "OK" under a message, and "Cancel" under a question before the bin, never what the question is about.
+    fn enter_closes(&self) -> bool {
+        matches!(self, Over::Problem(_) | Over::Check(..) | Over::Delete(..) | Over::DeleteNumbered(_) | Over::Hidden(..) | Over::DeleteCopies(..) | Over::CheckOlder | Over::DeleteOlder(_)
+            | Over::CheckBasket | Over::DeleteBasket(_) | Over::EmptyBin(..))
+    }
+}
+
+/// What the Delete key and the button below are about. The line of a group stands for all its versions, not for the newest one, which is
+/// only what the map and the preview show for it: nothing is chosen there.
+fn target(selected: Option<NodeId>, at_head: bool) -> Option<NodeId> {
+    selected.filter(|_| !at_head)
+}
+
 /// Numbered files a question is about: exactly these go, whatever is shown by then.
 struct Going {
     name: String,
@@ -2985,7 +2999,9 @@ impl View {
         }
         if self.over.is_some() {
             match (k.key.as_str(), self.over.clone()) {
-                ("escape", _) | ("enter", Some(Over::Problem(_))) => return self.close_over(cx),
+                ("escape", _) => return self.close_over(cx),
+                // (not the Enter still held down from before it was asked)
+                ("enter", Some(over)) if over.enter_closes() && !e.is_held => return self.close_over(cx),
                 _ => return,
             }
         }
@@ -3051,7 +3067,7 @@ impl View {
                 _ => return,
             },
             "enter" => return self.selected.into_iter().for_each(|n| self.enter(n, cx)),
-            "delete" => match self.selected {
+            "delete" => match target(self.selected, self.at_head()) {
                 Some(n) if recycle::DELETING => match self.why_not(n) {
                     None => return self.ask_delete(n, self.alone, cx),
                     Some(why) => self.over = Some(Over::Problem(why.into())),
@@ -4319,8 +4335,8 @@ impl View {
         let l = &self.look;
         let row = h_flex().flex_1().min_w_0().gap(px(12.));
         let Some(tree) = &self.tree else { return row };
-        let n = self.selected.filter(|&n| !tree.is_gone(n));
-        let (why, alone) = (n.and_then(|n| self.why_not(n)), self.alone);
+        let n = target(self.selected, self.at_head()).filter(|&n| !tree.is_gone(n));
+        let (why, alone) = (n.map_or_else(|| Some(say("Select files first.").into()), |n| self.why_not(n)), self.alone);
         let can = n.is_some() && why.is_none();
         let what = n.map(|n| {
             let size = self.model.pile(n, alone).map_or_else(|| tree.total(n, &self.model.totals), |p| p.total).size;
@@ -4755,6 +4771,16 @@ impl View {
         self.button(id, None, name, true).h(self.px(32.)).border_1().border_color(self.look.border).on_click(cx.listener(|v, _, _, cx| v.close_over(cx)))
     }
 
+    /// "Cancel" under a question before the bin: what Enter presses, so it has the frame of the one that is chosen.
+    fn cancel(&self, id: &'static str, cx: &Context<Self>) -> Stateful<Div> {
+        self.close(id, say("Cancel"), cx).border_2().border_color(self.look.accent)
+    }
+
+    /// Before the only good version of something goes alone, the question says what it is.
+    fn newest_words(&self, going: &[NodeId]) -> String {
+        self.older.newest_of(going).map_or_else(String::new, |n| format!("{}\n\n", say("This is the newest of {n} versions.").replace("{n}", &text::count(n as u64))))
+    }
+
     fn overlay(&self, window: &Window, cx: &Context<Self>) -> Option<Div> {
         let over = self.over.clone()?;
         let whole = div().absolute().inset_0().occlude().on_mouse_down(MouseButton::Left, cx.listener(|v, _, _, cx| v.close_over(cx)));
@@ -4781,7 +4807,7 @@ impl View {
             }
             Over::Check(n, alone) => {
                 let name = self.model.path(self.tree.as_ref()?, n, alone).display().to_string();
-                shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), name, vec![self.close("c-no", say("Cancel"), cx)])))
+                shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), name, vec![self.cancel("c-no", cx)])))
             }
             Over::Delete(n, c, again) => {
                 let name = self.tree.as_ref()?.name(n).into_owned();
@@ -4789,8 +4815,8 @@ impl View {
                 let what = format!("{}\n{}{}", c.path.display(), text::size(c.size), if c.dir { format!(" · {}", text::files(c.files)) } else { String::new() });
                 let after = say("It can be put back from there. The space is free only once the bin is emptied.");
                 let title = say("Move {items} to the Recycle Bin?").replace("{items}", &format!("“{name}”"));
-                shade(whole).child(held(div()).child(self.question(title, format!("{what}{}\n\n{after}", if again { format!("\n{}", say("Changed since it was planned")) } else { String::new() }), vec![
-                    self.close("d-no", say("Cancel"), cx),
+                shade(whole).child(held(div()).child(self.question(title, format!("{}{what}{}\n\n{after}", self.newest_words(&[n]), if again { format!("\n{}", say("Changed since it was planned")) } else { String::new() }), vec![
+                    self.cancel("d-no", cx),
                     self.strong_button("d-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
                         // (the second click of a double one was meant for what lay here before)
                         if e.click_count() == 1 {
@@ -4805,8 +4831,9 @@ impl View {
                 let what = format!("{}\n{}\n{} · {}{stay}", g.name.replace(char::is_control, " "), g.folder.display(), text::files(n), text::size(g.size));
                 let after = say("It can be put back from there. The space is free only once the bin is emptied.");
                 let title = say("Move {items} to the Recycle Bin?").replace("{items}", &text::files(n));
-                shade(whole).child(held(div()).child(self.question(title, format!("{what}\n\n{after}"), vec![
-                    self.close("dn-no", say("Cancel"), cx),
+                let newest = self.newest_words(&g.files.iter().map(|f| f.0).collect::<Vec<_>>());
+                shade(whole).child(held(div()).child(self.question(title, format!("{newest}{what}\n\n{after}"), vec![
+                    self.cancel("dn-no", cx),
                     self.strong_button("dn-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
                         if e.click_count() == 1 {
                             v.delete_numbered(&g, cx);
@@ -4819,14 +4846,14 @@ impl View {
                 let what = say("“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.")
                     .replace("{items}", &text::files(files)).replace("{size}", &text::size(size)).replace("{name}", &name);
                 shade(whole).child(held(div()).child(self.question(say("This folder holds more than you see").into(), what, vec![
-                    self.close("h-no", say("Cancel"), cx),
+                    self.cancel("h-no", cx),
                     self.strong_button("h-all", say("Show everything")).on_click(cx.listener(|v, _, window, cx| {
                         v.over = None;
                         v.show_everything(window, cx);
                     })),
                 ])))
             }
-            Over::CheckOlder => shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), String::new(), vec![self.close("co-no", say("Cancel"), cx)]))),
+            Over::CheckOlder => shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), String::new(), vec![self.cancel("co-no", cx)]))),
             Over::DeleteOlder(g) => {
                 let (files, size) = g.files.iter().fold((0, 0), |a, (_, c)| (a.0 + if c.dir { c.files } else { 1 }, a.1 + c.size));
                 let what = format!("{} · {} · {}", text::versions(g.versions), text::files(files), text::size(size));
@@ -4838,7 +4865,7 @@ impl View {
                 let doubts = if doubts.is_empty() { String::new() } else { format!("\n\n{}", doubts.join("\n")) };
                 let after = say("It can be put back from there. The space is free only once the bin is emptied.");
                 shade(whole).child(held(div()).child(self.question(say("Move the older versions to the Recycle Bin?").into(), format!("{what}{doubts}\n\n{after}"), vec![
-                    self.close("do-no", say("Cancel"), cx),
+                    self.cancel("do-no", cx),
                     self.strong_button("do-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
                         if e.click_count() == 1 {
                             let stay = g.stay.clone();
@@ -4852,7 +4879,7 @@ impl View {
                 let how = say("Right before each move it is checked that the file and a copy that stays are unchanged.");
                 let after = say("It can be put back from there. The space is free only once the bin is emptied.");
                 shade(whole).child(held(div()).child(self.question(say("Move the copies to the Recycle Bin?").into(), format!("{what}\n\n{how}\n\n{after}"), vec![
-                    self.close("dc-no", say("Cancel"), cx),
+                    self.cancel("dc-no", cx),
                     self.strong_button("dc-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
                         if e.click_count() == 1 {
                             v.move_copies(only, cx);
@@ -4880,7 +4907,7 @@ impl View {
                 ]))),
             Over::Bin => whole.child(held(at_end(div().absolute(), px(12.)).bottom(self.px(76.))).child(self.bin(cx))),
             Over::Basket => whole.child(held(at_end(div().absolute(), px(12.)).bottom(self.px(76.))).child(self.collected(cx))),
-            Over::CheckBasket => shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), String::new(), vec![self.close("cb-no", say("Cancel"), cx)]))),
+            Over::CheckBasket => shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), String::new(), vec![self.cancel("cb-no", cx)]))),
             Over::DeleteBasket(g) => {
                 let (files, size) = g.files.iter().fold((0, 0), |a, (_, c)| (a.0 + if c.dir { c.files } else { 1 }, a.1 + c.size));
                 let mut names: Vec<_> = g.names.iter().take(6).cloned().collect();
@@ -4890,7 +4917,7 @@ impl View {
                 let after = say("It can be put back from there. The space is free only once the bin is emptied.");
                 let title = say("Move {items} to the Recycle Bin?").replace("{items}", &text::items(g.names.len() as u64));
                 shade(whole).child(held(div()).child(self.question(title, format!("{}\n{} · {}\n\n{after}", names.join("\n"), text::files(files), text::size(size)), vec![
-                    self.close("db-no", say("Cancel"), cx),
+                    self.cancel("db-no", cx),
                     self.strong_button("db-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
                         if e.click_count() == 1 {
                             v.send_off(g.files.clone(), copies::move_each, cx);
@@ -4904,7 +4931,7 @@ impl View {
                 let changed = if again { format!("\n{}", say("Changed since it was planned")) } else { String::new() };
                 let what = format!("{which}\n{} · {}{changed}\n\n{}", text::items(h.items), text::size(h.size), say("Everything in the bin will be deleted permanently. This cannot be undone."));
                 shade(whole).child(held(div()).child(self.question(say("Empty the Recycle Bin?").into(), what, vec![
-                    self.close("e-no", say("Cancel"), cx),
+                    self.cancel("e-no", cx),
                     self.strong_button("e-yes", say("Empty Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
                         if e.click_count() == 1 {
                             v.empty_bin(root.clone(), h, cx);
@@ -5091,6 +5118,13 @@ mod tests {
         // (in the middle a list stands still; at its edge it goes on, faster further out, never by more than a line)
         assert_eq!([200., 0., -400., 400., 9000.].map(|y| edge_step(y, 400., 30.)), [0., -3.75, -30., 3.75, 30.]);
         assert_eq!((edge_at(10., 300., 200., 400.), edge_at(0., 0., 1., 1.)), (200. / 600., 0.5));
+    }
+
+    #[test]
+    fn the_line_of_a_group_is_nothing_that_can_be_deleted_and_enter_never_says_yes() {
+        assert_eq!([target(Some(4), false), target(Some(4), true), target(None, false)], [Some(4), None, None]);
+        assert!([Over::Problem("x".into()), Over::Hidden(1, 1, 1), Over::DeleteCopies(1, 1, None), Over::CheckOlder, Over::CheckBasket, Over::EmptyBin(None, recycle::Held::default(), false)].iter().all(Over::enter_closes));
+        assert!(![Over::Settings, Over::Basket, Over::First, Over::GetPreview].iter().any(Over::enter_closes));
     }
 
     #[test]

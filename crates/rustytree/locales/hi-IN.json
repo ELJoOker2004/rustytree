@@ -241,5 +241,6 @@
  "An older one was changed later": "एक पुराने को बाद में बदला गया",
  "Two have the same number": "दो की संख्या एक ही है",
  "Not everything could be read": "सब कुछ पढ़ा नहीं जा सका",
- "{version} has files with numbers of their own: {items}": "{version} में अपनी अलग संख्या वाली फ़ाइलें हैं: {items}"
+ "{version} has files with numbers of their own: {items}": "{version} में अपनी अलग संख्या वाली फ़ाइलें हैं: {items}",
+ "This is the newest of {n} versions.": "यह {n} संस्करणों में सबसे नया है।"
 }

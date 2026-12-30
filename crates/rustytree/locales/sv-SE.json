@@ -241,5 +241,6 @@
  "An older one was changed later": "En äldre ändrades senare",
  "Two have the same number": "Två har samma nummer",
  "Not everything could be read": "Allt kunde inte läsas",
- "{version} has files with numbers of their own: {items}": "{version} har filer med egna nummer: {items}"
+ "{version} has files with numbers of their own: {items}": "{version} har filer med egna nummer: {items}",
+ "This is the newest of {n} versions.": "Det här är den nyaste av {n} versioner."
 }

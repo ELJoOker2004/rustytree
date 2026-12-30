@@ -241,5 +241,6 @@
  "An older one was changed later": "Старэйшая зменена пазней",
  "Two have the same number": "Дзве маюць аднолькавы нумар",
  "Not everything could be read": "Не ўсё ўдалося прачытаць",
- "{version} has files with numbers of their own: {items}": "{version} мае файлы з уласнымі нумарамі: {items}"
+ "{version} has files with numbers of their own: {items}": "{version} мае файлы з уласнымі нумарамі: {items}",
+ "This is the newest of {n} versions.": "Гэта найноўшая з версій ({n})."
 }

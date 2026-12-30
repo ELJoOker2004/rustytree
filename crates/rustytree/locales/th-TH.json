@@ -241,5 +241,6 @@
  "An older one was changed later": "เวอร์ชันเก่ากว่าถูกแก้ไขทีหลัง",
  "Two have the same number": "สองรายการมีหมายเลขเดียวกัน",
  "Not everything could be read": "อ่านได้ไม่ครบทั้งหมด",
- "{version} has files with numbers of their own: {items}": "{version} มีไฟล์ที่มีหมายเลขของตัวเอง: {items}"
+ "{version} has files with numbers of their own: {items}": "{version} มีไฟล์ที่มีหมายเลขของตัวเอง: {items}",
+ "This is the newest of {n} versions.": "นี่คือเวอร์ชันใหม่ที่สุดจาก {n} เวอร์ชัน"
 }

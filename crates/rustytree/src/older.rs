@@ -550,6 +550,14 @@ impl Older {
         self.found.get(g).map(|f| &f.group)
     }
 
+    /// Whether these entries are, or have among them, all of the newest version of a group: of how many versions.
+    pub fn newest_of(&self, going: &[NodeId]) -> Option<usize> {
+        self.found.iter().map(|f| &f.group.versions).filter(|v| v.len() > 1).find_map(|versions| {
+            let mut newest = versions.iter().take_while(|v| v.number == versions[0].number);
+            newest.any(|v| !v.ids.is_empty() && v.ids.iter().all(|n| going.contains(n))).then_some(versions.len())
+        })
+    }
+
     pub fn is_kept(&self, g: usize, v: usize) -> bool {
         self.found.get(g).and_then(|f| f.kept.get(v)).copied().unwrap_or(true)
     }
@@ -860,6 +868,18 @@ mod tests {
         // (unfolded as it was, though another one is the newest now)
         assert!(o.lines.starts_with(&[Line::Head(0), Line::Version(0, 0), Line::Version(0, 1)]), "{:?}", o.lines);
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_newest_version_is_known_before_it_goes_alone() {
+        let mut two = found(&[20, 21], vec![], &[]);
+        // (numbered files: a version of several entries, and only all of them are the version)
+        two.group.versions[0].ids = vec![20, 22, 23];
+        let o = older(vec![found(&[1, 2, 3], vec![], &[]), two, found(&[30], vec![], &[])], 1);
+        assert_eq!([o.newest_of(&[1]), o.newest_of(&[2]), o.newest_of(&[3]), o.newest_of(&[99]), o.newest_of(&[])], [Some(3), None, None, None, None]);
+        assert_eq!([o.newest_of(&[20]), o.newest_of(&[23, 22, 20]), o.newest_of(&[21])], [None, Some(2), None]);
+        assert_eq!(o.newest_of(&[30]), None, "the only one there is");
+        assert_eq!(Older::default().newest_of(&[1]), None);
     }
 
     #[test]
