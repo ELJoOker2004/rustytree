@@ -15,7 +15,7 @@ use rustytree_scan::{FileId, NodeId, Totals, Tree, frames};
 
 use crate::lang::say;
 use crate::older::Ticked;
-use crate::recycle::{self, Checked, No};
+use crate::recycle::{self, Asked, Checked, No};
 
 pub enum State {
     /// Not searched yet, or stopped before anything was found.
@@ -777,7 +777,8 @@ fn move_by(list: &[(Group, HashSet<NodeId>)], m: &Moving, fits: impl Fn(&Copy) -
 pub fn move_marked(tree: &Tree, list: &[(Group, HashSet<NodeId>)], m: &Moving) -> Moved {
     // (a bin with room for a part of a sequence only would take that part: it is asked for all of them first)
     let fits = |c: &Copy| {
-        let all: Vec<_> = c.frames.iter().map(|f| (tree.path(f.node), tree.file_id(f.node), false)).collect();
+        // (the search for copies read them later than the scan: `same` compares them with that)
+        let all: Vec<_> = c.frames.iter().map(|f| Asked::by_id(tree, f.node)).collect();
         recycle::check_all(&all).map(|_| ()).map_err(|(i, no)| (c.frames.get(i).map_or(c.node, |f| f.node), no))
     };
     move_by(list, m, fits, |size, c| dupes::is_unchanged(tree, size, c), |size, c| {
@@ -819,18 +820,32 @@ pub fn move_each(list: &[(NodeId, Checked)], m: &Moving) -> Moved {
     each_with(list, m, |_, c| recycle::recycle(c))
 }
 
-/// What has to be there still for an entry to go: its path, its id, and a file's size.
-pub type Stays = std::sync::Arc<Vec<(std::path::PathBuf, Option<rustytree_scan::FileId>, Option<u64>)>>;
+/// What of a group stays when one of its versions goes: of each version all its files, or its folder. Every version that goes has an
+/// `Arc` of its own, which its files share.
+pub type Stays = Arc<Vec<Arc<Vec<Asked>>>>;
 
-/// The same for older versions: `stay` has, for each entry, the versions beside it that are not marked. One of them has to be there as it
-/// was scanned, looked at anew before every move, or the entry stays too.
+/// Which version was seen to be there, all of it, for the version that is going: its [`Stays`], and the place in that.
+type Seen = std::cell::Cell<Option<(usize, usize)>>;
+
+/// The same for older versions: `stay` has, for each entry, the versions beside it that are not marked. One of them has to be there, whole
+/// and as it was scanned, or the entry stays too.
 pub fn move_older(list: &[(NodeId, Checked)], stay: &[Stays], m: &Moving) -> Moved {
-    each_with(list, m, |i, c| older_goes(stay.get(i), c, recycle::recycle))
+    let seen = Seen::default();
+    each_with(list, m, |i, c| older_goes(stay.get(i), c, &seen, recycle::recycle))
 }
 
-fn older_goes(stay: Option<&Stays>, c: &Checked, send: impl Fn(&Checked) -> Result<(), No>) -> Result<(), No> {
-    let is_left = stay.is_some_and(|s| s.iter().any(|(p, id, size)| *id != Some(c.id) && recycle::is_there(p, *id, *size)));
-    if is_left { send(c) } else { Err(No::Changed) }
+fn older_goes(stay: Option<&Stays>, c: &Checked, seen: &Seen, send: impl Fn(&Checked) -> Result<(), No>) -> Result<(), No> {
+    let Some(stay) = stay else { return Err(No::Changed) };
+    let is_there = |v: &[Asked], files: usize| !v.is_empty() && v.iter().all(|a| a.id != Some(c.id)) && v.iter().take(files).all(recycle::is_there);
+    let this = Arc::as_ptr(stay) as usize;
+    // (all of it before each version, and then one file of it before each further file: a thousand frames beside a thousand would be
+    // looked at a million times)
+    let still = seen.get().is_some_and(|(of, v)| of == this && stay.get(v).is_some_and(|v| is_there(v, 1)));
+    if !still {
+        let Some(v) = stay.iter().position(|v| is_there(v, usize::MAX)) else { return Err(No::Changed) };
+        seen.set(Some((this, v)));
+    }
+    send(c)
 }
 
 #[cfg(test)]
@@ -933,18 +948,22 @@ mod tests {
         });
         assert_eq!((r.gone.len(), r.left.len()), (3, 0));
         // all together: one that changed stops the question
-        let mut asked: Vec<_> = list.iter().map(|(n, _)| (tree.path(*n), tree.file_id(*n), false)).collect();
+        let mut asked: Vec<_> = list.iter().map(|(n, _)| Asked::of(&tree, *n)).collect();
         assert_eq!(recycle::check_all(&asked).unwrap().iter().map(|c| c.size).sum::<u64>(), 15);
-        asked[3].1 = asked[2].1;
+        let whole = asked.clone();
+        asked[3].id = asked[2].id;
         assert_eq!(recycle::check_all(&asked), Err((3, No::Changed)));
         // an older version goes only while one that stays is there as it was scanned
-        let goes = |stay: &[usize]| {
-            let stay: Vec<_> = stay.iter().map(|&i| (list[i].1.path.clone(), Some(list[i].1.id), Some(list[i].1.size))).collect();
-            older_goes(Some(&stay.into()), &list[0].1, |_| Ok(()))
-        };
+        let stays = |v: &[&[usize]]| Stays::new(v.iter().map(|v| Arc::new(v.iter().map(|&i| whole[i].clone()).collect())).collect());
+        let goes = |stay: &[usize]| older_goes(Some(&stays(&stay.iter().map(std::slice::from_ref).collect::<Vec<_>>())), &list[0].1, &Seen::default(), |_| Ok(()));
         assert_eq!([goes(&[3]), goes(&[]), goes(&[0])], [Ok(()), Err(No::Changed), Err(No::Changed)]);
+        // a version of several files has to be there with all of them, also when the next version goes; between its files one is looked at
+        let (two, next, seen) = (stays(&[&[2, 3]]), stays(&[&[2, 3]]), Seen::default());
+        let with = |s: &Stays| older_goes(Some(s), &list[0].1, &seen, |_| Ok(()));
+        assert_eq!(with(&two), Ok(()));
         fs::write(d.join("a_4.jpg"), "changed").unwrap();
         assert_eq!([goes(&[3]), goes(&[3, 4])], [Err(No::Changed), Ok(())]);
+        assert_eq!([with(&two), with(&next)], [Ok(()), Err(No::Changed)]);
         fs::remove_file(d.join("a_5.jpg")).unwrap();
         assert_eq!(goes(&[3, 4]), Err(No::Changed));
         fs::remove_dir_all(&d).unwrap();

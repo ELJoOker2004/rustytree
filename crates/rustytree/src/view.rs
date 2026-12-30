@@ -33,7 +33,7 @@ use crate::older::{self, Older, Ticked};
 use crate::paint::{self, Map, Marked};
 use crate::preview::{Preview, Told};
 use crate::ready;
-use crate::recycle::{self, Checked, No};
+use crate::recycle::{self, Asked, Checked, No};
 use crate::settings::{By, COLORS, Column, Paint, Settings, Small};
 use crate::spots::Spots;
 use crate::text;
@@ -1865,9 +1865,9 @@ impl View {
             return cx.notify();
         }
         self.over = Some(Over::Check(n, true));
-        let (path, id, dir, asked) = (t.path(n), t.file_id(n), t.is_dir(n), self.age.now());
+        let asked = self.age.now();
         cx.spawn(async move |this, cx| {
-            let r = cx.background_spawn(async move { recycle::check(&path, id, dir) }).await;
+            let r = cx.background_spawn(async move { recycle::check_asked(&Asked::of(&t, n)) }).await;
             let _ = this.update(cx, |v, cx| {
                 // (closed meanwhile, or something else is looked at, which in a newer scan can have the same number)
                 if v.age.takes_answer(asked) && matches!(v.over, Some(Over::Check(m, true)) if m == n) {
@@ -1888,8 +1888,8 @@ impl View {
         let asked = self.age.now();
         cx.spawn(async move |this, cx| {
             let r = cx.background_spawn(async move {
-                let files: Vec<_> = p.files.iter().map(|&f| (t.path(f), t.file_id(f), false)).collect();
-                let folder = files[0].0.parent().map(PathBuf::from).unwrap_or_default();
+                let files: Vec<_> = p.files.iter().map(|&f| Asked::of(&t, f)).collect();
+                let folder = files[0].path.parent().map(PathBuf::from).unwrap_or_default();
                 match recycle::check_all(&files) {
                     Ok(c) => Ok(Going { size: c.iter().map(|c| c.size).sum(), files: p.files.iter().copied().zip(c).collect(), name: p.name, folder, hidden: p.hidden }),
                     Err((i, no)) => Err((t.name(p.files[i]).replace(char::is_control, " "), no)),
@@ -2002,7 +2002,7 @@ impl View {
         let (nodes, names, asked) = (self.basket.entries().collect::<Vec<_>>(), self.basket.items.iter().map(|i| i.name.clone()).collect(), self.age.now());
         cx.spawn(async move |this, cx| {
             let r = cx.background_spawn(async move {
-                let files: Vec<_> = nodes.iter().map(|&n| (t.path(n), t.file_id(n), t.is_dir(n))).collect();
+                let files: Vec<_> = nodes.iter().map(|&n| Asked::of(&t, n)).collect();
                 match recycle::check_all(&files) {
                     Ok(c) => Ok(GoingBasket { names, files: nodes.into_iter().zip(c).collect() }),
                     Err((i, no)) => Err((t.name(nodes[i]).replace(char::is_control, " "), no)),
@@ -2842,7 +2842,7 @@ impl View {
 
     fn ask_delete_older(&mut self, only: Option<usize>, cx: &mut Context<Self>) {
         let Some(t) = self.tree.clone().filter(|_| self.may_delete() && self.older.has_marks()) else { return };
-        let going = self.older.to_move(&t, only);
+        let going = self.older.to_move(only);
         if going.is_empty() {
             return;
         }
@@ -2863,17 +2863,21 @@ impl View {
             let r = cx.background_spawn(async move {
                 let (mut ids, mut files, mut stay) = (Vec::new(), Vec::new(), Vec::new());
                 let versions = going.len() as u64;
-                for g in going {
-                    let s: copies::Stays = Arc::new(g.stay);
-                    for n in g.ids {
-                        ids.push(n);
-                        files.push((t.path(n), t.file_id(n), g.is_dir));
-                        stay.push(s.clone());
+                // (the versions of one group stand together, and the same ones stay for all of them)
+                for of in going.chunk_by(|a, b| Arc::ptr_eq(&a.stay, &b.stay)) {
+                    let left: Vec<_> = of[0].stay.iter().map(|v| Arc::new(v.iter().map(|&n| Asked::of(&t, n)).collect::<Vec<_>>())).collect();
+                    for g in of {
+                        let s: copies::Stays = Arc::new(left.clone());
+                        for &n in &g.ids {
+                            ids.push(n);
+                            files.push(Asked::of(&t, n));
+                            stay.push(s.clone());
+                        }
                     }
                 }
                 match recycle::check_all(&files) {
                     Ok(c) => Ok(GoingOlder { files: ids.into_iter().zip(c).collect(), stay, versions, doubts }),
-                    Err((i, no)) => Err((ids[i], files[i].0.display().to_string(), no)),
+                    Err((i, no)) => Err((ids[i], files[i].path.display().to_string(), no)),
                 }
             }).await;
             let _ = this.update(cx, |v, cx| {

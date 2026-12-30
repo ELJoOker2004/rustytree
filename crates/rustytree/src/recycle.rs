@@ -13,7 +13,7 @@ use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use rustytree_scan::FileId;
+use rustytree_scan::{FileId, NodeId, Totals, Tree};
 use windows::Win32::Foundation::ERROR_CANCELLED;
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize};
 use windows::Win32::UI::Shell::{
@@ -177,6 +177,57 @@ pub struct Checked {
     pub files: u64,
     /// What it takes in the bin, in whole clusters.
     room: u64,
+    /// The last change of a file in it, in seconds since 1970.
+    newest: u32,
+}
+
+/// What the scan knew of an entry: the user decided by that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Was {
+    files: u64,
+    /// `None` where one of the files has a further name elsewhere, which is where the scan counted its size.
+    size: Option<u64>,
+    newest: u32,
+}
+
+impl Was {
+    fn is(&self, files: u64, size: u64, newest: u32) -> bool {
+        self.files == files && self.size.is_none_or(|s| s == size) && self.newest == newest
+    }
+}
+
+/// An entry of the scan that is to be moved, or that has to stay.
+#[derive(Debug, Clone)]
+pub struct Asked {
+    pub path: PathBuf,
+    pub id: Option<FileId>,
+    pub dir: bool,
+    /// `None`: only its id is compared.
+    pub was: Option<Was>,
+}
+
+impl Asked {
+    /// Goes through all that is in a folder, whatever a filter hides: not on the interface thread.
+    pub fn of(tree: &Tree, n: NodeId) -> Asked {
+        let (totals, mut was) = (Totals::default(), Was { files: 0, size: Some(0), newest: 0 });
+        let mut open = vec![n];
+        while let Some(n) = open.pop() {
+            if tree.is_dir(n) {
+                open.extend(tree.children(n).filter(|&c| !tree.is_gone(c)));
+                continue;
+            }
+            let t = tree.total(n, &totals);
+            was.files += 1;
+            was.size = was.size.filter(|_| !tree.is_extra_name(n)).map(|s| s.saturating_add(t.size));
+            was.newest = was.newest.max(t.mtime);
+        }
+        Asked { was: Some(was), ..Asked::by_id(tree, n) }
+    }
+
+    /// For an entry that is compared with something newer than the scan.
+    pub fn by_id(tree: &Tree, n: NodeId) -> Asked {
+        Asked { path: tree.path(n), id: tree.file_id(n), dir: tree.is_dir(n), was: None }
+    }
 }
 
 /// What a failure's number means. The engine has numbers of its own, for which Windows has no words.
@@ -568,6 +619,9 @@ struct Seen {
     id: FileId,
     dir: bool,
     size: u64,
+    written: u32,
+    /// The file has other names. A listing can be late for them: the size and the time are written where it was changed.
+    names: bool,
     attrs: u32,
     /// Another name for something elsewhere (a junction, a symbolic link). Other marks, such as OneDrive's, are on folders like any other.
     link: bool,
@@ -610,6 +664,8 @@ fn see(p: &Path) -> Result<Seen, No> {
         id: FileId { volume: i.dwVolumeSerialNumber, file: (i.nFileIndexHigh as u64) << 32 | i.nFileIndexLow as u64 },
         dir: i.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0,
         size: (i.nFileSizeHigh as u64) << 32 | i.nFileSizeLow as u64,
+        written: rustytree_scan::unix((i.ftLastWriteTime.dwHighDateTime as i64) << 32 | i.ftLastWriteTime.dwLowDateTime as i64),
+        names: i.nNumberOfLinks > 1,
         attrs: i.dwFileAttributes,
         link: marked && rustytree_scan::is_link_tag(tag.ReparseTag),
         path,
@@ -624,17 +680,17 @@ const LONGEST: usize = 259;
 /// `X:\$Recycle.Bin\`, the longest account number, and `\$RXXXXXX`: what stands in the bin before the ending of a name.
 const IN_THE_BIN: usize = 80;
 
-/// Counts what lies in a folder now: (files, bytes, bytes in whole clusters). Links are not followed. Anything unreadable is an error,
+/// Counts what lies in a folder now: (files, bytes, bytes in whole clusters, the last change of one of them). Links are not followed. Anything unreadable is an error,
 /// and so is what the shell could not keep: for a path too long, here or in the bin, it asks "delete for good?", and the answer it is
 /// given is yes.
-fn measure(folder: &Path, cluster: u64) -> Result<(u64, u64, u64), No> {
+fn measure(folder: &Path, cluster: u64) -> Result<(u64, u64, u64, u32), No> {
     use std::os::windows::fs::MetadataExt;
     let long = |p: &Path| p.as_os_str().encode_wide().count();
     let base = literal(folder);
     // (the ending is kept in the bin)
     let bin = IN_THE_BIN + folder.extension().map_or(0, |e| e.encode_wide().count() + 1);
     let (from, here) = (long(&base), long(folder).max(bin));
-    let (mut files, mut size, mut room) = (0u64, 0u64, 0u64);
+    let (mut files, mut size, mut room, mut newest) = (0u64, 0u64, 0u64, 0u32);
     let mut open = vec![base];
     while let Some(d) = open.pop() {
         for e in std::fs::read_dir(&d).map_err(|_| No::Unreadable)? {
@@ -657,36 +713,62 @@ fn measure(folder: &Path, cluster: u64) -> Result<(u64, u64, u64), No> {
                 files += 1;
                 size = size.saturating_add(m.len());
                 room = room.saturating_add(m.len().checked_next_multiple_of(cluster).unwrap_or(u64::MAX));
+                newest = newest.max(rustytree_scan::unix(m.last_write_time() as i64));
             }
         }
     }
-    Ok((files, size, room))
+    Ok((files, size, room, newest))
+}
+
+/// What lies in a folder now, as the scan counts it: also where the bin could not take it.
+fn inside(folder: &Path) -> std::io::Result<(u64, u64, u32)> {
+    use std::os::windows::fs::MetadataExt;
+    let (mut files, mut size, mut newest) = (0u64, 0u64, 0u32);
+    let mut open = vec![literal(folder)];
+    while let Some(d) = open.pop() {
+        for e in std::fs::read_dir(&d)? {
+            let e = e?;
+            let m = e.metadata()?;
+            if m.is_dir() {
+                open.push(e.path());
+            } else {
+                (files, size, newest) = (files + 1, size.saturating_add(m.len()), newest.max(rustytree_scan::unix(m.last_write_time() as i64)));
+            }
+        }
+    }
+    Ok((files, size, newest))
 }
 
 /// [`measure`] for whatever it is.
-fn count(seen: &Seen) -> Result<(u64, u64, u64), No> {
+fn count(seen: &Seen) -> Result<(u64, u64, u64, u32), No> {
     let (mut per, mut bytes) = (0, 0);
     let root = wide(seen.path.ancestors().last().unwrap_or(&seen.path));
     let ok = unsafe { GetDiskFreeSpaceW(root.as_ptr(), &mut per, &mut bytes, null_mut(), null_mut()) } != 0;
     let cluster = if ok { (per as u64 * bytes as u64).max(1) } else { 4096 };
     match (seen.dir, seen.link) {
         // (a folder that is a link goes alone, what it points at stays)
-        (true, true) => Ok((0, 0, 0)),
+        (true, true) => Ok((0, 0, 0, 0)),
         (true, false) => measure(&seen.path, cluster),
-        _ => Ok((1, seen.size, seen.size.checked_next_multiple_of(cluster).unwrap_or(u64::MAX))),
+        _ => Ok((1, seen.size, seen.size.checked_next_multiple_of(cluster).unwrap_or(u64::MAX), seen.written)),
     }
 }
 
-/// Whether the entry the scan saw at `p` can go to the Recycle Bin now. Reads only. Not on the interface thread.
+/// Whether this very entry can go to the Recycle Bin now, whatever is in it by now. Reads only. Not on the interface thread.
 pub fn check(p: &Path, known: Option<FileId>, dir: bool) -> Result<Checked, No> {
-    check_by(p, known, dir, &mut None)
+    check_by(&Asked { path: p.into(), id: known, dir, was: None }, &mut None)
+}
+
+/// The same for an entry of the scan, which has to be as the scan saw it.
+pub fn check_asked(a: &Asked) -> Result<Checked, No> {
+    check_by(a, &mut None)
 }
 
 /// What a drive's bin takes, and the limits of the user's own folders: asked for once in a question about many files. (Before each move
 /// it is read anew.)
 type Bins = Option<(String, Bin, Vec<Own>)>;
 
-fn check_by(p: &Path, known: Option<FileId>, dir: bool, bins: &mut Bins) -> Result<Checked, No> {
+fn check_by(asked: &Asked, bins: &mut Bins) -> Result<Checked, No> {
+    let (p, known, dir) = (asked.path.as_path(), asked.id, asked.dir);
     if odd_name(p) {
         return Err(No::Name);
     }
@@ -736,30 +818,34 @@ fn check_by(p: &Path, known: Option<FileId>, dir: bool, bins: &mut Bins) -> Resu
     if seen.attrs & IN_THE_CLOUD != 0 {
         return Err(No::Cloud);
     }
-    let (files, size, room) = count(&seen)?;
+    let (files, size, room, newest) = count(&seen)?;
+    // (somebody saved it again, or put something into the folder: what was decided was about something else)
+    if !seen.names && asked.was.is_some_and(|w| !w.is(files, size, newest)) {
+        return Err(No::Changed);
+    }
     bin.takes(room)?;
     own_takes(own, &seen.path, room)?;
-    Ok(Checked { path: seen.path, id: seen.id, dir, size, files, room })
+    Ok(Checked { path: seen.path, id: seen.id, dir, size, files, room, newest })
 }
 
-/// [`check`] for each of several entries (`true`: a folder), and whether the bin has room for all of them together: else the last ones would push
+/// [`check_asked`] for each of several entries, and whether the bin has room for all of them together: else the last ones would push
 /// out the first. All or none: with the first that cannot go, its place in the list and why.
-pub fn check_all(files: &[(PathBuf, Option<FileId>, bool)]) -> Result<Vec<Checked>, (usize, No)> {
+pub fn check_all(files: &[Asked]) -> Result<Vec<Checked>, (usize, No)> {
     let mut bins = None;
-    let list = files.iter().enumerate().map(|(i, (p, id, dir))| check_by(p, *id, *dir, &mut bins).map_err(|no| (i, no))).collect::<Result<Vec<_>, _>>()?;
+    let list = files.iter().enumerate().map(|(i, a)| check_by(a, &mut bins).map_err(|no| (i, no))).collect::<Result<Vec<_>, _>>()?;
     if let Some((_, bin, own)) = &bins {
         all_take(bin, own, &list.iter().map(|c| (c.path.as_path(), c.room)).collect::<Vec<_>>()).map_err(|no| (0, no))?;
     }
     Ok(list)
 }
 
-/// Whether this very entry still lies there, not empty: a file with this size, a folder with something in it. Without an id nobody knows.
-pub fn is_there(p: &Path, id: Option<FileId>, size: Option<u64>) -> bool {
-    let Some(seen) = see(p).ok().filter(|s| Some(s.id) == id && !s.link && s.dir == size.is_none()) else { return false };
-    match size {
-        Some(size) => seen.size == size && size > 0,
-        None => std::fs::read_dir(literal(&seen.path)).is_ok_and(|mut d| d.next().is_some_and(|e| e.is_ok())),
+/// Whether this very entry still lies there as the scan saw it, not empty. Without an id nobody knows.
+pub fn is_there(a: &Asked) -> bool {
+    let Some(seen) = see(&a.path).ok().filter(|s| Some(s.id) == a.id && !s.link && s.dir == a.dir) else { return false };
+    if !seen.dir {
+        return seen.size > 0 && (seen.names || a.was.is_none_or(|w| w.is(1, seen.size, seen.written)));
     }
+    inside(&seen.path).is_ok_and(|(files, size, newest)| size > 0 && a.was.is_none_or(|w| w.is(files, size, newest)))
 }
 
 /// Moves it to the Recycle Bin when it is still what the question showed. Not on the interface thread.
@@ -842,7 +928,7 @@ impl Heard {
 fn look_after(asked: &Checked) -> After {
     match see(&asked.path) {
         Ok(s) if s.id == asked.id => match count(&s) {
-            Ok(c) if c == (asked.files, asked.size, asked.room) => After::Whole,
+            Ok(c) if c == (asked.files, asked.size, asked.room, asked.newest) => After::Whole,
             _ => After::Touched,
         },
         Ok(_) | Err(No::Changed) => After::Gone,
@@ -1217,6 +1303,47 @@ mod tests {
         assert!(d.exists() && f.exists() && aside.exists());
     }
 
+    /// Whoever decides by the list decides about what the scan saw.
+    #[test]
+    fn what_was_saved_again_since_the_scan_is_noticed() {
+        let t = Temp::new("since");
+        let (f, d, l) = (t.file("a_v02.mov", "second"), t.0.join("a_v03"), t.file("linked.txt", "one"));
+        fs::create_dir_all(d.join("sub")).unwrap();
+        fs::write(d.join("1.exr"), "first").unwrap();
+        fs::write(d.join(r"sub\2.exr"), "other").unwrap();
+        fs::hard_link(&l, t.0.join("linked too.txt")).unwrap();
+        let tree = rustytree_scan::Scan::start(&t.0, rustytree_scan::Options::default()).wait().unwrap().0;
+        let of = |p: &Path| Asked::of(&tree, tree.find(p).unwrap());
+        let (file, folder, linked) = (of(&f), of(&d), of(&l));
+        assert_eq!((file.was.unwrap().files, folder.was.unwrap().files, folder.was.unwrap().size), (1, 2, Some(10)));
+        // (where the bin takes nothing the question ends earlier: then only what stays is looked at)
+        let bin = !matches!(check_asked(&file), Err(no) if no_bin_here(&no));
+        let goes = |a: &Asked| if bin { check_asked(a).map(|_| ()) } else { Ok(()) };
+        assert_eq!([goes(&file), goes(&folder), goes(&linked)], [Ok(()), Ok(()), Ok(())]);
+        assert!(is_there(&file) && is_there(&folder) && is_there(&linked));
+        // one more in the folder, older than the others
+        let more = d.join("3.exr");
+        fs::write(&more, "more").unwrap();
+        fs::File::options().write(true).open(&more).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000)).unwrap();
+        assert!(!is_there(&folder));
+        fs::remove_file(&more).unwrap();
+        assert!(is_there(&folder));
+        // of the same size, but written later
+        let later = |p: &Path| fs::File::options().write(true).open(p).unwrap().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60)).unwrap();
+        later(&f);
+        later(&d.join(r"sub\2.exr"));
+        assert!(!is_there(&file) && !is_there(&folder));
+        if bin {
+            assert_eq!([check_asked(&file).map(|_| ()), check_asked(&folder).map(|_| ())], [Err(No::Changed), Err(No::Changed)]);
+            // (its id is the same)
+            assert!(check(&f, file.id, false).is_ok());
+        }
+        fs::remove_dir_all(&d).unwrap();
+        fs::create_dir(&d).unwrap();
+        let empty = Asked { id: see(&d).ok().map(|s| s.id), was: None, ..folder };
+        assert!(!is_there(&empty), "an empty folder is no version");
+    }
+
     /// The case of the report: a file larger than the bin. It is sparse, takes no room, and never reaches Windows' engine.
     #[test]
     fn a_file_larger_than_the_bin_stays() {
@@ -1303,7 +1430,7 @@ mod tests {
         let (dot, device, fine) = (made("dot", r"sub\foo."), made("device", r"sub\nul"), made("fine", r"sub\x.txt"));
         assert_eq!(measure(&deep, 4096), Err(No::LongPath));
         assert_eq!((measure(&dot, 4096), measure(&device, 4096)), (Err(No::Name), Err(No::Name)));
-        assert_eq!(measure(&fine, 4096), Ok((1, 1, 4096)));
+        assert!(matches!(measure(&fine, 4096), Ok((1, 1, 4096, t)) if t > 0));
         // 185 more after a folder of 3 letters are within 259 there, not behind the bin's 80; the ending of the folder's name counts too
         let edge = |name: &str, n: usize| {
             let p = Path::new(r"C:\").join(name);
@@ -1471,7 +1598,7 @@ mod tests {
         fs::create_dir_all(f.parent().unwrap()).unwrap();
         fs::write(&f, "made by RustyTree's tests").unwrap();
         let s = see(&d).unwrap();
-        let c = Checked { path: s.path, id: s.id, dir: true, size: 25, files: 1, room: 4096 };
+        let c = Checked { path: s.path, id: s.id, dir: true, size: 25, files: 1, room: 4096, newest: 0 };
         let (h, code) = engine(&c, HOW);
         eprintln!("too long inside: {h:?} {code:#x}, folder there {}, file there {}", d.exists(), f.exists());
         // (never gone without being in the bin)

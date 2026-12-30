@@ -7,9 +7,10 @@ use std::hash::{Hash, Hasher};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use rustytree_scan::versions::{self, Contents, Group, Warning};
-use rustytree_scan::{FileId, NodeId, State, Totals, Tree};
+use rustytree_scan::{NodeId, State, Totals, Tree};
 
 use crate::lang::say;
 use crate::recycle;
@@ -231,11 +232,11 @@ impl Noted {
     }
 }
 
-/// A version on its way to the bin, and what of its group stays: that has to be there still when it goes.
+/// A version on its way to the bin, and what of its group stays, version by version: that has to be there still when it goes.
 pub struct Going {
     pub ids: Vec<NodeId>,
     pub is_dir: bool,
-    pub stay: Vec<(PathBuf, Option<FileId>, Option<u64>)>,
+    pub stay: Arc<Vec<Vec<NodeId>>>,
 }
 
 #[derive(Default)]
@@ -746,13 +747,10 @@ impl Older {
     }
 
     /// The marked versions, of all groups or `only` of this one.
-    pub fn to_move(&self, tree: &Tree, only: Option<usize>) -> Vec<Going> {
-        let (mut out, totals) = (Vec::new(), tree.totals());
+    pub fn to_move(&self, only: Option<usize>) -> Vec<Going> {
+        let mut out = Vec::new();
         for (f, of) in self.marked_in_groups(only) {
-            let stay: Vec<_> = f.group.versions.iter().enumerate().filter(|(i, _)| !of.contains(i)).filter_map(|(_, v)| {
-                let n = *v.ids.first()?;
-                Some((tree.path(n), tree.file_id(n), (!v.is_dir).then(|| tree.total(n, &totals).size)))
-            }).collect();
+            let stay = Arc::new(f.group.versions.iter().enumerate().filter(|(i, _)| !of.contains(i)).map(|(_, v)| v.ids.clone()).collect::<Vec<_>>());
             out.extend(of.iter().map(|&v| Going { ids: f.group.versions[v].ids.clone(), is_dir: f.group.versions[v].is_dir, stay: stay.clone() }));
         }
         out
