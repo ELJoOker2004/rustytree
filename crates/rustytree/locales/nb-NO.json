@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Forhåndsvisningen bruker en kopi av rustyfiles som ble lastet ned for den. Lukk RustyTree og slett denne mappen for å fjerne den:",
  "Remove from the list": "Fjern fra listen",
  "Drag things here to collect them for the Recycle Bin": "Dra elementer hit for å samle dem til Papirkurven",
- "Collect for the Recycle Bin": "Samle til Papirkurven"
+ "Collect for the Recycle Bin": "Samle til Papirkurven",
+ "{version} has files with numbers of their own: {items}": "{version} har filer med egne numre: {items}"
 }

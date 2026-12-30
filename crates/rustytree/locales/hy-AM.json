@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Նախադիտումն օգտագործում է rustyfiles-ի պատճեն, որը ներբեռնվել է դրա համար։ Այն հեռացնելու համար փակեք RustyTree-ն և ջնջեք այս պանակը՝",
  "Remove from the list": "Հեռացնել ցուցակից",
  "Drag things here to collect them for the Recycle Bin": "Քաշեք տարրերն այստեղ՝ Աղբամանի համար հավաքելու համար",
- "Collect for the Recycle Bin": "Հավաքել Աղբամանի համար"
+ "Collect for the Recycle Bin": "Հավաքել Աղբամանի համար",
+ "{version} has files with numbers of their own: {items}": "{version}-ն ունի սեփական համարներով ֆայլեր՝ {items}"
 }

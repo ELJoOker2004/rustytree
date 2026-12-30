@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Het voorbeeld gebruikt een kopie van rustyfiles die ervoor is gedownload. Sluit RustyTree en verwijder deze map om die te verwijderen:",
  "Remove from the list": "Uit de lijst verwijderen",
  "Drag things here to collect them for the Recycle Bin": "Sleep items hierheen om ze te verzamelen voor de Prullenbak",
- "Collect for the Recycle Bin": "Verzamelen voor de Prullenbak"
+ "Collect for the Recycle Bin": "Verzamelen voor de Prullenbak",
+ "{version} has files with numbers of their own: {items}": "{version} heeft bestanden met eigen nummers: {items}"
 }

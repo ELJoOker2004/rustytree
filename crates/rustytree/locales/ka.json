@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "გადახედვა იყენებს rustyfiles-ის ასლს, რომელიც მისთვის ჩამოიტვირთა. მის წასაშლელად დახურეთ RustyTree და წაშალეთ ეს საქაღალდე:",
  "Remove from the list": "სიიდან წაშლა",
  "Drag things here to collect them for the Recycle Bin": "გადმოიტანეთ ელემენტები აქ ურნისთვის შესაგროვებლად",
- "Collect for the Recycle Bin": "შეგროვება ურნისთვის"
+ "Collect for the Recycle Bin": "შეგროვება ურნისთვის",
+ "{version} has files with numbers of their own: {items}": "{version} შეიცავს საკუთარი ნომრების მქონე ფაილებს: {items}"
 }

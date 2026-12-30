@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Previzualizarea folosește o copie rustyfiles descărcată pentru ea. Pentru a o elimina, închideți RustyTree și ștergeți acest folder:",
  "Remove from the list": "Scoate din listă",
  "Drag things here to collect them for the Recycle Bin": "Trageți elemente aici pentru a le aduna pentru Coșul de reciclare",
- "Collect for the Recycle Bin": "Adună pentru Coșul de reciclare"
+ "Collect for the Recycle Bin": "Adună pentru Coșul de reciclare",
+ "{version} has files with numbers of their own: {items}": "{version} are fișiere cu numere proprii: {items}"
 }

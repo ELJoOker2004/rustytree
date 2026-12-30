@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Phần xem trước dùng một bản sao rustyfiles đã được tải về cho nó. Để gỡ bỏ, hãy đóng RustyTree và xóa thư mục này:",
  "Remove from the list": "Gỡ khỏi danh sách",
  "Drag things here to collect them for the Recycle Bin": "Kéo các mục vào đây để gom lại cho Thùng rác",
- "Collect for the Recycle Bin": "Gom lại cho Thùng rác"
+ "Collect for the Recycle Bin": "Gom lại cho Thùng rác",
+ "{version} has files with numbers of their own: {items}": "{version} có các tệp mang số riêng: {items}"
 }

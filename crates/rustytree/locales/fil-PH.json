@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Gumagamit ang preview ng kopya ng rustyfiles na na-download para dito. Para alisin ito, isara ang RustyTree at burahin ang folder na ito:",
  "Remove from the list": "Alisin sa listahan",
  "Drag things here to collect them for the Recycle Bin": "I-drag dito ang mga item para tipunin ang mga ito para sa Recycle Bin",
- "Collect for the Recycle Bin": "Tipunin para sa Recycle Bin"
+ "Collect for the Recycle Bin": "Tipunin para sa Recycle Bin",
+ "{version} has files with numbers of their own: {items}": "May mga file ang {version} na may sariling numero: {items}"
 }

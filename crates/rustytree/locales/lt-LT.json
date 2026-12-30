@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Peržiūra naudoja jai atsisiųstą rustyfiles kopiją. Norėdami ją pašalinti, uždarykite RustyTree ir ištrinkite šį aplanką:",
  "Remove from the list": "Pašalinti iš sąrašo",
  "Drag things here to collect them for the Recycle Bin": "Vilkite elementus čia, kad surinktumėte juos Šiukšlinei",
- "Collect for the Recycle Bin": "Surinkti Šiukšlinei"
+ "Collect for the Recycle Bin": "Surinkti Šiukšlinei",
+ "{version} has files with numbers of their own: {items}": "{version} turi failų su savais numeriais: {items}"
 }

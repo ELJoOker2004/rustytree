@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "ការមើលជាមុនប្រើច្បាប់ចម្លង rustyfiles ដែលបានទាញយកសម្រាប់វា។ ដើម្បីលុបវា សូមបិទ RustyTree ហើយលុបថតនេះ៖",
  "Remove from the list": "ដកចេញពីបញ្ជី",
  "Drag things here to collect them for the Recycle Bin": "អូសធាតុមកទីនេះ ដើម្បីប្រមូលសម្រាប់ធុងសំរាម",
- "Collect for the Recycle Bin": "ប្រមូលសម្រាប់ធុងសំរាម"
+ "Collect for the Recycle Bin": "ប្រមូលសម្រាប់ធុងសំរាម",
+ "{version} has files with numbers of their own: {items}": "{version} មានឯកសារដែលមានលេខផ្ទាល់ខ្លួន៖ {items}"
 }

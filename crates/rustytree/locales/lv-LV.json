@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Priekšskatījums izmanto tam lejupielādētu rustyfiles kopiju. Lai to noņemtu, aizveriet RustyTree un izdzēsiet šo mapi:",
  "Remove from the list": "Noņemt no saraksta",
  "Drag things here to collect them for the Recycle Bin": "Velciet vienumus šurp, lai savāktu tos Atkritnei",
- "Collect for the Recycle Bin": "Savākt Atkritnei"
+ "Collect for the Recycle Bin": "Savākt Atkritnei",
+ "{version} has files with numbers of their own: {items}": "{version} ir faili ar saviem numuriem: {items}"
 }

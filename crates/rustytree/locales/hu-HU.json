@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Az előnézet a rustyfiles egy erre a célra letöltött példányát használja. Az eltávolításához zárja be a RustyTree-t, és törölje ezt a mappát:",
  "Remove from the list": "Eltávolítás a listából",
  "Drag things here to collect them for the Recycle Bin": "Húzza ide az elemeket, hogy összegyűjtse őket a Lomtár számára",
- "Collect for the Recycle Bin": "Összegyűjtés a Lomtár számára"
+ "Collect for the Recycle Bin": "Összegyűjtés a Lomtár számára",
+ "{version} has files with numbers of their own: {items}": "A(z) {version} saját számozású fájlokat tartalmaz: {items}"
 }

@@ -729,7 +729,7 @@ pub fn short(w: &Warning) -> &'static str {
         Warning::SameTime => say("same time"),
         Warning::Unread { .. } => say("not all read"),
         // (says nothing against a group: `Warning::blocks`)
-        Warning::Missing { .. } => "",
+        Warning::Missing { .. } | Warning::OwnNumbers { .. } => "",
     }
 }
 
@@ -749,6 +749,7 @@ pub fn words(w: &Warning) -> String {
         }
         Warning::OtherNames { of } => say("The names in {version} are not those of the other versions").replace("{version}", of),
         Warning::Holds { of, others } => say("{version} also holds {items}").replace("{version}", of).replace("{items}", &others.join(", ")),
+        Warning::OwnNumbers { of, others } => say("{version} has files with numbers of their own: {items}").replace("{version}", of).replace("{items}", &others.join(", ")),
         Warning::Twice { a, b } => say("{version} and {other} are the same number").replace("{version}", a).replace("{other}", b),
         Warning::Unfinished { newest, of, files, size, missing, before, before_files, before_size } => {
             // (by what gives it away)

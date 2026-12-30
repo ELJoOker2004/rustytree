@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Pratonton menggunakan salinan rustyfiles yang dimuat turun untuknya. Untuk mengalih keluarnya, tutup RustyTree dan padam folder ini:",
  "Remove from the list": "Alih keluar daripada senarai",
  "Drag things here to collect them for the Recycle Bin": "Seret item ke sini untuk mengumpulkannya bagi Tong Kitar Semula",
- "Collect for the Recycle Bin": "Kumpul untuk Tong Kitar Semula"
+ "Collect for the Recycle Bin": "Kumpul untuk Tong Kitar Semula",
+ "{version} has files with numbers of their own: {items}": "{version} mempunyai fail dengan nombor sendiri: {items}"
 }

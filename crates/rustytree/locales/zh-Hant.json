@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "預覽使用為其下載的 rustyfiles 複本。若要移除,請關閉 RustyTree 並刪除此資料夾:",
  "Remove from the list": "從清單移除",
  "Drag things here to collect them for the Recycle Bin": "將項目拖曳到此處,收集起來準備放入資源回收筒",
- "Collect for the Recycle Bin": "收集到資源回收筒清單"
+ "Collect for the Recycle Bin": "收集到資源回收筒清單",
+ "{version} has files with numbers of their own: {items}": "{version} 中有帶自己編號的檔案：{items}"
 }

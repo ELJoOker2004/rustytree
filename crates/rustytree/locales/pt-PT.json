@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "A pré-visualização usa uma cópia do rustyfiles transferida para ela. Para a remover, feche o RustyTree e elimine esta pasta:",
  "Remove from the list": "Remover da lista",
  "Drag things here to collect them for the Recycle Bin": "Arraste itens para aqui para os reunir para a Reciclagem",
- "Collect for the Recycle Bin": "Reunir para a Reciclagem"
+ "Collect for the Recycle Bin": "Reunir para a Reciclagem",
+ "{version} has files with numbers of their own: {items}": "{version} tem ficheiros com números próprios: {items}"
 }

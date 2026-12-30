@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "การแสดงตัวอย่างใช้สำเนา rustyfiles ที่ดาวน์โหลดมาเพื่อการนี้ หากต้องการลบ ให้ปิด RustyTree แล้วลบโฟลเดอร์นี้:",
  "Remove from the list": "นำออกจากรายการ",
  "Drag things here to collect them for the Recycle Bin": "ลากรายการมาที่นี่เพื่อรวบรวมไว้สำหรับถังรีไซเคิล",
- "Collect for the Recycle Bin": "รวบรวมไว้สำหรับถังรีไซเคิล"
+ "Collect for the Recycle Bin": "รวบรวมไว้สำหรับถังรีไซเคิล",
+ "{version} has files with numbers of their own: {items}": "{version} มีไฟล์ที่มีหมายเลขของตัวเอง: {items}"
 }

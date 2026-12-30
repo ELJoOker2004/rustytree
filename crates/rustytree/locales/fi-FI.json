@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Esikatselu käyttää sitä varten ladattua rustyfilesin kopiota. Poista se sulkemalla RustyTree ja poistamalla tämä kansio:",
  "Remove from the list": "Poista luettelosta",
  "Drag things here to collect them for the Recycle Bin": "Vedä kohteita tähän kerätäksesi ne Roskakoria varten",
- "Collect for the Recycle Bin": "Kerää Roskakoria varten"
+ "Collect for the Recycle Bin": "Kerää Roskakoria varten",
+ "{version} has files with numbers of their own: {items}": "{version} sisältää tiedostoja, joilla on omat numerot: {items}"
 }

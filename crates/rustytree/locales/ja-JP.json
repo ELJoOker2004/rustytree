@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "プレビューは、そのためにダウンロードした rustyfiles のコピーを使います。削除するには、RustyTree を閉じてこのフォルダーを削除してください:",
  "Remove from the list": "一覧から削除",
  "Drag things here to collect them for the Recycle Bin": "ここに項目をドラッグして、ごみ箱に入れるものを集めます",
- "Collect for the Recycle Bin": "ごみ箱に入れるものとして集める"
+ "Collect for the Recycle Bin": "ごみ箱に入れるものとして集める",
+ "{version} has files with numbers of their own: {items}": "{version} には独自の番号を持つファイルがあります: {items}"
 }

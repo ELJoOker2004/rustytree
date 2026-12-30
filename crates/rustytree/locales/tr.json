@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Önizleme, kendisi için indirilmiş bir rustyfiles kopyasını kullanır. Kaldırmak için RustyTree'yi kapatın ve bu klasörü silin:",
  "Remove from the list": "Listeden çıkar",
  "Drag things here to collect them for the Recycle Bin": "Geri Dönüşüm Kutusu için toplamak üzere öğeleri buraya sürükleyin",
- "Collect for the Recycle Bin": "Geri Dönüşüm Kutusu için topla"
+ "Collect for the Recycle Bin": "Geri Dönüşüm Kutusu için topla",
+ "{version} has files with numbers of their own: {items}": "{version} içinde kendi numarası olan dosyalar var: {items}"
 }

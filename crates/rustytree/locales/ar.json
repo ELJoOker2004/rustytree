@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "تستخدم المعاينة نسخة من rustyfiles تم تنزيلها من أجلها. لإزالتها، أغلق RustyTree واحذف هذا المجلد:",
  "Remove from the list": "إزالة من القائمة",
  "Drag things here to collect them for the Recycle Bin": "اسحب العناصر إلى هنا لجمعها لسلة المحذوفات",
- "Collect for the Recycle Bin": "جمع لسلة المحذوفات"
+ "Collect for the Recycle Bin": "جمع لسلة المحذوفات",
+ "{version} has files with numbers of their own: {items}": "يحتوي {version} على ملفات لها أرقامها الخاصة: {items}"
 }

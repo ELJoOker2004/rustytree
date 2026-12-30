@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Перегляд використовує копію rustyfiles, завантажену для нього. Щоб вилучити її, закрийте RustyTree і видаліть цю папку:",
  "Remove from the list": "Вилучити зі списку",
  "Drag things here to collect them for the Recycle Bin": "Перетягніть сюди елементи, щоб зібрати їх для Кошика",
- "Collect for the Recycle Bin": "Зібрати для Кошика"
+ "Collect for the Recycle Bin": "Зібрати для Кошика",
+ "{version} has files with numbers of their own: {items}": "{version} має файли з власними номерами: {items}"
 }

@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "La previsualització utilitza una còpia de rustyfiles que s'ha baixat per a això. Per suprimir-la, tanqueu RustyTree i elimineu aquesta carpeta:",
  "Remove from the list": "Elimina de la llista",
  "Drag things here to collect them for the Recycle Bin": "Arrossegueu elements aquí per recollir-los per a la Paperera de reciclatge",
- "Collect for the Recycle Bin": "Recull per a la Paperera de reciclatge"
+ "Collect for the Recycle Bin": "Recull per a la Paperera de reciclatge",
+ "{version} has files with numbers of their own: {items}": "{version} té fitxers amb números propis: {items}"
 }

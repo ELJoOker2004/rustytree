@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Pratinjau memakai salinan rustyfiles yang diunduh untuknya. Untuk menghapusnya, tutup RustyTree dan hapus folder ini:",
  "Remove from the list": "Hapus dari daftar",
  "Drag things here to collect them for the Recycle Bin": "Seret item ke sini untuk mengumpulkannya bagi Keranjang Sampah",
- "Collect for the Recycle Bin": "Kumpulkan untuk Keranjang Sampah"
+ "Collect for the Recycle Bin": "Kumpulkan untuk Keranjang Sampah",
+ "{version} has files with numbers of their own: {items}": "{version} memiliki file dengan nomor sendiri: {items}"
 }

@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "پیش‌نمایش از نسخه‌ای از rustyfiles استفاده می‌کند که برای آن دانلود شده است. برای حذف آن، RustyTree را ببندید و این پوشه را پاک کنید:",
  "Remove from the list": "حذف از فهرست",
  "Drag things here to collect them for the Recycle Bin": "موارد را به اینجا بکشید تا برای سطل بازیافت جمع شوند",
- "Collect for the Recycle Bin": "جمع‌آوری برای سطل بازیافت"
+ "Collect for the Recycle Bin": "جمع‌آوری برای سطل بازیافت",
+ "{version} has files with numbers of their own: {items}": "{version} فایل‌هایی با شمارهٔ خودشان دارد: {items}"
 }

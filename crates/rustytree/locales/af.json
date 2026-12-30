@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Die voorskou gebruik 'n kopie van rustyfiles wat daarvoor afgelaai is. Om dit te verwyder, maak RustyTree toe en vee hierdie vouer uit:",
  "Remove from the list": "Verwyder uit die lys",
  "Drag things here to collect them for the Recycle Bin": "Sleep dinge hierheen om hulle vir die Herwinningsdrom te versamel",
- "Collect for the Recycle Bin": "Versamel vir die Herwinningsdrom"
+ "Collect for the Recycle Bin": "Versamel vir die Herwinningsdrom",
+ "{version} has files with numbers of their own: {items}": "{version} het lêers met hul eie nommers: {items}"
 }

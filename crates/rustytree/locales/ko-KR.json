@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "미리 보기는 이를 위해 내려받은 rustyfiles 사본을 사용합니다. 제거하려면 RustyTree를 닫고 이 폴더를 삭제하세요:",
  "Remove from the list": "목록에서 제거",
  "Drag things here to collect them for the Recycle Bin": "휴지통으로 보낼 항목을 여기로 끌어 모으세요",
- "Collect for the Recycle Bin": "휴지통으로 보낼 항목으로 모으기"
+ "Collect for the Recycle Bin": "휴지통으로 보낼 항목으로 모으기",
+ "{version} has files with numbers of their own: {items}": "{version}에 자체 번호가 있는 파일이 있습니다: {items}"
 }

@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "预览使用为其下载的 rustyfiles 副本。要移除它,请关闭 RustyTree 并删除此文件夹:",
  "Remove from the list": "从列表中移除",
  "Drag things here to collect them for the Recycle Bin": "将项目拖到此处,收集起来准备放入回收站",
- "Collect for the Recycle Bin": "收集到回收站清单"
+ "Collect for the Recycle Bin": "收集到回收站清单",
+ "{version} has files with numbers of their own: {items}": "{version} 中有带自己编号的文件：{items}"
 }

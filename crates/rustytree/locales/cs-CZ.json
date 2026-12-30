@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Náhled používá kopii rustyfiles, která pro něj byla stažena. Chcete-li ji odebrat, zavřete RustyTree a odstraňte tuto složku:",
  "Remove from the list": "Odebrat ze seznamu",
  "Drag things here to collect them for the Recycle Bin": "Přetáhněte sem položky a shromážděte je pro Koš",
- "Collect for the Recycle Bin": "Shromáždit pro Koš"
+ "Collect for the Recycle Bin": "Shromáždit pro Koš",
+ "{version} has files with numbers of their own: {items}": "{version} má soubory s vlastními čísly: {items}"
 }

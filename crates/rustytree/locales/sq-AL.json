@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "Pamja paraprake përdor një kopje të rustyfiles që u shkarkua për të. Për ta hequr, mbyllni RustyTree dhe fshini këtë dosje:",
  "Remove from the list": "Hiqe nga lista",
  "Drag things here to collect them for the Recycle Bin": "Tërhiqni elemente këtu për t'i mbledhur për Koshin",
- "Collect for the Recycle Bin": "Mblidh për Koshin"
+ "Collect for the Recycle Bin": "Mblidh për Koshin",
+ "{version} has files with numbers of their own: {items}": "{version} ka skedarë me numra të vetët: {items}"
 }

@@ -240,5 +240,6 @@
  "The preview uses a copy of rustyfiles that was downloaded for it. To remove it, close RustyTree and delete this folder:": "முன்னோட்டம் அதற்காகப் பதிவிறக்கப்பட்ட rustyfiles நகலைப் பயன்படுத்துகிறது. அதை அகற்ற, RustyTree-ஐ மூடி இந்தக் கோப்புறையை நீக்கவும்:",
  "Remove from the list": "பட்டியலிலிருந்து அகற்று",
  "Drag things here to collect them for the Recycle Bin": "மறுசுழற்சி தொட்டிக்காகச் சேகரிக்க உருப்படிகளை இங்கே இழுக்கவும்",
- "Collect for the Recycle Bin": "மறுசுழற்சி தொட்டிக்காகச் சேகரி"
+ "Collect for the Recycle Bin": "மறுசுழற்சி தொட்டிக்காகச் சேகரி",
+ "{version} has files with numbers of their own: {items}": "{version} இல் சொந்த எண்கள் கொண்ட கோப்புகள் உள்ளன: {items}"
 }
