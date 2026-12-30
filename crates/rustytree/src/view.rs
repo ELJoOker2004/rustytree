@@ -3448,7 +3448,7 @@ impl View {
                 .child(self.button("all-none", None, say("Show everything"), true).border_1().border_color(l.border).on_click(cx.listener(|v, _, window, cx| v.show_everything(window, cx)))),
             Tab::Map => v_flex().flex_1().min_h_0().child(self.map(window, cx)).when(!self.is_bare(), |d| d.child(self.legend())),
             Tab::Largest => self.largest(cx),
-            Tab::Types => self.types(),
+            Tab::Types => self.types(cx),
             Tab::Copies => self.copies_tab(window, cx),
             Tab::Older => self.older_versions(window, cx),
         };
@@ -3772,13 +3772,21 @@ impl View {
         v_flex().flex_1().min_h_0().child(head).child(div().relative().flex_1().min_h_0().py(px(4.)).child(list).child(Scrollbar::list("list-bar", &self.list, ScrollbarMode::Scrolling)))
     }
 
-    fn types(&self) -> Div {
+    /// What takes the room, by type. A line pressed asks the filter for its files, and pressed again no more.
+    fn types(&self, cx: &Context<Self>) -> Div {
         let l = &self.look;
         let whole = self.model.shown.size.max(1);
         let most = self.model.types.first().map_or(1, |t| t.1.size).max(1);
-        let line = |name: AnyElement, s: &rustytree_scan::stats::Sum, c: Hsla, sub: bool| {
+        let line = |name: AnyElement, s: &rustytree_scan::stats::Sum, c: Hsla, sub: bool, word: Option<String>| {
             let ink = if sub { l.ink2 } else { l.ink };
-            h_flex().h(self.px(if sub { 24. } else { ROW })).px(px(16.)).gap(px(10.)).text_color(ink)
+            let on = word.as_ref().is_some_and(|w| ready::is_on(&self.wanted, w));
+            let id = SharedString::from(word.clone().unwrap_or_else(|| format!("type {sub} {}", s.size)));
+            h_flex().id(id).h(self.px(if sub { 24. } else { ROW })).mx(px(6.)).px(px(10.)).gap(px(10.)).rounded(px(5.)).text_color(ink)
+                .when(on, |d| d.bg(l.selection))
+                .when_some(word, |d, w| d.when(!on, |d| d.hover(|s| s.bg(l.hover))).on_click(cx.listener(move |v, _, window, cx| {
+                    let text = ready::only(&v.wanted, &w);
+                    v.write_filter(text, window, cx);
+                })))
                 .child(div().size(px(10.)).flex_shrink_0().rounded(px(3.)).when(!sub, |d| d.bg(c))).child(div().w(self.px(150.)).flex_shrink_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(name))
                 .child(self.bar(s.size as f32 / most as f32, if sub { c.opacity(0.55) } else { c }))
                 .child(div().w(self.px(76.)).text_right().whitespace_nowrap().child(text::size(s.size)))
@@ -3788,8 +3796,8 @@ impl View {
         v_flex().flex_1().min_h_0().child(div().id("types").size_full().overflow_y_scroll().child(v_flex().py(px(4.)).children(self.model.types.iter().flat_map(|(k, sum, ext)| {
             let c = self.settings.color(*k);
             let subs = ext.iter().take(5).map(move |(e, s)| (e.clone(), *s));
-            let mut rows = vec![line(kind_name(*k).into_any_element(), sum, c, false)];
-            rows.extend(subs.map(|(e, s)| line(if e.is_empty() { say("no extension").to_string() } else { format!(".{e}") }.into_any_element(), &s, c, true)));
+            let mut rows = vec![line(kind_name(*k).into_any_element(), sum, c, false, ready::of_kind(*k).map(String::from))];
+            rows.extend(subs.map(|(e, s)| line(if e.is_empty() { say("no extension").to_string() } else { format!(".{e}") }.into_any_element(), &s, c, true, ready::of_ending(&e))));
             rows
         }))))
     }

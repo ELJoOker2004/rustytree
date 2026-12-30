@@ -89,7 +89,7 @@ pub fn is_seen(name: &[u8]) -> bool {
 
 const IMAGE: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "bmp", "webp", "tif", "tiff", "ico", "heic", "heif", "hif", "avif", "svg", "psd", "psb", "pdd", "raw",
-    "cr2", "cr3", "nef", "arw", "dng", "jfif", "exr", "jxl", "jxr", "wdp",
+    "cr2", "cr3", "nef", "arw", "dng", "jfif", "exr", "jxl", "jxr", "wdp", "hdr", "tga", "dds",
 ];
 const VIDEO: &[&str] = &[
     "mp4", "mov", "mkv", "avi", "wmv", "webm", "m4v", "mpg", "mpeg", "flv", "mxf", "braw", "r3d", "m2ts", "mts", "3gp", "prproj", "aep",
@@ -100,14 +100,15 @@ const AUDIO: &[&str] = &[
 ];
 const ARCHIVE: &[&str] = &[
     "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab", "iso", "img", "vhd", "vhdx",
+    "vmdk", "vdi", "qcow2", "wim", "esd", "pak", "whl", "jar", "apk",
 ];
 const PROGRAM: &[&str] = &[
-    "exe", "msi", "appx", "msix", "dll", "sys", "lnk", "url", "com", "scr",
+    "exe", "msi", "appx", "msix", "dll", "sys", "lnk", "url", "com", "scr", "msp", "ocx", "pyd", "node", "so",
 ];
 const CODE: &[&str] = &[
     "rs", "c", "h", "cpp", "hpp", "cs", "js", "jsx", "ts", "tsx", "py", "go", "java", "kt", "swift", "rb", "php", "html", "htm", "css",
     "scss", "json", "toml", "yaml", "yml", "xml", "sh", "ps1", "bat", "cmd", "lua", "sql", "vue", "svelte", "dart", "zig", "mjs", "cjs",
-    "ini", "cfg", "lock",
+    "ini", "cfg", "lock", "pyc", "db", "sqlite", "rlib", "rmeta", "o", "obj", "lib", "pdb", "map",
 ];
 const TEXT: &[&str] = &[
     "txt", "md", "log", "nfo", "srt", "vtt",
@@ -117,12 +118,32 @@ const SHEET: &[&str] = &[
 ];
 const PAPERS: &[&str] = &[
     "doc", "docx", "odt", "rtf", "udf", "pages", "ppt", "pptx", "key", "odp", "xls", "xlsx", "csv", "ods", "numbers", "pdf", "txt", "md",
-    "log", "nfo", "srt", "vtt",
+    "log", "nfo", "srt", "vtt", "epub",
 ];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A click on "Pictures" in the list of types asks for `kind:image`: all that the list counted there has to be found by it.
+    #[test]
+    fn the_words_of_a_search_find_all_that_the_groups_count() {
+        let groups = include_str!("kind.rs").split("fn extension").next().unwrap();
+        let all: Vec<&str> = groups.split('"').skip(1).step_by(2).collect();
+        assert!(all.len() > 150);
+        for e in all {
+            let words: &[&str] = match Kind::of(format!("a.{e}").as_bytes()) {
+                Kind::Media => &["video", "music"],
+                Kind::Image => &["image"],
+                Kind::Archive => &["archive"],
+                Kind::Document => &["document"],
+                Kind::Code => &["code"],
+                Kind::Program => &["program"],
+                Kind::Other => panic!("{e}"),
+            };
+            assert!(words.iter().any(|w| named(w).contains(&e)), "{e}");
+        }
+    }
 
     #[test]
     fn a_name_has_one_group() {
