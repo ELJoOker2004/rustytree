@@ -27,6 +27,7 @@ use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_DWORD, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW};
 use windows_sys::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_LocalAppDataLow, FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_Public, FOLDERID_RoamingAppData, FOLDERID_UserProfiles, FOLDERID_Windows, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW, SHGetKnownFolderPath, SHQUERYRBINFO, SHQueryRecycleBinW};
 
+use crate::ask::{Row, Said, Tone};
 use crate::lang::say;
 use crate::text;
 
@@ -119,19 +120,15 @@ pub enum No {
 }
 
 impl No {
-    pub fn words(&self) -> String {
+    /// The message for it. `of`: what was asked about. When only all of them together are too much, no single one is named: `less` says
+    /// what to do then, with `{more}` for how much it is too much.
+    pub fn said(&self, of: Option<Row>, less: &str) -> Said {
+        let tone = if matches!(self, No::Failed(_) | No::Unsure | No::Partly | No::ForGood | No::Other) { Tone::Error } else { Tone::Warning };
+        // (not where it is not known)
+        let title = if matches!(self, No::Unsure | No::Partly) { say("Recycle Bin") } else { say("Nothing was deleted.") };
         match self {
-            No::Off | No::Unsure | No::Partly => self.why(),
-            _ => format!("{}\n{}", self.why(), say("Nothing was deleted.")),
-        }
-    }
-
-    /// The same for `name`, one of several that were asked about. When only all of them together are too much, no single one is named:
-    /// `less` says what to do then, with `{more}` for how much it is too much.
-    pub fn words_for(&self, name: &str, less: &str) -> String {
-        match self {
-            No::Together { size, room } => format!("{}\n{}", format!("{} {}", self.why(), less.replace("{more}", &text::size(size.saturating_sub(*room)))).trim(), say("Nothing was deleted.")),
-            _ => format!("{name}\n{}", self.words()),
+            No::Together { size, room } => Said::new(tone, title, format!("{} {}", self.why(), less.replace("{more}", &text::size(size.saturating_sub(*room)))).trim()),
+            _ => Said::new(tone, title, self.why()).about(of),
         }
     }
 
@@ -1392,9 +1389,11 @@ mod tests {
         assert_eq!(all_take(&bin, &own, &[(b, 61 * GB), (a, GB), (b, 61 * GB)]), Err(No::Together { size: 122 * GB, room: 95 * GB }));
         // no name, how much too much, and no mark goes
         let no = No::Together { size: 196 * GB, room: 190 * GB };
-        assert_eq!(no.words_for("Footage", "Unmark at least {more}."), "Together 196 GB, the Recycle Bin takes 190 GB. Unmark at least 6.0 GB.\nNothing was deleted.");
+        let row = || Some(Row { icon: rf_ui::IconName::File, name: "a.txt".into(), note: "".into(), under: "".into() });
+        let said = no.said(row(), "Unmark at least {more}.");
+        assert_eq!((said.title.as_str(), said.text.as_str(), said.rows.len()), ("Nothing was deleted", "Together 196 GB, the Recycle Bin takes 190 GB. Unmark at least 6.0 GB.", 0));
         assert!(!no.is_its_own() && !No::BinFull { size: 2, room: 1 }.is_its_own() && No::Changed.is_its_own());
-        assert!(No::Changed.words_for("a.txt", "").starts_with("a.txt\n"));
+        assert_eq!(No::Changed.said(row(), "").rows[0].name, "a.txt");
     }
 
     #[test]
@@ -1411,7 +1410,9 @@ mod tests {
         let of = |c: u32| reason(c as i32);
         assert!(of(0x8027_0028).contains("program") && of(0x8027_00FF).contains("0x802700FF") && !of(0x8007_0070).starts_with("error"));
         for (no, sure) in [(No::Failed(-5), true), (No::ForGood, true), (No::Other, true), (No::Partly, false), (No::Unsure, false)] {
-            assert_eq!(no.words().contains("Nothing was deleted"), sure, "{no:?}");
+            let said = no.said(None, "");
+            assert_eq!((said.title.contains("Nothing was deleted"), said.tone), (sure, Tone::Error), "{no:?}");
+            assert!(!said.text.is_empty());
         }
     }
 

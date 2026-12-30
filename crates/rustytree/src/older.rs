@@ -239,6 +239,8 @@ pub struct Going {
     pub ids: Vec<NodeId>,
     pub is_dir: bool,
     pub stay: Arc<Vec<Vec<NodeId>>>,
+    /// What does not fit in its group, for the question too.
+    pub doubt: String,
 }
 
 #[derive(Default)]
@@ -759,20 +761,21 @@ impl Older {
                 around.as_ref().map_or_else(|| name.clone(), |a| format!("{a}\\{name}"))
             };
             let stay = Arc::new(f.group.versions.iter().enumerate().filter(|(i, _)| !of.contains(i)).map(|(_, v)| v.ids.clone()).collect::<Vec<_>>());
-            out.extend(of.iter().map(|&v| Going { name: name(v), ids: f.group.versions[v].ids.clone(), is_dir: f.group.versions[v].is_dir, stay: stay.clone() }));
+            let doubt = doubts(f);
+            out.extend(of.iter().map(|&v| Going { name: name(v), ids: f.group.versions[v].ids.clone(), is_dir: f.group.versions[v].is_dir, stay: stay.clone(), doubt: doubt.clone() }));
         }
         out
-    }
-
-    /// What does not fit in the groups with a mark, for the question before the bin.
-    pub fn doubts(&self, only: Option<usize>) -> Vec<String> {
-        self.marked_in_groups(only).flat_map(|(f, _)| f.group.warnings.iter().filter(|w| w.blocks()).map(|w| format!("{}: {}", f.group.title, words(w)))).collect()
     }
 
     /// For the map, where whatever is marked stands out.
     fn on_map(&self) -> Option<HashSet<NodeId>> {
         self.has_marks().then(|| self.marked_ones().flat_map(|(f, of)| of.into_iter().flat_map(|v| f.group.versions[v].ids.iter().copied())).collect())
     }
+}
+
+/// What does not fit in a group, all of it in one line.
+fn doubts(f: &Found) -> String {
+    f.group.warnings.iter().filter(|w| w.blocks()).map(words).collect::<Vec<_>>().join(" · ")
 }
 
 /// What a group is called: its title without the place of the number (`film_v#.mp4`: `film.mp4`). `None` when nothing is left, as for
@@ -930,9 +933,10 @@ mod tests {
         assert_eq!(o.sums(2).to_mark, None, "no button that does nothing");
         assert_eq!((marks(&o), o.marked()), (vec![3, 9], (2, 2, 20)));
         // by hand it can be marked, and then the question says what is wrong
-        assert!(o.doubts(None).is_empty());
+        let said = |o: &Older| o.marked_in_groups(None).map(|(f, _)| doubts(f)).filter(|d| !d.is_empty()).collect::<Vec<_>>();
+        assert!(said(&o).is_empty());
         assert!(o.set(1, 2, true));
-        assert_eq!((marks(&o), o.doubts(None)), (vec![3, 6, 9], vec!["a_v#.mp4: v3 and v03 are the same number".to_string()]));
+        assert_eq!((marks(&o), said(&o)), (vec![3, 6, 9], vec!["v3 and v03 are the same number".to_string()]));
         o.clear();
         assert!(!o.has_marks());
     }

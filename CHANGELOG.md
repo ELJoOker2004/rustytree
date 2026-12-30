@@ -9,7 +9,8 @@ Changed
 - A file with a number of its own in a version's folder (`notes_V01.txt` in `film_V30`) is no reason to check a group any more, so "Mark the older ones" marks such a group too. Unfolded, the group says which numbers those are. Files that are another version of the same thing are still a reason.
 - Something very small that is lit on the map has a second, larger frame around it.
 - A click on a line in "File types" shows only the files of that type, and a second click shows all again.
-- The question about older versions names what goes, up to six of them.
+- The questions and messages look like those of rustyfiles: a small symbol by the title, what goes as a list with its sizes, and the button that does it before "Cancel". A long list scrolls. They fade in and out, unless animations are off.
+- The question about older versions, copies, numbered files or what was collected lists all that goes, and why a version is one to check.
 - The button that moves what is marked is always in the same place, and grey while nothing is marked.
 - In a low window "Clean up" leaves out the map and keeps the list, and nothing can be marked at once while no line of the list can be read. The tree always shows the size.
 - The buttons of the duplicates say that they only mark: "Mark all but the newest". An empty folder says that it is empty.

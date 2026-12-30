@@ -12,8 +12,8 @@ use rustytree_scan::map::{Rect, Tile, What};
 /// How long the way takes.
 const TIME: Duration = Duration::from_millis(220);
 
-/// For trials: `RUSTYTREE_SLOW` makes the way that many times longer, so that each step of it can be looked at.
-fn slow() -> f32 {
+/// For trials: `RUSTYTREE_SLOW` makes the way, and how questions come and go, that many times longer, so that each step of it can be looked at.
+pub fn slow() -> f32 {
     static SLOW: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *SLOW.get_or_init(|| std::env::var("RUSTYTREE_SLOW").ok().and_then(|v| v.parse().ok()).filter(|v| (1. ..=100.).contains(v)).unwrap_or(1.))
 }

@@ -50,6 +50,11 @@ impl Look {
     }
 }
 
+/// A panel's ground when the look's card lets something through.
+pub fn opaque(l: &Look) -> Hsla {
+    Look::plain(l.dark).card.blend(l.card)
+}
+
 #[cfg(test)]
 pub fn hex(c: Hsla) -> String {
     let c = gpui::Rgba::from(c);

@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Div, DragMoveEvent, Entity, FocusHandle, FontWeight, Hsla, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, NavigationDirection, Pixels,
+use gpui::{AnimationExt, AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Div, DragMoveEvent, Entity, FocusHandle, FontWeight, Hsla, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, NavigationDirection, Pixels,
     Point, ScrollHandle, ScrollStrategy, SharedString, Stateful, StyleRefinement, UniformListScrollHandle, Window, WindowBackgroundAppearance, canvas, div, px, relative, uniform_list};
 use rf_ui::input::{Input, InputEvent, InputState};
 use rf_ui::scrollbar::{Scrollbar, ScrollbarMode};
@@ -22,12 +22,13 @@ use rustytree_scan::watch::Watch;
 use rustytree_scan::{Filter, Kind, Method, NodeId, Options, Outcome, Scan, State, Tree};
 
 use crate::age::Age;
+use crate::ask::{self, Card, List, Said, Tone};
 use crate::basket::{self, Basket};
 use crate::copies::{self, Copies, Line, Moving};
 use crate::fetch::{self, Bad, Fetch};
 use crate::flow::{Drawn, Flow};
 use crate::lang::{self, LANGS, say};
-use crate::look::{self, Look};
+use crate::look::{self, Look, opaque};
 use crate::model::{self, Ask, Model, Row, Tab};
 use crate::older::{self, Older, Ticked};
 use crate::paint::{self, Map, Marked};
@@ -124,12 +125,12 @@ enum Over {
     DeleteNumbered(Rc<Going>),
     /// A folder that is not moved: the filter hides so many files in it, of that size.
     Hidden(NodeId, u64, u64),
-    /// Whether the marked copies go to the bin, all or those of one group: how many, and what that frees.
-    DeleteCopies(u64, u64, Option<usize>),
+    /// Whether the marked copies go to the bin, all or those of one group: how many, and what that frees, and which.
+    DeleteCopies(u64, u64, Option<usize>, Rc<Vec<NodeId>>),
     /// It is being looked at whether the bin takes the marked older versions, and then whether they go.
     CheckOlder,
     DeleteOlder(Rc<GoingOlder>),
-    Problem(SharedString),
+    Problem(Said),
     /// Whether the preview is fetched, because no rustyfiles is here.
     GetPreview,
     /// What was collected for the bin, with a way to take it out again.
@@ -166,6 +167,7 @@ struct Going {
     name: String,
     folder: PathBuf,
     files: Vec<(NodeId, Checked)>,
+    rows: Arc<Vec<ask::Row>>,
     size: u64,
     /// So many more of them the filter hides; they stay.
     hidden: u64,
@@ -173,7 +175,7 @@ struct Going {
 
 /// What was collected and a question is about: exactly this goes.
 struct GoingBasket {
-    names: Vec<String>,
+    rows: Arc<Vec<ask::Row>>,
     files: Vec<(NodeId, Checked)>,
 }
 
@@ -182,10 +184,8 @@ struct GoingOlder {
     files: Vec<(NodeId, Checked)>,
     /// For each of them, the versions beside it that stay.
     stay: Vec<copies::Stays>,
-    /// Of the versions, each once.
-    names: Vec<String>,
-    /// What does not fit in their groups.
-    doubts: Vec<String>,
+    /// The versions, each once: those of groups where something does not fit first.
+    rows: Arc<Vec<ask::Row>>,
 }
 
 fn away_words() -> &'static str {
@@ -365,6 +365,13 @@ struct Sweep {
 /// A folder on the map, and which small files of it alone.
 type Place = (NodeId, Option<(Loose, u32)>);
 
+/// A question that is shown: how it looks, which one it is, and how far its rows are scrolled.
+struct Shown {
+    card: Card,
+    of: std::mem::Discriminant<Over>,
+    scroll: UniformListScrollHandle,
+}
+
 pub struct View {
     /// This window has administrator rights, for reading the file table. It only shows things: what it deleted, opened or saved would be
     /// done with those rights, and maybe for another account.
@@ -480,6 +487,9 @@ pub struct View {
     /// Pixels of the screen for each one here: 1.25 at 125%.
     scale: f32,
     over: Option<Over>,
+    /// The question in it as it was last drawn, and one that was answered and still fades.
+    shown: Option<Shown>,
+    leaving: Option<(Shown, std::time::Instant)>,
     picking: Option<Kind>,
     /// The settings as they were when the slider was taken that is held now: written, and one step to take back, when it is let go.
     sliding: Option<Settings>,
@@ -645,6 +655,8 @@ impl View {
             area: Bounds::default(),
             scale: window.scale_factor(),
             over: None,
+            shown: None,
+            leaving: None,
             picking: None,
             sliding: None,
             put_back: false,
@@ -831,7 +843,7 @@ impl View {
             let _ = this.update(cx, |v, cx| {
                 v.menu = now;
                 if let Err(e) = r {
-                    v.over = Some(Over::Problem(format!("{}\n{e}", say("Error")).into()));
+                    v.over = Some(Over::Problem(Said::new(Tone::Error, say("Error"), e.to_string())));
                 }
                 cx.notify();
             });
@@ -907,8 +919,8 @@ impl View {
                 match r {
                     Ok(()) => {}
                     Err(recycle::Full::Other(now)) => v.over = Some(Over::EmptyBin(root, now, true)),
-                    Err(recycle::Full::Admin) => v.over = Some(Over::Problem(No::Admin.why().into())),
-                    Err(recycle::Full::Failed(code)) => v.over = Some(Over::Problem(format!("{}\n{}", say("Recycle Bin"), recycle::reason(code)).into())),
+                    Err(recycle::Full::Admin) => v.over = Some(Over::Problem(No::Admin.said(None, ""))),
+                    Err(recycle::Full::Failed(code)) => v.over = Some(Over::Problem(Said::new(Tone::Error, say("Recycle Bin"), recycle::reason(code)))),
                 }
                 // (with the free space, which is what it was emptied for)
                 v.read_drives(cx);
@@ -1537,7 +1549,7 @@ impl View {
             None
         };
         match no {
-            Some(why) => self.over = Some(Over::Problem(why.into())),
+            Some(why) => self.over = Some(Over::Problem(Said::new(Tone::Info, say("Preview (Space)"), why))),
             None => self.preview.space(path),
         }
         cx.notify();
@@ -1569,13 +1581,13 @@ impl View {
                 let problem = match r {
                     Ok(()) => None,
                     Err(Bad::Stopped) => return cx.notify(),
-                    Err(Bad::NoServer) => Some(format!("{}: {}", say("Error"), say("couldn't connect to the server"))),
+                    Err(Bad::NoServer) => Some(say("couldn't connect to the server").to_string()),
                     Err(Bad::Damaged(what)) => Some(say("The archive is damaged or only partly downloaded; try downloading it again. (Detail: {what})").replace("{what}", &what)),
-                    Err(Bad::Other(e)) => Some(format!("{}: {e}", say("Error"))),
+                    Err(Bad::Other(e)) => Some(e),
                 };
                 // (not over a question that came up meanwhile)
                 match problem {
-                    Some(p) => v.over = Some(Over::Problem(p.into())),
+                    Some(p) => v.over = Some(Over::Problem(Said::new(Tone::Error, say("Error"), p))),
                     None if v.over.is_none() && v.preview.shown().is_none() => v.look_inside(false, cx),
                     None => {}
                 }
@@ -1691,7 +1703,7 @@ impl View {
                 let asked = self.preview.just_opened();
                 self.preview.end();
                 if self.over.is_none() && asked {
-                    self.over = Some(Over::Problem(away_words().into()));
+                    self.over = Some(Over::Problem(Said::new(Tone::Info, say("Preview (Space)"), away_words())));
                 }
             }
         }
@@ -1856,7 +1868,7 @@ impl View {
             let _ = this.update(cx, |v, cx| match r {
                 Ok(()) => cx.quit(),
                 Err(e) => {
-                    v.over = Some(Over::Problem(format!("{}: {e}", say("Error")).into()));
+                    v.over = Some(Over::Problem(Said::new(Tone::Error, say("Error"), e.to_string())));
                     cx.notify();
                 }
             });
@@ -1883,7 +1895,7 @@ impl View {
                 if v.age.takes_answer(asked) && matches!(v.over, Some(Over::Check(m, true)) if m == n) {
                     v.over = Some(match r {
                         Ok(c) => Over::Delete(n, Rc::new(c), false),
-                        Err(no) => Over::Problem(no.words().into()),
+                        Err(no) => v.refused(n, &no, ""),
                     });
                     cx.notify();
                 }
@@ -1901,15 +1913,15 @@ impl View {
                 let files: Vec<_> = p.files.iter().map(|&f| Asked::of(&t, f)).collect();
                 let folder = files[0].path.parent().map(PathBuf::from).unwrap_or_default();
                 match recycle::check_all(&files) {
-                    Ok(c) => Ok(Going { size: c.iter().map(|c| c.size).sum(), files: p.files.iter().copied().zip(c).collect(), name: p.name, folder, hidden: p.hidden }),
-                    Err((i, no)) => Err((t.name(p.files[i]).replace(char::is_control, " "), no)),
+                    Ok(c) => Ok(Going { rows: Arc::new(p.files.iter().zip(&c).map(|(&f, c)| ask::Row { note: text::size(c.size).into(), under: "".into(), ..plain_row(&t, f) }).collect()), size: c.iter().map(|c| c.size).sum(), files: p.files.iter().copied().zip(c).collect(), name: p.name, folder, hidden: p.hidden }),
+                    Err((i, no)) => Err((p.files[i], no)),
                 }
             }).await;
             let _ = this.update(cx, |v, cx| {
                 if v.age.takes_answer(asked) && matches!(v.over, Some(Over::Check(m, false)) if m == n) {
                     v.over = Some(match r {
                         Ok(g) => Over::DeleteNumbered(Rc::new(g)),
-                        Err((name, no)) => Over::Problem(no.words_for(&name, "").into()),
+                        Err((n, no)) => v.refused(n, &no, ""),
                     });
                     cx.notify();
                 }
@@ -1971,7 +1983,7 @@ impl View {
         let Some(t) = self.tree.clone() else { return };
         let name = self.name_of(n, alone);
         if let Some(why) = self.why_not_collect(n) {
-            self.over = Some(Over::Problem(format!("{name}\n{why}").into()));
+            self.over = Some(Over::Problem(Said::new(Tone::Warning, say("Collect for the Recycle Bin"), why).about([self.row_of(&t, n)])));
         } else {
             let files = match self.model.pile(n, alone) {
                 Some(p) => p.files.iter().map(|&f| (f, t.total(f, &self.model.totals).size)).collect(),
@@ -2009,20 +2021,31 @@ impl View {
             return cx.notify();
         }
         self.over = Some(Over::CheckBasket);
-        let (nodes, names, asked) = (self.basket.entries().collect::<Vec<_>>(), self.basket.items.iter().map(|i| i.name.clone()).collect(), self.age.now());
+        let (nodes, asked) = (self.basket.entries().collect::<Vec<_>>(), self.age.now());
+        let items: Vec<(String, usize)> = self.basket.items.iter().map(|i| (i.name.clone(), i.files.len())).collect();
         cx.spawn(async move |this, cx| {
             let r = cx.background_spawn(async move {
                 let files: Vec<_> = nodes.iter().map(|&n| Asked::of(&t, n)).collect();
                 match recycle::check_all(&files) {
-                    Ok(c) => Ok(GoingBasket { names, files: nodes.into_iter().zip(c).collect() }),
-                    Err((i, no)) => Err((t.name(nodes[i]).replace(char::is_control, " "), no)),
+                    Ok(c) => {
+                        let files: Vec<_> = nodes.into_iter().zip(c).collect();
+                        let mut from = 0;
+                        let rows = items.into_iter().map(|(name, n)| {
+                            let of = &files[from..from + n];
+                            from += n;
+                            let first = plain_row(&t, of[0].0);
+                            ask::Row { icon: if n > 1 { I::Files } else { first.icon }, name: name.into(), note: text::size(of.iter().map(|f| f.1.size).sum()).into(), under: first.under }
+                        }).collect();
+                        Ok(GoingBasket { rows: Arc::new(rows), files })
+                    }
+                    Err((i, no)) => Err((nodes[i], no)),
                 }
             }).await;
             let _ = this.update(cx, |v, cx| {
                 if v.age.takes_answer(asked) && matches!(v.over, Some(Over::CheckBasket)) {
                     v.over = Some(match r {
                         Ok(g) => Over::DeleteBasket(Rc::new(g)),
-                        Err((name, no)) => Over::Problem(no.words_for(&name, say("Take out at least {more}.")).into()),
+                        Err((n, no)) => v.refused(n, &no, say("Take out at least {more}.")),
                     });
                     cx.notify();
                 }
@@ -2179,9 +2202,9 @@ impl View {
         (self.deleting, self.copies.moving) = (false, None);
         self.read_bins(cx);
         if !r.left.is_empty() {
-            let some: Vec<_> = r.left.iter().take(4).map(|(n, no)| format!("{}\n{}", t.name(*n).replace(char::is_control, " "), no.why())).collect();
             let head = say("Moved: {n}. Not moved: {m}.").replace("{n}", &text::count(r.gone.len() as u64)).replace("{m}", &text::count(r.left.len() as u64));
-            self.over = Some(Over::Problem(format!("{head}\n\n{}{}", some.join("\n\n"), if r.left.len() > 4 { "\n\n…" } else { "" }).into()));
+            let rows: Vec<_> = r.left.iter().map(|(n, no)| ask::Row { under: no.why().into(), ..plain_row(t, *n) }).collect();
+            self.over = Some(Over::Problem(Said::of_each(Tone::Warning, &head, rows)));
         }
     }
 
@@ -2229,7 +2252,7 @@ impl View {
                 match r {
                     None | Some(Ok(())) => {}
                     Some(Err(No::Grown(now))) if v.number == number => v.over = Some(Over::Delete(n, Rc::new(*now), true)),
-                    Some(Err(no)) => v.over = Some(Over::Problem(no.words().into())),
+                    Some(Err(no)) => v.over = Some(Over::Problem(no.said(Some(v.row_of(&t, n)), ""))),
                 }
                 v.ask(cx);
                 cx.notify();
@@ -2868,11 +2891,10 @@ impl View {
             }
         }
         self.over = Some(Over::CheckOlder);
-        let (doubts, asked) = (self.older.doubts(only), self.age.now());
+        let asked = self.age.now();
         cx.spawn(async move |this, cx| {
             let r = cx.background_spawn(async move {
                 let (mut ids, mut files, mut stay) = (Vec::new(), Vec::new(), Vec::new());
-                let names = going.iter().map(|g| g.name.replace(char::is_control, " ")).collect();
                 // (the versions of one group stand together, and the same ones stay for all of them)
                 for of in going.chunk_by(|a, b| Arc::ptr_eq(&a.stay, &b.stay)) {
                     let left: Vec<_> = of[0].stay.iter().map(|v| Arc::new(v.iter().map(|&n| Asked::of(&t, n)).collect::<Vec<_>>())).collect();
@@ -2886,20 +2908,30 @@ impl View {
                     }
                 }
                 match recycle::check_all(&files) {
-                    Ok(c) => Ok(GoingOlder { files: ids.into_iter().zip(c).collect(), stay, names, doubts }),
-                    Err((i, no)) => Err((ids[i], files[i].path.display().to_string(), no)),
+                    Ok(c) => {
+                        let mut from = 0;
+                        let mut rows: Vec<_> = going.iter().map(|g| {
+                            let size = c[from..from + g.ids.len()].iter().map(|c| c.size).sum();
+                            from += g.ids.len();
+                            let icon = if g.ids.len() > 1 { I::Files } else { plain_row(&t, g.ids[0]).icon };
+                            ask::Row { icon, name: g.name.replace(char::is_control, " ").into(), note: text::size(size).into(), under: g.doubt.replace(char::is_control, " ").into() }
+                        }).collect();
+                        rows.sort_by_key(|r| r.under.is_empty());
+                        Ok(GoingOlder { files: ids.into_iter().zip(c).collect(), stay, rows: Arc::new(rows) })
+                    }
+                    Err((i, no)) => Err((ids[i], no)),
                 }
             }).await;
             let _ = this.update(cx, |v, cx| {
                 if v.age.takes_answer(asked) && matches!(v.over, Some(Over::CheckOlder)) {
                     v.over = Some(match r {
                         Ok(g) => Over::DeleteOlder(Rc::new(g)),
-                        Err((n, path, no)) => {
+                        Err((n, no)) => {
                             // (the others can go without it; a full bin is none of its own fault, and neither is what all come to)
                             if no.is_its_own() {
                                 v.older.unmark(n);
                             }
-                            Over::Problem(no.words_for(&path, say("Unmark at least {more}.")).into())
+                            v.refused(n, &no, say("Unmark at least {more}."))
                         }
                     });
                     cx.notify();
@@ -2922,7 +2954,13 @@ impl View {
     fn ask_delete_copies(&mut self, only: Option<usize>, cx: &mut Context<Self>) {
         let (n, frees) = self.copies.marked_for(only);
         if n > 0 && self.may_delete() {
-            self.over = Some(Over::DeleteCopies(n, frees, only));
+            // (in the list's order, and those of one group by their place in the scan)
+            let nodes = self.copies.to_move(only).into_iter().flat_map(|(_, of)| {
+                let mut of: Vec<_> = of.into_iter().collect();
+                of.sort_unstable();
+                of
+            }).collect();
+            self.over = Some(Over::DeleteCopies(n, frees, only, Rc::new(nodes)));
             cx.notify();
         }
     }
@@ -3014,6 +3052,7 @@ impl View {
         if self.over.is_some() {
             match (k.key.as_str(), self.over.clone()) {
                 ("escape", _) => return self.close_over(cx),
+                (key, _) if !k.modifiers.modified() && self.scroll_question(key) => return cx.notify(),
                 // (not the Enter still held down from before it was asked)
                 ("enter", Some(over)) if over.enter_closes() && !e.is_held => return self.close_over(cx),
                 _ => return,
@@ -3084,7 +3123,10 @@ impl View {
             "delete" => match target(self.selected, self.at_head()) {
                 Some(n) if recycle::DELETING => match self.why_not(n) {
                     None => return self.ask_delete(n, self.alone, cx),
-                    Some(why) => self.over = Some(Over::Problem(why.into())),
+                    Some(why) => {
+                        let row = self.tree.as_ref().map(|t| self.row_of(t, n));
+                        self.over = Some(Over::Problem(Said::new(Tone::Warning, say("Nothing was deleted."), why).about(row)));
+                    }
                 },
                 _ => return,
             },
@@ -4821,30 +4863,185 @@ impl View {
             .child(v_flex().flex_1().min_w_0().child(say("Move to the Recycle Bin")).child(div().text_size(self.px(12.)).child(why)))
     }
 
-    fn question(&self, title: String, body: String, buttons: Vec<Stateful<Div>>) -> Div {
-        let l = &self.look;
-        self.panel().w(self.px(460.)).p(px(20.)).gap(px(10.)).child(div().text_size(self.px(16.)).font_weight(FontWeight::SEMIBOLD).child(title))
-            .child(div().text_color(l.ink2).child(body)).child(h_flex().pt(px(8.)).gap(px(8.)).flex_wrap().justify_end().children(buttons))
-    }
-
-    fn close(&self, id: &'static str, name: &'static str, cx: &Context<Self>) -> Stateful<Div> {
-        self.button(id, None, name, true).h(self.px(32.)).border_1().border_color(self.look.border).on_click(cx.listener(|v, _, _, cx| v.close_over(cx)))
-    }
-
-    /// "Cancel" under a question before the bin: what Enter presses, so it has the frame of the one that is chosen.
-    fn cancel(&self, id: &'static str, cx: &Context<Self>) -> Stateful<Div> {
-        self.close(id, say("Cancel"), cx).border_2().border_color(self.look.accent)
-    }
-
     /// Before the only good version of something goes alone, the question says what it is.
-    fn newest_words(&self, going: &[NodeId]) -> String {
-        self.older.newest_of(going).map_or_else(String::new, |n| format!("{}\n\n", say("This is the newest of {n} versions.").replace("{n}", &text::count(n as u64))))
+    fn newest_words(&self, going: &[NodeId]) -> Option<String> {
+        self.older.newest_of(going).map(|n| say("This is the newest of {n} versions.").replace("{n}", &text::count(n as u64)))
+    }
+
+    /// An entry as a row of a question, with its size as the window shows it.
+    fn row_of(&self, t: &Tree, n: NodeId) -> ask::Row {
+        ask::Row { note: text::size(self.seen_size(t, n, true)).into(), ..plain_row(t, n) }
+    }
+
+    /// Why the bin does not take `n`.
+    fn refused(&self, n: NodeId, no: &No, less: &str) -> Over {
+        Over::Problem(no.said(self.tree.as_ref().map(|t| self.row_of(t, n)), less))
+    }
+
+    /// How a question or a message looks; `None` for whatever else can lie over the window.
+    fn card(&self, over: &Over) -> Option<Card> {
+        let (cancel, move_it) = (say("Cancel"), Some((say("Move to the Recycle Bin"), false)));
+        let after = || vec![say("It can be put back from there. The space is free only once the bin is emptied.").to_string()];
+        let moving = |items: String| say("Move {items} to the Recycle Bin?").replace("{items}", &items);
+        let counted = |files: &[(NodeId, Checked)]| {
+            let (n, size) = files.iter().fold((0, 0), |a, (_, c)| (a.0 + if c.dir { c.files } else { 1 }, a.1 + c.size));
+            format!("{} · {}", text::files(n), text::size(size))
+        };
+        let changed = |again: bool| again.then(|| say("Changed since it was planned").to_string());
+        let warns = |c: &[String]| if c.is_empty() { Tone::Bin } else { Tone::Warning };
+        let card = match over {
+            Over::Check(n, alone) => {
+                let t = self.tree.as_ref()?;
+                let row = ask::Row { name: self.name_of(*n, *alone).into(), note: text::size(self.seen_size(t, *n, *alone)).into(), ..plain_row(t, *n) };
+                Card { list: Some(List::of(Arc::new(vec![row]))), ..Card::new(Tone::Bin, say("Checking the Recycle Bin…"), cancel) }
+            }
+            Over::CheckOlder | Over::CheckBasket => Card::new(Tone::Bin, say("Checking the Recycle Bin…"), cancel),
+            Over::Delete(n, c, again) => {
+                let caution: Vec<_> = self.newest_words(&[*n]).into_iter().chain(changed(*again)).collect();
+                // (as it lies there now, not as it was scanned)
+                let under = c.path.parent().map_or_else(String::new, |p| p.display().to_string());
+                let row = ask::Row { note: text::size(c.size).into(), under: under.into(), ..plain_row(self.tree.as_ref()?, *n) };
+                let sum = if c.dir { text::files(c.files) } else { String::new() };
+                Card { sum, list: Some(List::of(Arc::new(vec![row]))), after: after(), main: move_it, ..Card::new(warns(&caution), moving(text::items(1)), cancel) }.with_caution(caution)
+            }
+            Over::DeleteNumbered(g) => {
+                let caution: Vec<_> = self.newest_words(&g.files.iter().map(|f| f.0).collect::<Vec<_>>()).into_iter().collect();
+                let stay = (g.hidden > 0).then(|| say("The filter hides more of them ({items}): those stay.").replace("{items}", &text::files(g.hidden)));
+                let text = [g.folder.join(g.name.replace(char::is_control, " ")).display().to_string()].into_iter().chain(stay).collect();
+                let n = text::files(g.files.len() as u64);
+                Card { sum: format!("{n} · {}", text::size(g.size)), text, list: Some(List::of(g.rows.clone())), after: after(), main: move_it, ..Card::new(warns(&caution), moving(n), cancel) }.with_caution(caution)
+            }
+            Over::DeleteOlder(g) => {
+                let doubtful = g.rows.first().is_some_and(|r| !r.under.is_empty());
+                let sum = format!("{} · {}", text::versions(g.rows.len() as u64), counted(&g.files));
+                Card { sum, list: Some(List::of(g.rows.clone())), after: after(), main: move_it, ..Card::new(if doubtful { Tone::Warning } else { Tone::Bin }, say("Move the older versions to the Recycle Bin?"), cancel) }
+            }
+            Over::DeleteCopies(n, frees, _, nodes) => {
+                let what = say("{items} ({size}) will be moved to the Recycle Bin. One copy of each file stays where it is.").replace("{items}", &text::files(*n)).replace("{size}", &text::size(*frees));
+                let how = say("Right before each move it is checked that the file and a copy that stays are unchanged.");
+                let (t, model, nodes) = (self.tree.clone()?, self.model.clone(), nodes.clone());
+                let list = List::new(nodes.len(), true, move |i| ask::Row { note: text::size(t.total(nodes[i], &model.totals).size).into(), ..plain_row(&t, nodes[i]) });
+                Card { text: vec![what], list: Some(list), after: [vec![how.to_string()], after()].concat(), main: move_it, ..Card::new(Tone::Bin, say("Move the copies to the Recycle Bin?"), cancel) }
+            }
+            Over::DeleteBasket(g) => {
+                Card { sum: counted(&g.files), list: Some(List::of(g.rows.clone())), after: after(), main: move_it, ..Card::new(Tone::Bin, moving(text::items(g.rows.len() as u64)), cancel) }
+            }
+            Over::EmptyBin(root, h, again) => {
+                let held = |h: &recycle::Held| format!("{} · {}", text::items(h.items), text::size(h.size));
+                let row = |p: &Path, h: &recycle::Held| ask::Row { icon: I::HardDrive, name: p.to_string_lossy().trim_end_matches('\\').to_string().into(), note: held(h).into(), under: "".into() };
+                let list: Vec<_> = match root {
+                    Some(r) => vec![row(r, h)],
+                    None => self.bins.iter().map(|b| row(&b.0, &b.1)).collect(),
+                };
+                let sum = if list.len() == 1 { String::new() } else { held(h) };
+                let last = vec![say("Everything in the bin will be deleted permanently. This cannot be undone.").to_string()];
+                Card { sum, list: Some(List::of(Arc::new(list))), after: last, main: Some((say("Empty Recycle Bin"), true)), ..Card::new(Tone::Warning, say("Empty the Recycle Bin?"), cancel) }.with_caution(changed(*again).into_iter().collect())
+            }
+            Over::Hidden(n, files, size) => {
+                let name = self.tree.as_ref()?.name(*n).into_owned().replace(char::is_control, " ");
+                let what = say("“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.")
+                    .replace("{items}", &text::files(*files)).replace("{size}", &text::size(*size)).replace("{name}", &name);
+                Card { text: vec![what], main: Some((say("Show everything"), false)), ..Card::new(Tone::Warning, say("This folder holds more than you see"), cancel) }
+            }
+            Over::First => {
+                let how = say("A right click on a folder or a drive in Explorer then offers “{name}”. In Windows 11: Shift + right click.").replace("{name}", say("Scan with RustyTree"));
+                Card { text: vec![how, say("You can change this in the settings at any time.").into()], main: Some((say("Yes, turn it on"), false)), ..Card::new(Tone::Info, say("Add RustyTree to the menu of folders?"), say("Not now")) }
+            }
+            Over::GetPreview => {
+                let how = say("Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.").replace("{size}", &text::size(fetch::ABOUT));
+                let why = say("The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it.");
+                Card { text: vec![why.into(), how], main: Some((say("Download"), false)), ..Card::new(Tone::Info, say("Preview (Space)"), say("Not now")) }
+            }
+            Over::Problem(p) => {
+                let text = if p.text.is_empty() { Vec::new() } else { vec![p.text.clone()] };
+                Card { text, list: (!p.rows.is_empty()).then(|| List::of(p.rows.clone())), ..Card::new(p.tone, p.title.clone(), "OK") }
+            }
+            Over::Drives | Over::Settings | Over::Filters | Over::Menu { .. } | Over::Group { .. } | Over::Basket | Over::Bin | Over::News => return None,
+        };
+        Some(Card { enter_closes: over.enter_closes(), ..card })
+    }
+
+    /// The button that does what the question is about was pressed.
+    fn answer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.over.clone() {
+            Some(Over::Delete(n, c, _)) => self.delete(n, &c, cx),
+            Some(Over::DeleteNumbered(g)) => self.delete_numbered(&g, cx),
+            Some(Over::DeleteOlder(g)) => {
+                let stay = g.stay.clone();
+                self.send_off(g.files.clone(), move |list, m| copies::move_older(list, &stay, m), cx);
+            }
+            Some(Over::DeleteCopies(_, _, only, _)) => self.move_copies(only, cx),
+            Some(Over::DeleteBasket(g)) => self.send_off(g.files.clone(), copies::move_each, cx),
+            Some(Over::EmptyBin(root, h, _)) => self.empty_bin(root, h, cx),
+            Some(Over::Hidden(..)) => {
+                self.over = None;
+                self.show_everything(window, cx);
+            }
+            Some(Over::First) => {
+                self.close_over(cx);
+                self.do_menu(cx, |label| win::answer_menu(true, label));
+            }
+            Some(Over::GetPreview) => self.get_preview(cx),
+            _ => {}
+        }
+    }
+
+    /// Before each frame: what is asked now, and what was answered and only fades. That one is gone for everything but the eye.
+    fn follow_question(&mut self, window: &mut Window) {
+        let now = self.over.as_ref().and_then(|o| Some((std::mem::discriminant(o), self.card(o)?)));
+        if let Some((of, card)) = now {
+            let scroll = self.shown.take().filter(|s| s.of == of).map_or_else(UniformListScrollHandle::new, |s| s.scroll);
+            self.shown = Some(Shown { card, of, scroll });
+        } else if let Some(was) = self.shown.take() {
+            self.leaving = self.moves().then(|| (was, std::time::Instant::now()));
+        }
+        // (whatever comes next is there at once)
+        if self.over.is_some() || self.leaving.as_ref().is_some_and(|l| ask::seen(l.1.elapsed()).is_none()) {
+            self.leaving = None;
+        }
+        if self.leaving.is_some() {
+            window.request_animation_frame();
+        }
+    }
+
+    /// Whether anything moves here: not when it was turned off in this window or in Windows.
+    fn moves(&self) -> bool {
+        self.settings.motion && win::animates()
+    }
+
+    fn question(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let s = self.shown.as_ref()?;
+        let yes = cx.listener(|v, e: &ClickEvent, window, cx| {
+            // (the second click of a double one was meant for what lay here before)
+            if e.click_count() == 1 {
+                v.answer(window, cx);
+            }
+        });
+        let no = cx.listener(|v, _: &ClickEvent, _, cx| v.close_over(cx));
+        let card = ask::draw(&s.card, &s.scroll, &self.look, window.viewport_size(), Some((Box::new(yes), Box::new(no))));
+        Some(if self.moves() { card.with_animation("ask-in", ask::enter(), |d, t| d.opacity(t).mt(px(10. * (1. - t)))).into_any_element() } else { card.into_any_element() })
+    }
+
+    /// The picture of a question that was answered.
+    fn going_question(&self, window: &Window) -> Option<Div> {
+        let (s, since) = self.leaving.as_ref()?;
+        let card = ask::draw(&s.card, &s.scroll, &self.look, window.viewport_size(), None);
+        let whole = shaded(div().absolute().inset_0()).child(card);
+        Some(div().absolute().inset_0().opacity(ask::seen(since.elapsed())?).child(ask::Picture(whole.into_any_element())))
+    }
+
+    /// A key for the rows of a question.
+    fn scroll_question(&self, key: &str) -> bool {
+        let Some((s, by)) = self.shown.as_ref().and_then(|s| Some((s, s.card.list.as_ref()?.step(key)?))) else { return false };
+        let list = s.scroll.0.borrow().base_handle.clone();
+        let (at, most) = (list.offset(), f32::from(list.max_offset().y));
+        list.set_offset(gpui::point(at.x, px((f32::from(at.y) - by * self.look.text).clamp(-most, 0.))));
+        true
     }
 
     fn overlay(&self, window: &Window, cx: &Context<Self>) -> Option<Div> {
         let over = self.over.clone()?;
         let whole = div().absolute().inset_0().occlude().on_mouse_down(MouseButton::Left, cx.listener(|v, _, _, cx| v.close_over(cx)));
-        let shade = |d: Div| d.bg(gpui::hsla(0., 0., 0., 0.45)).flex().items_center().justify_center();
         // (a press on the panel is not one beside it)
         let held = |d: Div| d.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let below = px(rf_ui_bar() + 44. * self.look.text);
@@ -4865,138 +5062,11 @@ impl View {
                 let size = window.viewport_size();
                 whole.child(held(div().absolute().left(at.x.min(size.width - self.px(282.)).max(px(4.))).top(at.y.min(size.height - self.px(232.)).max(px(4.)))).child(self.group_menu(group, cx)))
             }
-            Over::Check(n, alone) => {
-                let name = self.model.path(self.tree.as_ref()?, n, alone).display().to_string();
-                shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), name, vec![self.cancel("c-no", cx)])))
-            }
-            Over::Delete(n, c, again) => {
-                let name = self.tree.as_ref()?.name(n).into_owned();
-                // (as it lies there now, not as it was scanned)
-                let what = format!("{}\n{}{}", c.path.display(), text::size(c.size), if c.dir { format!(" · {}", text::files(c.files)) } else { String::new() });
-                let after = say("It can be put back from there. The space is free only once the bin is emptied.");
-                let title = say("Move {items} to the Recycle Bin?").replace("{items}", &format!("“{name}”"));
-                shade(whole).child(held(div()).child(self.question(title, format!("{}{what}{}\n\n{after}", self.newest_words(&[n]), if again { format!("\n{}", say("Changed since it was planned")) } else { String::new() }), vec![
-                    self.cancel("d-no", cx),
-                    self.strong_button("d-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
-                        // (the second click of a double one was meant for what lay here before)
-                        if e.click_count() == 1 {
-                            v.delete(n, &c, cx);
-                        }
-                    })),
-                ])))
-            }
-            Over::DeleteNumbered(g) => {
-                let n = g.files.len() as u64;
-                let stay = if g.hidden > 0 { format!("\n{}", say("The filter hides more of them ({items}): those stay.").replace("{items}", &text::files(g.hidden))) } else { String::new() };
-                let what = format!("{}\n{}\n{} · {}{stay}", g.name.replace(char::is_control, " "), g.folder.display(), text::files(n), text::size(g.size));
-                let after = say("It can be put back from there. The space is free only once the bin is emptied.");
-                let title = say("Move {items} to the Recycle Bin?").replace("{items}", &text::files(n));
-                let newest = self.newest_words(&g.files.iter().map(|f| f.0).collect::<Vec<_>>());
-                shade(whole).child(held(div()).child(self.question(title, format!("{newest}{what}\n\n{after}"), vec![
-                    self.cancel("dn-no", cx),
-                    self.strong_button("dn-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
-                        if e.click_count() == 1 {
-                            v.delete_numbered(&g, cx);
-                        }
-                    })),
-                ])))
-            }
-            Over::Hidden(n, files, size) => {
-                let name = self.tree.as_ref()?.name(n).into_owned().replace(char::is_control, " ");
-                let what = say("“{name}” also holds {items} ({size}) that the filter hides. They would go with it. Show everything first, then delete.")
-                    .replace("{items}", &text::files(files)).replace("{size}", &text::size(size)).replace("{name}", &name);
-                shade(whole).child(held(div()).child(self.question(say("This folder holds more than you see").into(), what, vec![
-                    self.cancel("h-no", cx),
-                    self.strong_button("h-all", say("Show everything")).on_click(cx.listener(|v, _, window, cx| {
-                        v.over = None;
-                        v.show_everything(window, cx);
-                    })),
-                ])))
-            }
-            Over::CheckOlder => shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), String::new(), vec![self.cancel("co-no", cx)]))),
-            Over::DeleteOlder(g) => {
-                let (files, size) = g.files.iter().fold((0, 0), |a, (_, c)| (a.0 + if c.dir { c.files } else { 1 }, a.1 + c.size));
-                let what = format!("{}\n{} · {} · {}", first_names(&g.names), text::versions(g.names.len() as u64), text::files(files), text::size(size));
-                // (what the list warned of is said once more here)
-                let mut doubts: Vec<String> = g.doubts.iter().take(4).map(|d| d.replace(char::is_control, " ")).collect();
-                if g.doubts.len() > 4 {
-                    doubts.push("…".into());
-                }
-                let doubts = if doubts.is_empty() { String::new() } else { format!("\n\n{}", doubts.join("\n")) };
-                let after = say("It can be put back from there. The space is free only once the bin is emptied.");
-                shade(whole).child(held(div()).child(self.question(say("Move the older versions to the Recycle Bin?").into(), format!("{what}{doubts}\n\n{after}"), vec![
-                    self.cancel("do-no", cx),
-                    self.strong_button("do-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
-                        if e.click_count() == 1 {
-                            let stay = g.stay.clone();
-                            v.send_off(g.files.clone(), move |list, m| copies::move_older(list, &stay, m), cx);
-                        }
-                    })),
-                ])))
-            }
-            Over::DeleteCopies(n, frees, only) => {
-                let what = say("{items} ({size}) will be moved to the Recycle Bin. One copy of each file stays where it is.").replace("{items}", &text::files(n)).replace("{size}", &text::size(frees));
-                let how = say("Right before each move it is checked that the file and a copy that stays are unchanged.");
-                let after = say("It can be put back from there. The space is free only once the bin is emptied.");
-                shade(whole).child(held(div()).child(self.question(say("Move the copies to the Recycle Bin?").into(), format!("{what}\n\n{how}\n\n{after}"), vec![
-                    self.cancel("dc-no", cx),
-                    self.strong_button("dc-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
-                        if e.click_count() == 1 {
-                            v.move_copies(only, cx);
-                        }
-                    })),
-                ])))
-            }
-            Over::First => shade(whole).child(held(div()).child(self.question(
-                say("Add RustyTree to the menu of folders?").into(),
-                format!("{}\n\n{}", say("A right click on a folder or a drive in Explorer then offers “{name}”. In Windows 11: Shift + right click.").replace("{name}", say("Scan with RustyTree")), say("You can change this in the settings at any time.")),
-                vec![
-                    self.close("f-no", say("Not now"), cx),
-                    self.strong_button("f-yes", say("Yes, turn it on")).on_click(cx.listener(|v, _, _, cx| {
-                        v.close_over(cx);
-                        v.do_menu(cx, |label| win::answer_menu(true, label));
-                    })),
-                ]))),
-            Over::GetPreview => shade(whole).child(held(div()).child(self.question(
-                say("Preview (Space)").into(),
-                format!("{}\n\n{}", say("The preview needs rustyfiles 1.3.3 or later, and it was not found. Install or update rustyfiles, or start RustyTree from it."),
-                    say("Or RustyTree downloads the official portable rustyfiles from GitHub (about {size}) into a folder of its own and uses it only for the preview. Nothing is installed.").replace("{size}", &text::size(fetch::ABOUT))),
-                vec![
-                    self.close("g-no", say("Not now"), cx),
-                    self.strong_button("g-yes", say("Download")).on_click(cx.listener(|v, e: &ClickEvent, _, cx| if e.click_count() == 1 { v.get_preview(cx) })),
-                ]))),
             Over::Bin => whole.child(held(at_end(div().absolute(), px(12.)).bottom(self.px(76.))).child(self.bin(cx))),
             Over::Basket => whole.child(held(at_end(div().absolute(), px(12.)).bottom(self.px(76.))).child(self.collected(cx))),
-            Over::CheckBasket => shade(whole).child(held(div()).child(self.question(say("Checking the Recycle Bin…").into(), String::new(), vec![self.cancel("cb-no", cx)]))),
-            Over::DeleteBasket(g) => {
-                let (files, size) = g.files.iter().fold((0, 0), |a, (_, c)| (a.0 + if c.dir { c.files } else { 1 }, a.1 + c.size));
-                let after = say("It can be put back from there. The space is free only once the bin is emptied.");
-                let title = say("Move {items} to the Recycle Bin?").replace("{items}", &text::items(g.names.len() as u64));
-                shade(whole).child(held(div()).child(self.question(title, format!("{}\n{} · {}\n\n{after}", first_names(&g.names), text::files(files), text::size(size)), vec![
-                    self.cancel("db-no", cx),
-                    self.strong_button("db-yes", say("Move to the Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
-                        if e.click_count() == 1 {
-                            v.send_off(g.files.clone(), copies::move_each, cx);
-                        }
-                    })),
-                ])))
-            }
-            Over::EmptyBin(root, h, again) => {
-                let name = |p: &Path| p.to_string_lossy().trim_end_matches('\\').to_string();
-                let which = root.as_deref().map_or_else(|| self.bins.iter().map(|b| name(&b.0)).collect::<Vec<_>>().join(", "), name);
-                let changed = if again { format!("\n{}", say("Changed since it was planned")) } else { String::new() };
-                let what = format!("{which}\n{} · {}{changed}\n\n{}", text::items(h.items), text::size(h.size), say("Everything in the bin will be deleted permanently. This cannot be undone."));
-                shade(whole).child(held(div()).child(self.question(say("Empty the Recycle Bin?").into(), what, vec![
-                    self.cancel("e-no", cx),
-                    self.strong_button("e-yes", say("Empty Recycle Bin")).on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
-                        if e.click_count() == 1 {
-                            v.empty_bin(root.clone(), h, cx);
-                        }
-                    })),
-                ])))
-            }
-            Over::News => shade(whole).child(held(div().size_full().flex().items_center().justify_center()).child(self.news(cx))),
-            Over::Problem(p) => shade(whole).child(held(div()).child(self.question("RustyTree".into(), p.to_string(), vec![self.close("p-ok", "OK", cx)]))),
+            Over::News => shaded(whole).child(held(div().size_full().flex().items_center().justify_center()).child(self.news(cx))),
+            // (all the others are questions and messages)
+            _ => shaded(whole).child(held(div()).child(self.question(window, cx)?)),
         })
     }
 }
@@ -5020,11 +5090,6 @@ fn around_tiny(r: map::Rect, area: gpui::Size<Pixels>) -> Option<map::Rect> {
 
 fn rf_ui_bar() -> f32 {
     f32::from(rf_ui::tokens::caption::HEIGHT)
-}
-
-/// A panel's ground when the look's card lets something through.
-fn opaque(l: &Look) -> Hsla {
-    Look::plain(l.dark).card.blend(l.card)
 }
 
 fn kind_icon(k: Kind) -> I {
@@ -5119,13 +5184,14 @@ impl Render for View {
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|v, _, _, cx| v.back(cx)))
             // (first: it hears a press before every list)
             .child(crate::wheel_pan::in_window(window, cx)).child(title);
+        self.follow_question(window);
         let failed = matches!(&self.outcome, Some(Err(_)));
         if self.tree.is_none() || failed {
             let problem = if let Some(Err(e)) = &self.outcome { Some(e.clone()) } else { None };
             all = all.child(div().flex_1().min_h_0().flex().items_center().justify_center().child(v_flex().w(self.px(480.)).gap(px(14.))
                 .when_some(problem, |d, e| d.child(div().text_color(l.danger).child(format!("{}: {e}", self.root.as_deref().unwrap_or(Path::new("")).display()))))
                 .child(div().rounded(px(10.)).bg(l.content).border_1().border_color(l.border).child(self.places(cx)))));
-            return all.children(self.overlay(window, cx));
+            return all.children(self.overlay(window, cx)).children(self.going_question(window));
         }
         let wide = f32::from(window.viewport_size().width);
         let split = self.split();
@@ -5140,7 +5206,7 @@ impl Render for View {
             }))
             .on_drop(cx.listener(|v, _: &Edge, _, cx| v.save(cx)));
         let body = if self.settings.tree_right { body.child(right).child(edge).child(tree) } else { body.child(tree).child(edge).child(right) };
-        all.child(self.top(cx)).child(self.progress()).child(body).when(recycle::DELETING, |d| d.child(self.strip(cx))).child(self.foot(cx)).children(self.overlay(window, cx))
+        all.child(self.top(cx)).child(self.progress()).child(body).when(recycle::DELETING, |d| d.child(self.strip(cx))).child(self.foot(cx)).children(self.overlay(window, cx)).children(self.going_question(window))
     }
 }
 
@@ -5176,10 +5242,17 @@ fn tidy_tab(now: Tab, copies_last: bool, none_older: bool) -> Tab {
     }
 }
 
-/// What goes, by name, for a question: the first six, a line for each.
-fn first_names(names: &[String]) -> String {
-    let more = (names.len() > 6).then_some("…");
-    names.iter().take(6).map(String::as_str).chain(more).collect::<Vec<_>>().join("\n")
+/// The window behind a question, darker.
+fn shaded(d: Div) -> Div {
+    d.bg(gpui::hsla(0., 0., 0., 0.45)).flex().items_center().justify_center()
+}
+
+/// An entry as a row of a question: its name, and the folder it is in.
+fn plain_row(t: &Tree, n: NodeId) -> ask::Row {
+    let path = t.path(n);
+    let words = |s: std::borrow::Cow<str>| SharedString::from(s.replace(char::is_control, " "));
+    let icon = if t.is_dir(n) { I::Folder } else { kind_icon(t.kind(n)) };
+    ask::Row { icon, name: words(path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()), note: "".into(), under: words(path.parent().unwrap_or(Path::new("")).to_string_lossy()) }
 }
 
 /// What the button under a list says: what it moves, or, with nothing marked, only what it is for.
@@ -5228,12 +5301,6 @@ mod tests {
     }
 
     #[test]
-    fn a_question_names_the_first_six() {
-        let names = |n: usize| first_names(&(1..=n).map(|i| format!("v{i}")).collect::<Vec<_>>());
-        assert_eq!([names(1), names(6), names(7)], ["v1", "v1\nv2\nv3\nv4\nv5\nv6", "v1\nv2\nv3\nv4\nv5\nv6\n…"]);
-    }
-
-    #[test]
     fn clean_up_opens_what_was_chosen_and_not_what_only_came_up() {
         assert_eq!([tidy_tab(Tab::Map, false, false), tidy_tab(Tab::Map, false, true), tidy_tab(Tab::Types, true, false)], [Tab::Older, Tab::Copies, Tab::Copies]);
         assert_eq!([tidy_tab(Tab::Older, true, true), tidy_tab(Tab::Copies, false, false)], [Tab::Older, Tab::Copies]);
@@ -5270,7 +5337,7 @@ mod tests {
     #[test]
     fn the_line_of_a_group_is_nothing_that_can_be_deleted_and_enter_never_says_yes() {
         assert_eq!([target(Some(4), false), target(Some(4), true), target(None, false)], [Some(4), None, None]);
-        assert!([Over::Problem("x".into()), Over::Hidden(1, 1, 1), Over::DeleteCopies(1, 1, None), Over::CheckOlder, Over::CheckBasket, Over::EmptyBin(None, recycle::Held::default(), false)].iter().all(Over::enter_closes));
+        assert!([Over::Problem(Said::new(Tone::Info, "x", "")), Over::Hidden(1, 1, 1), Over::DeleteCopies(1, 1, None, Rc::default()), Over::CheckOlder, Over::CheckBasket, Over::EmptyBin(None, recycle::Held::default(), false)].iter().all(Over::enter_closes));
         assert!(![Over::Settings, Over::Basket, Over::First, Over::GetPreview].iter().any(Over::enter_closes));
     }
 
