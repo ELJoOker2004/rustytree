@@ -2,6 +2,25 @@
 
 The newest version comes first. A version's number is its date: year and month, day, and which one of that day. Not every version here was published as a release.
 
+## 2612.30.1 (30 December 2026)
+
+Changed
+- "Older versions" has a switch at the top: "Safe to mark" and "Check first". It takes the place of the line at the bottom of the list. What to check is sorted by what does not fit, and each kind can be folded.
+- A file with a number of its own in a version's folder (`notes_V01.txt` in `film_V30`) is no reason to check a group any more, so "Mark the older ones" marks such a group too. Unfolded, the group says which numbers those are. Files that are another version of the same thing are still a reason.
+- Something very small that is lit on the map has a second, larger frame around it.
+- A click on a line in "File types" shows only the files of that type, and a second click shows all again.
+- The question about older versions names what goes, up to six of them.
+- The button that moves what is marked is always in the same place, and grey while nothing is marked.
+- In a low window "Clean up" leaves out the map and keeps the list, and nothing can be marked at once while no line of the list can be read. The tree always shows the size.
+- The buttons of the duplicates say that they only mark: "Mark all but the newest". An empty folder says that it is empty.
+
+Fixed
+- A click on a group in "Older versions" chose its newest version for the Delete key and for the button at the bottom. Now it chooses nothing, and when the newest version is moved by itself, the question says that it is the newest. Enter presses "Cancel".
+- When all that was marked was too much for the Recycle Bin together, the first file was named as too large and lost its mark. Now the message says how much too much it is, and the marks stay.
+- Older versions, single files and what was collected are not moved when they were changed since the scan. The version that stays has to be there whole.
+- "Clean up" went on opening the duplicates after a folder that has no older versions.
+- The frames of large files can be seen in the light theme, and a depth has the same colour in every size of the window.
+
 ## 2612.29.10 (29 December 2026)
 
 New
