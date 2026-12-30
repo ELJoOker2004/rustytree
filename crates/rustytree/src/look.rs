@@ -43,6 +43,13 @@ pub fn color(s: &str) -> Option<Hsla> {
     Some(gpui::rgba(v).into())
 }
 
+impl Look {
+    /// A sign that something is to be looked at.
+    pub fn caution(&self) -> Hsla {
+        gpui::rgb(if self.dark { 0xf2c661 } else { 0x9d5d00 }).into()
+    }
+}
+
 #[cfg(test)]
 pub fn hex(c: Hsla) -> String {
     let c = gpui::Rgba::from(c);

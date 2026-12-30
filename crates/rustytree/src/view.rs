@@ -2756,7 +2756,6 @@ impl View {
         let (m, view) = (self.model.clone(), self.view);
         let within = |n: NodeId| std::iter::successors(Some(n), |&n| t.parent(n)).any(|n| n == view);
         let lines = std::mem::take(&mut self.older.lines);
-        self.older.filter(self.filter.clone());
         self.older.lay(self.settings.keep_newest as usize, |g| within(g.folder) && g.versions.iter().flat_map(|v| &v.ids).any(|&n| m.totals.shows(&t, n)));
         if self.older.lines != lines {
             // (the line it stands for is another one now)
@@ -3071,16 +3070,16 @@ impl View {
     }
 
     /// A choice of a few, side by side.
-    fn choice<T: Copy + PartialEq + 'static>(&self, id: &'static str, items: &[(T, &'static str)], now: T, set: fn(&mut Self, T, &mut Context<Self>), cx: &Context<Self>) -> Div {
+    fn choice<T: Copy + PartialEq + 'static>(&self, id: &'static str, items: &[(T, impl Into<SharedString> + Clone)], now: T, set: fn(&mut Self, T, &mut Context<Self>), cx: &Context<Self>) -> Div {
         self.choice_but(id, items, now, None, set, cx)
     }
 
     /// The same, with one of them that cannot be chosen now, and why.
-    fn choice_but<T: Copy + PartialEq + 'static>(&self, id: &'static str, items: &[(T, &'static str)], now: T, off: Option<(T, &'static str)>, set: fn(&mut Self, T, &mut Context<Self>), cx: &Context<Self>) -> Div {
+    fn choice_but<T: Copy + PartialEq + 'static>(&self, id: &'static str, items: &[(T, impl Into<SharedString> + Clone)], now: T, off: Option<(T, &'static str)>, set: fn(&mut Self, T, &mut Context<Self>), cx: &Context<Self>) -> Div {
         let l = &self.look;
-        h_flex().flex_shrink_0().p(px(2.)).gap(px(2.)).rounded(px(7.)).bg(l.hover).border_1().border_color(l.divider).children(items.iter().enumerate().map(|(i, &(v, name))| {
-            let on = v == now;
-            let item = div().id((id, i)).px(px(10.)).h(self.px(24.)).flex().items_center().rounded(px(5.)).whitespace_nowrap().child(name);
+        h_flex().flex_shrink_0().p(px(2.)).gap(px(2.)).rounded(px(7.)).bg(l.hover).border_1().border_color(l.divider).children(items.iter().enumerate().map(|(i, (v, name))| {
+            let (v, on) = (*v, *v == now);
+            let item = div().id((id, i)).px(px(10.)).h(self.px(24.)).flex().items_center().rounded(px(5.)).whitespace_nowrap().child(name.clone().into());
             if let Some((_, why)) = off.filter(|o| o.0 == v) {
                 return item.text_color(l.ink3).tooltip(Self::tip(why));
             }
@@ -3491,15 +3490,16 @@ impl View {
         let about = self.about(&tree);
         let way = self.flow.as_ref().and_then(|f| f.at(std::time::Instant::now()).map(|at| (f, at)));
         let pointed = self.lit_tile(&tree);
-        let frame = |n: Option<NodeId>, rest: bool, calm: bool, c: Hsla| {
+        let spot = |n: Option<NodeId>, rest: bool| {
             // (one of the numbered files has no tile of its own)
             let n = n.map(|n| self.model.totals.piles().around(&tree, n).unwrap_or(n));
             let i = *about.at.get(&(n?, rest))?;
             let t = self.model.tiles.get(i)?;
             let (rect, seen) = way.map_or((t.rect, 1.), |(f, at)| f.tile(i, t, at));
-            if seen < 0.5 {
-                return None;
-            }
+            (seen >= 0.5).then_some((t, rect))
+        };
+        let frame = |n: Option<NodeId>, rest: bool, calm: bool, c: Hsla| {
+            let (t, rect) = spot(n, rest)?;
             // (one that is hardly to be seen gets a frame that is)
             let rect = at_least(rect, 14., self.area.size);
             let d = div().absolute().left(px(rect.x)).top(px(rect.y)).w(px(rect.w)).h(px(rect.h)).rounded(px(self.settings.round.min(rect.w * 0.13).min(rect.h * 0.13)));
@@ -3521,6 +3521,23 @@ impl View {
         let marks = self.has_marks_here();
         let chosen = if marks || self.settings.paint == Paint::Kind { l.accent } else { white };
         let of_group = if marks { l.accent } else { white };
+        // around what is too small for a frame of its own size to catch the eye a larger one
+        let rings = {
+            let all = [(self.selected.map(|n| (n, false)), chosen), (pointed, white)].into_iter()
+                .chain(lit.iter().take(200).chain(&chosen_ones).map(|k| (Some(*k), of_group))).chain(above.iter().map(|k| (Some(*k), of_group)));
+            let mut at: Vec<map::Rect> = Vec::new();
+            all.filter_map(|(k, c)| {
+                let r = around_tiny(spot(k.map(|k| k.0), k?.1)?.1, self.area.size)?;
+                // (tiny ones lie side by side: one for them together)
+                let is_new = !at.iter().any(|o| (o.x - r.x).abs() < r.w && (o.y - r.y).abs() < r.h);
+                is_new.then(|| {
+                    at.push(r);
+                    let line = gpui::hsla(0., 0., if l.dark { 0. } else { 1. }, 0.75);
+                    div().absolute().left(px(r.x)).top(px(r.y)).w(px(r.w)).h(px(r.h)).rounded(px(7.)).border_1().border_color(line)
+                        .child(div().size_full().rounded(px(6.)).border_2().border_color(c).child(div().size_full().rounded(px(4.)).border_1().border_color(line)))
+                })
+            }).collect::<Vec<_>>()
+        };
         // (drawn in one go and not as a frame each: there can be thousands of them)
         let together = |folder: Option<NodeId>, c: Hsla, wash: f32| folder.filter(|_| self.flow.is_none()).map(|f| {
             let (all, area) = (self.tiles_of_files(&tree, f), self.area.size);
@@ -3547,6 +3564,7 @@ impl View {
             .children(above.iter().filter(|k| Some(**k) != pointed).filter_map(|k| frame(Some(k.0), k.1, false, of_group)).map(|d| d.bg(white.opacity(0.14))).collect::<Vec<_>>())
             .children(together(self.chosen_files.filter(|_| self.selected.is_none()), chosen, 0.))
             .children(together(self.over_files, white, 0.14))
+            .children(rings)
             .children(self.map_tip(&tree).filter(|_| self.carrying.is_none()))
             .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, _, cx| {
                 // (Windows sends one also when nothing moved)
@@ -4039,25 +4057,39 @@ impl View {
         }
         let sums = self.older.sums(self.settings.keep_newest as usize);
         let (marked, _, size) = sums.marked;
-        let title = match (self.older.groups(), sums.frees.0) {
-            (0, _) => Some(say("No older versions.").to_string()),
-            // (all there is has to be looked at: the line below says so)
-            (_, 0) => None,
-            (_, n) => Some(say("{size} could be freed").replace("{size}", &text::size(n))),
+        let (sure, doubtful, checking) = (self.older.sure(), self.older.doubtful(), self.older.is_checking());
+        let title = match self.older.groups() {
+            0 => say("No older versions.").to_string(),
+            _ if checking => say("{size} to check").replace("{size}", &text::size(sums.frees.1)),
+            _ => say("{size} could be freed").replace("{size}", &text::size(sums.frees.0)),
         };
+        // (a side with nothing on it cannot be chosen)
+        let sides = (doubtful > 0).then(|| {
+            let n = |s: &str, n: usize| s.replace("{n}", &text::count(n as u64));
+            let sides = [(false, n(say("Safe to mark ({n})"), sure)), (true, n(say("Check first ({n})"), doubtful))];
+            let none = (sure == 0).then(|| (false, say("Something does not fit here. Open a group, then mark what may go.")));
+            self.choice_but("older-side", &sides, checking, none, |v, on, cx| {
+                v.older.check(on);
+                (v.anchor, v.over_group) = (None, None);
+                v.older_list.scroll_to_item(0, ScrollStrategy::Top);
+                cx.notify();
+            }, cx).flex_shrink(1.).max_w_full().flex_wrap()
+        });
         // (the number stands in the middle of a sentence, and where in it depends on the language)
         let keep = say("Keep the newest {n} of every file");
         let (before, after) = keep.split_once("{n}").unwrap_or((keep, ""));
         let part = |s: &str| div().text_color(l.ink2).whitespace_nowrap().child(s.trim().to_string());
         let head = v_flex().flex_shrink_0().px(px(14.)).pt(px(6.)).pb(px(8.)).gap(px(6.)).border_b_1().border_color(l.divider)
-            .children(title.map(|t| div().font_weight(FontWeight::SEMIBOLD).child(t)))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
             .child(self.place_or_note("older-note", tree.path(self.view).to_string_lossy().replace(char::is_control, " "), self.older.note.clone()))
+            .children(sides.map(|s| h_flex().child(s)))
+            .when(checking && !self.admin, |d| d.child(div().text_color(l.ink2).child(say("Something does not fit here. Open a group, then mark what may go."))))
             .child(h_flex().id("keep-row").min_h(self.px(32.)).flex_wrap().gap(px(6.)).tooltip(Self::tip(keep_example(self.settings.keep_newest)))
                 .when(!before.trim().is_empty(), |d| d.child(part(before)))
                 .child(self.choice("keep", &[(1, "1"), (2, "2"), (3, "3")], self.settings.keep_newest, |v, n, cx| v.keep_newest(n, cx), cx))
                 .when(!after.trim().is_empty(), |d| d.child(part(after))))
-            .when(!self.admin && (marked > 0 || sums.to_mark.is_some()), |d| d.child(h_flex().flex_wrap().gap(px(6.))
-                .children(sums.to_mark.map(|(n, size)| {
+            .when(!self.admin && (marked > 0 || !checking && sums.to_mark.is_some()), |d| d.child(h_flex().flex_wrap().gap(px(6.))
+                .children(sums.to_mark.filter(|_| !checking).map(|(n, size)| {
                     let words = if n == 1 { say("Mark the older one ({size})") } else { say("Mark the {n} older ones ({size})") };
                     self.button("older-mark", None, words.replace("{n}", &text::count(n)).replace("{size}", &text::size(size)), true).border_1().border_color(l.border)
                         .tooltip(Self::tip(keep_example(self.settings.keep_newest))).on_click(cx.listener(|v, _, _, cx| v.mark_older(cx)))
@@ -4075,34 +4107,7 @@ impl View {
             range.filter_map(|i| v.older_line(i, &lit, group, cx)).collect::<Vec<_>>()
         })).size_full().px(px(4.)).track_scroll(&self.older_list);
         whole.child(head).child(div().relative().flex_1().min_h_0().py(px(4.)).child(list).child(Scrollbar::list("older-bar", &self.older_list, ScrollbarMode::Scrolling)))
-            .children(self.older_doubts(sums.frees.1, cx))
             .when((marked > 0 || self.deleting) && recycle::DELETING && !self.admin, |d| d.child(self.go_row("older-go", marked, size, cx, |v, cx| v.ask_delete_older(None, cx))))
-    }
-
-    /// Under the list: the groups in which something does not fit together, in one line until somebody asks for them.
-    fn older_doubts(&self, size: u64, cx: &Context<Self>) -> Option<Div> {
-        let l = &self.look;
-        let n = self.older.doubtful();
-        if n == 0 {
-            return None;
-        }
-        let open = self.older.are_doubts_open();
-        let arrow = if open { I::ChevronDown } else { I::ChevronRight.along_reading(gpui::layout_rtl()) };
-        let row = h_flex().id("older-doubts").min_h(self.px(ROW)).px(px(8.)).gap(px(8.)).rounded(px(5.)).whitespace_nowrap().hover(|s| s.bg(l.hover))
-            .child(Icon::new(arrow).size(px(14.)).text_color(l.ink3))
-            .child(div().flex_shrink_0().font_weight(FontWeight::SEMIBOLD).child(say("Look at these yourself ({n})").replace("{n}", &text::count(n as u64))))
-            .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().text_color(l.ink3).child(say("not marked for you")))
-            .child(div().flex_shrink_0().child(text::size(size)))
-            .tooltip(Self::tip(say("Something does not fit in these: open one to see what.")))
-            .on_click(cx.listener(move |v, _, _, cx| {
-                v.older.open_doubts(!open);
-                (v.anchor, v.over_group) = (None, None);
-                if let Some(at) = v.older.lines.iter().position(|l| *l == older::Line::Doubtful) {
-                    v.older_list.scroll_to_item(at, ScrollStrategy::Top);
-                }
-                cx.notify();
-            }));
-        Some(v_flex().flex_shrink_0().px(px(4.)).py(px(4.)).border_t_1().border_color(l.divider).child(row))
     }
 
     /// A line of a list is known by what it is about: when another one comes to its place, under a pointer that rests, the words beside the
@@ -4129,7 +4134,20 @@ impl View {
         let cut = |d: Div| d.min_w_0().overflow_hidden().text_ellipsis();
         let said = |row: Stateful<Div>, s: String| row.child(cut(div()).child(s.clone())).tooltip(Self::tip(s));
         let (g, i) = match *self.older.lines.get(at)? {
-            older::Line::Doubtful => return Some(said(row.text_color(l.ink3), say("Something does not fit in these: open one to see what.").into())),
+            older::Line::Reason(r, n) => {
+                let folded = self.older.is_folded(r);
+                let arrow = if folded { I::ChevronRight.along_reading(gpui::layout_rtl()) } else { I::ChevronDown };
+                return Some(row.rounded(px(5.)).bg(l.hover).hover(|s| s.bg(l.pressed)).child(Icon::new(arrow).size(px(14.)).text_color(l.ink3))
+                    .child(Icon::new(I::TriangleAlert).size(self.px(14.)).text_color(l.caution()))
+                    .child(cut(div()).flex_1().font_weight(FontWeight::SEMIBOLD).child(r.words()))
+                    .child(div().flex_shrink_0().font_weight(FontWeight::SEMIBOLD).text_color(l.ink2).child(text::count(n as u64)))
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        v.older.fold_reason(r, !folded);
+                        // (the lines below have other places now)
+                        (v.anchor, v.over_group) = (None, None);
+                        cx.notify();
+                    })));
+            }
             older::Line::Quiet(n) => return Some(row.text_color(l.ink3).child(say("With nothing older than that: {n}").replace("{n}", &text::count(n as u64)))),
             older::Line::LeftOut => return Some(said(row.text_color(l.ink3), say("Windows, programs and their code are left out here.").into())),
             older::Line::Head(g) => return self.older_head(at, g, pointed, row, cx),
@@ -4201,7 +4219,6 @@ impl View {
         let frees = text::size(group.older(self.settings.keep_newest as usize).iter().map(|v| v.size).sum());
         // (folders are often called by their number alone: then the folder around them says what it is)
         let name = older::plain(&group.title).unwrap_or_else(|| if group.folder == 0 { self.root_name() } else { tree.name(group.folder).into_owned() });
-        let cut = |d: Div| d.min_w_0().overflow_hidden().text_ellipsis();
         let doubts: Vec<String> = group.warnings.iter().filter(|w| w.blocks()).map(older::words).collect();
         let hint = [tree.path(group.folder).join(&group.title).to_string_lossy().into_owned(), say("{size} could be freed").replace("{size}", &frees)].into_iter().chain(doubts.iter().cloned())
             .map(|s| s.replace(char::is_control, " ")).collect::<Vec<_>>().join("\n");
@@ -4214,7 +4231,6 @@ impl View {
             .child(Icon::new(icon).size(self.px(15.)).text_color(if newest.is_dir { folder_ink(l) } else { l.ink2 }))
             .child(div().min_w_0().overflow_hidden().text_ellipsis().font_weight(FontWeight::SEMIBOLD).child(name.replace(char::is_control, " ")))
             .child(div().flex_shrink_0().text_color(l.ink3).child(format!("× {}", text::count(group.versions.len() as u64)))).child(div().flex_1())
-            .children(group.warnings.iter().find(|w| w.blocks()).map(|w| h_flex().min_w_0().gap(px(4.)).text_color(l.ink3).child(Icon::new(I::TriangleAlert).size(self.px(13.))).child(cut(div()).child(older::reason(w).replace(char::is_control, " ")))))
             .when(marked > 0, |d| d.child(div().flex_shrink_0().text_color(l.accent).child(text::part_of(&text::count(marked as u64), &text::count(group.versions.len() as u64)))))
             .child(div().min_w(self.px(58.)).flex_shrink_0().text_right().child(frees))
             .tooltip(Self::tip(hint))
@@ -4914,6 +4930,11 @@ fn at_least(r: map::Rect, least: f32, area: gpui::Size<Pixels>) -> map::Rect {
     map::Rect { x, y, w, h }
 }
 
+/// Where the larger frame around something tiny goes; `None` where its own frame is large enough to be seen.
+fn around_tiny(r: map::Rect, area: gpui::Size<Pixels>) -> Option<map::Rect> {
+    (r.w < 14. && r.h < 14.).then(|| at_least(r, 34., area))
+}
+
 fn rf_ui_bar() -> f32 {
     f32::from(rf_ui::tokens::caption::HEIGHT)
 }
@@ -5122,5 +5143,10 @@ mod tests {
         assert_eq!(at_least(r(20., 20., 30., 15.), 14., area), r(20., 20., 30., 15.));
         assert_eq!(at_least(r(50., 40., 2., 30.), 14., area), r(44., 40., 14., 30.));
         assert_eq!(at_least(r(98., 1., 2., 2.), 14., area), r(86., 0., 14., 14.));
+        // the larger one only where both sides are short: a long strip is seen
+        assert_eq!(around_tiny(r(50., 40., 2., 30.), area), None);
+        assert_eq!(around_tiny(r(50., 40., 14., 14.), area), None);
+        assert_eq!(around_tiny(r(50., 40., 4., 6.), area), Some(r(35., 26., 34., 34.)));
+        assert_eq!(around_tiny(r(98., 1., 2., 2.), area), Some(r(66., 0., 34., 34.)));
     }
 }
