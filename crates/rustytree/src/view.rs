@@ -920,6 +920,10 @@ impl View {
         // (for a single folder the walk is the quicker one)
         let method = if (self.fast || self.admin) && folder.parent().is_none() { Method::Auto } else { Method::Walk };
         let scan = Scan::start(&folder, Options { method, ..Default::default() });
+        // (the duplicates that only came up for want of older versions do not stay for another folder)
+        if self.tab == Tab::Copies && self.root.as_ref() != Some(&folder) {
+            self.tab = tidy_tab(Tab::Map, self.settings.copies_last, false);
+        }
         self.settings.remember(&folder);
         self.save(cx);
         self.tree = Some(scan.tree.clone());
@@ -3422,18 +3426,13 @@ impl View {
     fn right(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let l = &self.look;
         let s = &self.settings;
-        // (the last one leads to the list used last)
-        let tidy = match self.tab {
-            Tab::Copies | Tab::Older => self.tab,
-            _ if s.copies_last || self.older.is_empty() => Tab::Copies,
-            _ => Tab::Older,
-        };
+        let tidy = tidy_tab(self.tab, s.copies_last, self.older.is_empty());
         let tabs = [(Tab::Map, say("Map")), (Tab::Largest, say("Largest")), (Tab::Types, say("File types")), (tidy, say("Clean up"))];
         let head = h_flex().flex_shrink_0().flex_wrap().min_h(self.px(42.)).py(px(6.)).px(px(10.)).gap(px(8.))
             .child(self.choice("tab", &tabs, self.tab, Self::go_to, cx))
             .when(self.tab == tidy, |d| {
                 let none = self.older.is_empty().then(|| (Tab::Older, say("No older versions.")));
-                d.child(self.choice_but("tidy", &[(Tab::Older, say("Older versions")), (Tab::Copies, say("Duplicates"))], self.tab, none, Self::go_to, cx))
+                d.child(self.choice_but("tidy", &[(Tab::Older, say("Older versions")), (Tab::Copies, say("Duplicates"))], self.tab, none, Self::go_to_tidy, cx))
             })
             .child(div().flex_1())
             .when(self.tab == Tab::Map || self.tab == tidy, |d| {
@@ -3456,12 +3455,18 @@ impl View {
         v_flex().size_full().bg(l.content).child(head).child(body)
     }
 
-    fn go_to(&mut self, t: Tab, cx: &mut Context<Self>) {
-        (self.tab, self.hover, self.over_group, self.anchor, self.sweep) = (t, None, None, None, None);
-        if matches!(t, Tab::Copies | Tab::Older) && self.settings.copies_last != (t == Tab::Copies) {
+    /// One of the two lists of "Clean up" was chosen by name: that one comes up from now on. ("Clean up" itself also leads to the
+    /// duplicates where a folder has no older versions, and that is nobody's choice.)
+    fn go_to_tidy(&mut self, t: Tab, cx: &mut Context<Self>) {
+        if self.settings.copies_last != (t == Tab::Copies) {
             self.settings.copies_last = t == Tab::Copies;
             self.save(cx);
         }
+        self.go_to(t, cx);
+    }
+
+    fn go_to(&mut self, t: Tab, cx: &mut Context<Self>) {
+        (self.tab, self.hover, self.over_group, self.anchor, self.sweep) = (t, None, None, None, None);
         self.ask(cx);
         cx.notify();
     }
@@ -5093,6 +5098,15 @@ impl Render for View {
     }
 }
 
+/// Where "Clean up" leads: the list that is open, else the one chosen last, and the duplicates where there are no older versions.
+fn tidy_tab(now: Tab, copies_last: bool, none_older: bool) -> Tab {
+    match now {
+        Tab::Copies | Tab::Older => now,
+        _ if copies_last || none_older => Tab::Copies,
+        _ => Tab::Older,
+    }
+}
+
 /// What goes, by name, for a question: the first six, a line for each.
 fn first_names(names: &[String]) -> String {
     let more = (names.len() > 6).then_some("…");
@@ -5148,6 +5162,14 @@ mod tests {
     fn a_question_names_the_first_six() {
         let names = |n: usize| first_names(&(1..=n).map(|i| format!("v{i}")).collect::<Vec<_>>());
         assert_eq!([names(1), names(6), names(7)], ["v1", "v1\nv2\nv3\nv4\nv5\nv6", "v1\nv2\nv3\nv4\nv5\nv6\n…"]);
+    }
+
+    #[test]
+    fn clean_up_opens_what_was_chosen_and_not_what_only_came_up() {
+        assert_eq!([tidy_tab(Tab::Map, false, false), tidy_tab(Tab::Map, false, true), tidy_tab(Tab::Types, true, false)], [Tab::Older, Tab::Copies, Tab::Copies]);
+        assert_eq!([tidy_tab(Tab::Older, true, true), tidy_tab(Tab::Copies, false, false)], [Tab::Older, Tab::Copies]);
+        // (another folder after one without older versions: the setting was not touched)
+        assert!(!Settings::default().copies_last);
     }
 
     #[test]
