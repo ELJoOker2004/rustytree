@@ -50,8 +50,6 @@
  "Search again": "חפש שוב",
  "Any size": "כל גודל",
  "Move {n} to the Recycle Bin ({size})": "העבר {n} לסל המחזור ({size})",
- "Keep the newest": "השאר את החדש ביותר",
- "Keep the oldest": "השאר את הישן ביותר",
  "Clear selection": "ניקוי הבחירה",
  "{size} could be freed": "אפשר לפנות {size}",
  "+1 hard link": "+קישור קשיח אחד",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "זו הגרסה החדשה ביותר מתוך {n} גרסאות.",
  "Together {size}, the Recycle Bin takes {room}.": "ביחד {size}, סל המיחזור מכיל {room}.",
  "Unmark at least {more}.": "בטלו את הסימון של {more} לפחות.",
- "Take out at least {more}.": "הוציאו {more} לפחות."
+ "Take out at least {more}.": "הוציאו {more} לפחות.",
+ "Mark all but the newest": "סימון הכול מלבד החדש ביותר",
+ "Mark all but the oldest": "סימון הכול מלבד הישן ביותר",
+ "This folder is empty": "התיקייה ריקה"
 }

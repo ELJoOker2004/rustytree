@@ -50,8 +50,6 @@
  "Search again": "மீண்டும் தேடு",
  "Any size": "எந்த அளவும்",
  "Move {n} to the Recycle Bin ({size})": "{n} கோப்புகளை மறுசுழற்சி தொட்டிக்கு நகர்த்து ({size})",
- "Keep the newest": "புதியதை வை",
- "Keep the oldest": "பழையதை வை",
  "Clear selection": "தேர்வை அழி",
  "{size} could be freed": "{size} விடுவிக்கப்படலாம்",
  "+1 hard link": "+1 ஹார்ட் லிங்க்",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "இது {n} பதிப்புகளில் மிகப் புதியது.",
  "Together {size}, the Recycle Bin takes {room}.": "மொத்தம் {size}, மறுசுழற்சி தொட்டி {room} கொள்ளும்.",
  "Unmark at least {more}.": "குறைந்தது {more} அளவின் குறியை நீக்கவும்.",
- "Take out at least {more}.": "குறைந்தது {more} வெளியே எடுக்கவும்."
+ "Take out at least {more}.": "குறைந்தது {more} வெளியே எடுக்கவும்.",
+ "Mark all but the newest": "மிகப் புதியதைத் தவிர அனைத்தையும் குறி",
+ "Mark all but the oldest": "மிகப் பழையதைத் தவிர அனைத்தையும் குறி",
+ "This folder is empty": "இந்தக் கோப்புறை காலியாக உள்ளது"
 }

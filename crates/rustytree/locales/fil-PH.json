@@ -50,8 +50,6 @@
  "Search again": "Maghanap muli",
  "Any size": "Anumang laki",
  "Move {n} to the Recycle Bin ({size})": "Ilipat ang {n} sa Recycle Bin ({size})",
- "Keep the newest": "Panatilihin ang pinakabago",
- "Keep the oldest": "Panatilihin ang pinakaluma",
  "Clear selection": "I-clear ang pagpili",
  "{size} could be freed": "Maaaring mabakante ang {size}",
  "+1 hard link": "+1 hard link",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Ito ang pinakabago sa {n} bersyon.",
  "Together {size}, the Recycle Bin takes {room}.": "{size} lahat, {room} ang kasya sa Recycle Bin.",
  "Unmark at least {more}.": "Alisin ang marka ng hindi bababa sa {more}.",
- "Take out at least {more}.": "Maglabas ng hindi bababa sa {more}."
+ "Take out at least {more}.": "Maglabas ng hindi bababa sa {more}.",
+ "Mark all but the newest": "Markahan lahat maliban sa pinakabago",
+ "Mark all but the oldest": "Markahan lahat maliban sa pinakaluma",
+ "This folder is empty": "Walang laman ang folder na ito"
 }

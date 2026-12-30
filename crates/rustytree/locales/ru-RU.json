@@ -50,8 +50,6 @@
  "Search again": "Искать снова",
  "Any size": "Любой размер",
  "Move {n} to the Recycle Bin ({size})": "Переместить в Корзину: {n} ({size})",
- "Keep the newest": "Оставить самую новую",
- "Keep the oldest": "Оставить самую старую",
  "Clear selection": "Снять выделение",
  "{size} could be freed": "Можно освободить {size}",
  "+1 hard link": "+1 жёсткая ссылка",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Это самая новая из версий ({n}).",
  "Together {size}, the Recycle Bin takes {room}.": "Вместе {size}, Корзина вмещает {room}.",
  "Unmark at least {more}.": "Снимите отметку хотя бы с {more}.",
- "Take out at least {more}.": "Уберите хотя бы {more}."
+ "Take out at least {more}.": "Уберите хотя бы {more}.",
+ "Mark all but the newest": "Отметить все, кроме самого нового",
+ "Mark all but the oldest": "Отметить все, кроме самого старого",
+ "This folder is empty": "Эта папка пуста"
 }

@@ -50,8 +50,6 @@
  "Search again": "Шукаць зноў",
  "Any size": "Любы памер",
  "Move {n} to the Recycle Bin ({size})": "Перамясціць у Кошык: {n} ({size})",
- "Keep the newest": "Захаваць навейшы",
- "Keep the oldest": "Захаваць старэйшы",
  "Clear selection": "Ачысціць выбар",
  "{size} could be freed": "Можна вызваліць {size}",
  "+1 hard link": "+1 жорсткая спасылка",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Гэта найноўшая з версій ({n}).",
  "Together {size}, the Recycle Bin takes {room}.": "Разам {size}, Сметніца змяшчае {room}.",
  "Unmark at least {more}.": "Зніміце пазнаку прынамсі з {more}.",
- "Take out at least {more}.": "Прыбярыце прынамсі {more}."
+ "Take out at least {more}.": "Прыбярыце прынамсі {more}.",
+ "Mark all but the newest": "Пазначыць усе, акрамя найноўшай",
+ "Mark all but the oldest": "Пазначыць усе, акрамя найстарэйшай",
+ "This folder is empty": "Гэтая папка пустая"
 }

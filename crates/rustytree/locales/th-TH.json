@@ -50,8 +50,6 @@
  "Search again": "ค้นหาอีกครั้ง",
  "Any size": "ทุกขนาด",
  "Move {n} to the Recycle Bin ({size})": "ย้าย {n} ไปยังถังรีไซเคิล ({size})",
- "Keep the newest": "เก็บรายการที่ใหม่ที่สุด",
- "Keep the oldest": "เก็บรายการที่เก่าที่สุด",
  "Clear selection": "ล้างการเลือก",
  "{size} could be freed": "เพิ่มพื้นที่ว่างได้ {size}",
  "+1 hard link": "ฮาร์ดลิงก์ +1",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "นี่คือเวอร์ชันใหม่ที่สุดจาก {n} เวอร์ชัน",
  "Together {size}, the Recycle Bin takes {room}.": "รวม {size} ถังรีไซเคิลรับได้ {room}",
  "Unmark at least {more}.": "ยกเลิกเครื่องหมายอย่างน้อย {more}",
- "Take out at least {more}.": "นำออกอย่างน้อย {more}"
+ "Take out at least {more}.": "นำออกอย่างน้อย {more}",
+ "Mark all but the newest": "ทำเครื่องหมายทั้งหมดยกเว้นใหม่ที่สุด",
+ "Mark all but the oldest": "ทำเครื่องหมายทั้งหมดยกเว้นเก่าที่สุด",
+ "This folder is empty": "โฟลเดอร์นี้ว่างเปล่า"
 }

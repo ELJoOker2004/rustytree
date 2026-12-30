@@ -50,8 +50,6 @@
  "Search again": "Търси отново",
  "Any size": "Всякакъв размер",
  "Move {n} to the Recycle Bin ({size})": "Премести {n} в Кошчето ({size})",
- "Keep the newest": "Запази най-новия",
- "Keep the oldest": "Запази най-стария",
  "Clear selection": "Изчистване на избора",
  "{size} could be freed": "Може да се освободят {size}",
  "+1 hard link": "+1 твърда връзка",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Това е най-новата от {n} версии.",
  "Together {size}, the Recycle Bin takes {room}.": "Общо {size}, Кошчето побира {room}.",
  "Unmark at least {more}.": "Махнете отметката от поне {more}.",
- "Take out at least {more}.": "Извадете поне {more}."
+ "Take out at least {more}.": "Извадете поне {more}.",
+ "Mark all but the newest": "Отбележи всички без най-новото",
+ "Mark all but the oldest": "Отбележи всички без най-старото",
+ "This folder is empty": "Тази папка е празна"
 }

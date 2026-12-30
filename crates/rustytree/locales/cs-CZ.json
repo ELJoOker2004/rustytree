@@ -50,8 +50,6 @@
  "Search again": "Hledat znovu",
  "Any size": "Libovolná velikost",
  "Move {n} to the Recycle Bin ({size})": "Přesunout {n} do Koše ({size})",
- "Keep the newest": "Ponechat nejnovější",
- "Keep the oldest": "Ponechat nejstarší",
  "Clear selection": "Zrušit výběr",
  "{size} could be freed": "Lze uvolnit {size}",
  "+1 hard link": "+1 pevný odkaz",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Toto je nejnovější z verzí ({n}).",
  "Together {size}, the Recycle Bin takes {room}.": "Dohromady {size}, do Koše se vejde {room}.",
  "Unmark at least {more}.": "Zrušte označení alespoň {more}.",
- "Take out at least {more}.": "Vyjměte alespoň {more}."
+ "Take out at least {more}.": "Vyjměte alespoň {more}.",
+ "Mark all but the newest": "Označit vše kromě nejnovějšího",
+ "Mark all but the oldest": "Označit vše kromě nejstaršího",
+ "This folder is empty": "Tato složka je prázdná"
 }

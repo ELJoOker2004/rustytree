@@ -50,8 +50,6 @@
  "Search again": "다시 검색",
  "Any size": "모든 크기",
  "Move {n} to the Recycle Bin ({size})": "{n}개를 휴지통으로 이동({size})",
- "Keep the newest": "최신 것 유지",
- "Keep the oldest": "가장 오래된 것 유지",
  "Clear selection": "선택 해제",
  "{size} could be freed": "{size} 확보 가능",
  "+1 hard link": "하드 링크 +1",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "{n}개 버전 중 가장 최신 버전입니다.",
  "Together {size}, the Recycle Bin takes {room}.": "합계 {size}, 휴지통에는 {room}까지 들어갑니다.",
  "Unmark at least {more}.": "최소 {more}만큼 표시를 해제하세요.",
- "Take out at least {more}.": "최소 {more}만큼 빼세요."
+ "Take out at least {more}.": "최소 {more}만큼 빼세요.",
+ "Mark all but the newest": "최신 항목만 빼고 모두 표시",
+ "Mark all but the oldest": "가장 오래된 항목만 빼고 모두 표시",
+ "This folder is empty": "이 폴더는 비어 있습니다."
 }

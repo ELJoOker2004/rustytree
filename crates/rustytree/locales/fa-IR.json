@@ -50,8 +50,6 @@
  "Search again": "جستجوی دوباره",
  "Any size": "هر اندازه",
  "Move {n} to the Recycle Bin ({size})": "انتقال {n} مورد به سطل بازیافت ({size})",
- "Keep the newest": "نگه‌داشتن جدیدترین",
- "Keep the oldest": "نگه‌داشتن قدیمی‌ترین",
  "Clear selection": "پاک کردن انتخاب",
  "{size} could be freed": "{size} قابل آزادسازی",
  "+1 hard link": "+۱ پیوند سخت",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "این جدیدترین نسخه از میان {n} نسخه است.",
  "Together {size}, the Recycle Bin takes {room}.": "در مجموع {size}؛ سطل بازیافت {room} جا دارد.",
  "Unmark at least {more}.": "علامت دست‌کم {more} را بردارید.",
- "Take out at least {more}.": "دست‌کم {more} را بیرون بیاورید."
+ "Take out at least {more}.": "دست‌کم {more} را بیرون بیاورید.",
+ "Mark all but the newest": "علامت‌گذاری همه جز جدیدترین",
+ "Mark all but the oldest": "علامت‌گذاری همه جز قدیمی‌ترین",
+ "This folder is empty": "این پوشه خالی است"
 }

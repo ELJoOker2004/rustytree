@@ -50,8 +50,6 @@
  "Search again": "Sök igen",
  "Any size": "Vilken storlek som helst",
  "Move {n} to the Recycle Bin ({size})": "Flytta {n} till Papperskorgen ({size})",
- "Keep the newest": "Behåll den nyaste",
- "Keep the oldest": "Behåll den äldsta",
  "Clear selection": "Rensa markering",
  "{size} could be freed": "{size} kan frigöras",
  "+1 hard link": "+1 hårdlänk",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Det här är den nyaste av {n} versioner.",
  "Together {size}, the Recycle Bin takes {room}.": "Tillsammans {size}, Papperskorgen rymmer {room}.",
  "Unmark at least {more}.": "Avmarkera minst {more}.",
- "Take out at least {more}.": "Ta ut minst {more}."
+ "Take out at least {more}.": "Ta ut minst {more}.",
+ "Mark all but the newest": "Markera alla utom den nyaste",
+ "Mark all but the oldest": "Markera alla utom den äldsta",
+ "This folder is empty": "Den här mappen är tom"
 }

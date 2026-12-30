@@ -50,8 +50,6 @@
  "Search again": "Նորից որոնել",
  "Any size": "Ցանկացած չափ",
  "Move {n} to the Recycle Bin ({size})": "Տեղափոխել {n}-ը ջնջվածների զամբյուղ ({size})",
- "Keep the newest": "Պահել նորագույնը",
- "Keep the oldest": "Պահել հնագույնը",
  "Clear selection": "Մաքրել ընտրությունը",
  "{size} could be freed": "Կարելի է ազատել {size}",
  "+1 hard link": "+1 կոշտ հղում",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Սա {n} տարբերակներից ամենանորն է։",
  "Together {size}, the Recycle Bin takes {room}.": "Միասին՝ {size}, Աղբամանը տեղավորում է {room}։",
  "Unmark at least {more}.": "Հանեք առնվազն {more}-ի նշումը։",
- "Take out at least {more}.": "Հանեք առնվազն {more}։"
+ "Take out at least {more}.": "Հանեք առնվազն {more}։",
+ "Mark all but the newest": "Նշել բոլորը, բացի ամենանորից",
+ "Mark all but the oldest": "Նշել բոլորը, բացի ամենահնից",
+ "This folder is empty": "Այս պանակը դատարկ է"
 }

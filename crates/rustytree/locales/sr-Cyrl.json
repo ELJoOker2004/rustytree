@@ -50,8 +50,6 @@
  "Search again": "Претражи поново",
  "Any size": "Било која величина",
  "Move {n} to the Recycle Bin ({size})": "Премести {n} у Корпу за отпатке ({size})",
- "Keep the newest": "Задржи најновији",
- "Keep the oldest": "Задржи најстарији",
  "Clear selection": "Поништи избор",
  "{size} could be freed": "Може да се ослободи {size}",
  "+1 hard link": "+1 чврста веза",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Ово је најновија од верзија ({n}).",
  "Together {size}, the Recycle Bin takes {room}.": "Заједно {size}, у Корпу стаје {room}.",
  "Unmark at least {more}.": "Уклоните ознаку са најмање {more}.",
- "Take out at least {more}.": "Извадите најмање {more}."
+ "Take out at least {more}.": "Извадите најмање {more}.",
+ "Mark all but the newest": "Означи све осим најновије",
+ "Mark all but the oldest": "Означи све осим најстарије",
+ "This folder is empty": "Ова фасцикла је празна"
 }

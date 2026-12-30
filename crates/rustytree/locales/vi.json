@@ -50,8 +50,6 @@
  "Search again": "Tìm lại",
  "Any size": "Mọi kích thước",
  "Move {n} to the Recycle Bin ({size})": "Chuyển {n} tệp vào Thùng rác ({size})",
- "Keep the newest": "Giữ tệp mới nhất",
- "Keep the oldest": "Giữ tệp cũ nhất",
  "Clear selection": "Bỏ chọn",
  "{size} could be freed": "Có thể giải phóng {size}",
  "+1 hard link": "+1 liên kết cứng",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Đây là bản mới nhất trong {n} phiên bản.",
  "Together {size}, the Recycle Bin takes {room}.": "Tổng cộng {size}, Thùng rác chứa được {room}.",
  "Unmark at least {more}.": "Bỏ đánh dấu ít nhất {more}.",
- "Take out at least {more}.": "Lấy ra ít nhất {more}."
+ "Take out at least {more}.": "Lấy ra ít nhất {more}.",
+ "Mark all but the newest": "Đánh dấu tất cả trừ bản mới nhất",
+ "Mark all but the oldest": "Đánh dấu tất cả trừ bản cũ nhất",
+ "This folder is empty": "Thư mục này trống"
 }

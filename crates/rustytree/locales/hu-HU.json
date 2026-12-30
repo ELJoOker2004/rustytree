@@ -50,8 +50,6 @@
  "Search again": "Keresés újra",
  "Any size": "Bármilyen méret",
  "Move {n} to the Recycle Bin ({size})": "{n} áthelyezése a Lomtárba ({size})",
- "Keep the newest": "A legújabb megtartása",
- "Keep the oldest": "A legrégebbi megtartása",
  "Clear selection": "Kijelölés törlése",
  "{size} could be freed": "{size} szabadítható fel",
  "+1 hard link": "+1 kemény hivatkozás",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Ez a legújabb a(z) {n} verzió közül.",
  "Together {size}, the Recycle Bin takes {room}.": "Összesen {size}, a Lomtárba {room} fér.",
  "Unmark at least {more}.": "Vegye le a jelölést legalább {more} méretről.",
- "Take out at least {more}.": "Vegyen ki legalább {more} méretet."
+ "Take out at least {more}.": "Vegyen ki legalább {more} méretet.",
+ "Mark all but the newest": "Mind megjelölése a legújabb kivételével",
+ "Mark all but the oldest": "Mind megjelölése a legrégebbi kivételével",
+ "This folder is empty": "Ez a mappa üres"
 }

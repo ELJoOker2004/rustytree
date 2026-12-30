@@ -3446,6 +3446,7 @@ impl View {
         let body = match self.tab {
             t if t != Tab::Copies && self.is_none_found() => v_flex().flex_1().min_h_0().items_center().justify_center().gap(px(10.)).px(px(24.)).child(say("No items match the filter."))
                 .child(self.button("all-none", None, say("Show everything"), true).border_1().border_color(l.border).on_click(cx.listener(|v, _, window, cx| v.show_everything(window, cx)))),
+            _ if self.scan.is_none() && self.tree.as_ref().is_some_and(|t| has_nothing(t, self.view)) => v_flex().flex_1().min_h_0().items_center().justify_center().px(px(24.)).text_color(l.ink3).child(say("This folder is empty")),
             Tab::Map => v_flex().flex_1().min_h_0().child(self.map(window, cx)).when(!self.is_bare(), |d| d.child(self.legend())),
             Tab::Largest => self.largest(cx),
             Tab::Types => self.types(cx),
@@ -3981,7 +3982,7 @@ impl View {
         let mark = |id: &'static str, name: &'static str, newest: bool| {
             self.button(id, None, name, true).border_1().border_color(l.border).on_click(cx.listener(move |v, _, _, cx| v.mark_copies(newest, cx)))
         };
-        h_flex().flex_wrap().gap(px(6.)).child(mark("copies-newest", say("Keep the newest"), true)).child(mark("copies-oldest", say("Keep the oldest"), false))
+        h_flex().flex_wrap().gap(px(6.)).child(mark("copies-newest", say("Mark all but the newest"), true)).child(mark("copies-oldest", say("Mark all but the oldest"), false))
             .map(|d| d
                 .child(self.button("copies-clear", None, say("Clear selection"), marked > 0 && !self.deleting).on_click(cx.listener(|v, _, _, cx| {
                     if v.deleting {
@@ -5106,6 +5107,11 @@ impl Render for View {
     }
 }
 
+/// A folder that was read and has nothing in it, not even an empty folder or a link.
+fn has_nothing(t: &Tree, folder: NodeId) -> bool {
+    t.state(folder) == Some(State::Listed) && t.children(folder).all(|n| t.is_gone(n))
+}
+
 /// Where "Clean up" leads: the list that is open, else the one chosen last, and the duplicates where there are no older versions.
 fn tidy_tab(now: Tab, copies_last: bool, none_older: bool) -> Tab {
     match now {
@@ -5178,6 +5184,20 @@ mod tests {
         assert_eq!([tidy_tab(Tab::Older, true, true), tidy_tab(Tab::Copies, false, false)], [Tab::Older, Tab::Copies]);
         // (another folder after one without older versions: the setting was not touched)
         assert!(!Settings::default().copies_last);
+    }
+
+    #[test]
+    fn a_folder_with_nothing_in_it_is_told_from_one_that_only_has_no_size() {
+        let d = std::env::temp_dir().join(format!("rustytree-nothing-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("around").join("empty")).unwrap();
+        std::fs::write(d.join("no size.txt"), "").unwrap();
+        let (tree, _) = Scan::start(&d, Options::default()).wait().unwrap();
+        let of = |p: &str| has_nothing(&tree, tree.find(&d.join(p)).unwrap());
+        assert_eq!([has_nothing(&tree, 0), of("around"), of(r"around\empty"), of("no size.txt")], [false, false, true, false]);
+        // (what went to the bin is no longer in it)
+        tree.forget(tree.find(&d.join(r"around\empty")).unwrap());
+        assert!(of("around"));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

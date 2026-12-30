@@ -50,8 +50,6 @@
  "Search again": "Pretraži ponovno",
  "Any size": "Bilo koja veličina",
  "Move {n} to the Recycle Bin ({size})": "Premjesti {n} u Koš za smeće ({size})",
- "Keep the newest": "Zadrži najnovije",
- "Keep the oldest": "Zadrži najstarije",
  "Clear selection": "Poništi odabir",
  "{size} could be freed": "Moglo bi se osloboditi {size}",
  "+1 hard link": "+1 tvrda veza",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Ovo je najnovija od verzija ({n}).",
  "Together {size}, the Recycle Bin takes {room}.": "Zajedno {size}, u Koš stane {room}.",
  "Unmark at least {more}.": "Uklonite oznaku s najmanje {more}.",
- "Take out at least {more}.": "Izvadite najmanje {more}."
+ "Take out at least {more}.": "Izvadite najmanje {more}.",
+ "Mark all but the newest": "Označi sve osim najnovije",
+ "Mark all but the oldest": "Označi sve osim najstarije",
+ "This folder is empty": "Ova je mapa prazna"
 }

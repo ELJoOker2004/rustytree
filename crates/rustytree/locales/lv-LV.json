@@ -50,8 +50,6 @@
  "Search again": "Meklēt vēlreiz",
  "Any size": "Jebkurš izmērs",
  "Move {n} to the Recycle Bin ({size})": "Pārvietot {n} uz atkritni ({size})",
- "Keep the newest": "Paturēt jaunāko",
- "Keep the oldest": "Paturēt vecāko",
  "Clear selection": "Notīrīt atlasi",
  "{size} could be freed": "Var atbrīvot {size}",
  "+1 hard link": "+1 cieta saite",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Šī ir jaunākā no versijām ({n}).",
  "Together {size}, the Recycle Bin takes {room}.": "Kopā {size}, Atkritnē ietilpst {room}.",
  "Unmark at least {more}.": "Noņemiet atzīmi vismaz {more}.",
- "Take out at least {more}.": "Izņemiet vismaz {more}."
+ "Take out at least {more}.": "Izņemiet vismaz {more}.",
+ "Mark all but the newest": "Atzīmēt visus, izņemot jaunāko",
+ "Mark all but the oldest": "Atzīmēt visus, izņemot vecāko",
+ "This folder is empty": "Šī mape ir tukša"
 }

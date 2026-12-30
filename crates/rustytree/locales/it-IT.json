@@ -50,8 +50,6 @@
  "Search again": "Cerca di nuovo",
  "Any size": "Qualsiasi dimensione",
  "Move {n} to the Recycle Bin ({size})": "Sposta {n} nel Cestino ({size})",
- "Keep the newest": "Mantieni il più recente",
- "Keep the oldest": "Mantieni il più vecchio",
  "Clear selection": "Cancella selezione",
  "{size} could be freed": "{size} liberabili",
  "+1 hard link": "+1 collegamento fisso",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Questa è la più recente di {n} versioni.",
  "Together {size}, the Recycle Bin takes {room}.": "In tutto {size}, il Cestino accetta {room}.",
  "Unmark at least {more}.": "Deseleziona almeno {more}.",
- "Take out at least {more}.": "Togli almeno {more}."
+ "Take out at least {more}.": "Togli almeno {more}.",
+ "Mark all but the newest": "Segna tutti tranne il più recente",
+ "Mark all but the oldest": "Segna tutti tranne il più vecchio",
+ "This folder is empty": "Questa cartella è vuota"
 }

@@ -50,8 +50,6 @@
  "Search again": "Torna a cercar",
  "Any size": "Qualsevol mida",
  "Move {n} to the Recycle Bin ({size})": "Mou {n} a la Paperera de reciclatge ({size})",
- "Keep the newest": "Conserva el més nou",
- "Keep the oldest": "Conserva el més antic",
  "Clear selection": "Esborra la selecció",
  "{size} could be freed": "Es podrien alliberar {size}",
  "+1 hard link": "+1 enllaç dur",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Aquesta és la més nova de {n} versions.",
  "Together {size}, the Recycle Bin takes {room}.": "En total {size}, la Paperera admet {room}.",
  "Unmark at least {more}.": "Desmarqueu almenys {more}.",
- "Take out at least {more}.": "Traieu almenys {more}."
+ "Take out at least {more}.": "Traieu almenys {more}.",
+ "Mark all but the newest": "Marca-ho tot menys el més nou",
+ "Mark all but the oldest": "Marca-ho tot menys el més antic",
+ "This folder is empty": "Aquesta carpeta és buida"
 }

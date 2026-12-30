@@ -50,8 +50,6 @@
  "Search again": "重新搜索",
  "Any size": "任意大小",
  "Move {n} to the Recycle Bin ({size})": "将 {n} 个移入回收站（{size}）",
- "Keep the newest": "保留最新的",
- "Keep the oldest": "保留最旧的",
  "Clear selection": "清除选择",
  "{size} could be freed": "可释放 {size}",
  "+1 hard link": "+1 个硬链接",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "这是 {n} 个版本中最新的一个。",
  "Together {size}, the Recycle Bin takes {room}.": "合计 {size}，回收站可容纳 {room}。",
  "Unmark at least {more}.": "请至少取消标记 {more}。",
- "Take out at least {more}.": "请至少取出 {more}。"
+ "Take out at least {more}.": "请至少取出 {more}。",
+ "Mark all but the newest": "标记除最新以外的全部",
+ "Mark all but the oldest": "标记除最旧以外的全部",
+ "This folder is empty": "此文件夹为空"
 }

@@ -50,8 +50,6 @@
  "Search again": "بحث مجددًا",
  "Any size": "أي حجم",
  "Move {n} to the Recycle Bin ({size})": "نقل {n} إلى سلة المحذوفات ({size})",
- "Keep the newest": "الإبقاء على الأحدث",
- "Keep the oldest": "الإبقاء على الأقدم",
  "Clear selection": "مسح التحديد",
  "{size} could be freed": "يمكن تحرير {size}",
  "+1 hard link": "+رابط صلب واحد",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "هذا هو الأحدث من بين {n} إصدارات.",
  "Together {size}, the Recycle Bin takes {room}.": "المجموع {size}، وسلة المحذوفات تتسع لـ {room}.",
  "Unmark at least {more}.": "ألغِ تحديد {more} على الأقل.",
- "Take out at least {more}.": "أخرج {more} على الأقل."
+ "Take out at least {more}.": "أخرج {more} على الأقل.",
+ "Mark all but the newest": "تحديد الكل عدا الأحدث",
+ "Mark all but the oldest": "تحديد الكل عدا الأقدم",
+ "This folder is empty": "هذا المجلد فارغ"
 }

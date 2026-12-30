@@ -50,8 +50,6 @@
  "Search again": "Νέα αναζήτηση",
  "Any size": "Οποιοδήποτε μέγεθος",
  "Move {n} to the Recycle Bin ({size})": "Μετακίνηση {n} στον Κάδο ανακύκλωσης ({size})",
- "Keep the newest": "Διατήρηση του νεότερου",
- "Keep the oldest": "Διατήρηση του παλαιότερου",
  "Clear selection": "Εκκαθάριση επιλογής",
  "{size} could be freed": "Μπορούν να ελευθερωθούν {size}",
  "+1 hard link": "+1 σκληρός σύνδεσμος",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Αυτή είναι η νεότερη από {n} εκδόσεις.",
  "Together {size}, the Recycle Bin takes {room}.": "Συνολικά {size}, ο Κάδος Ανακύκλωσης χωρά {room}.",
  "Unmark at least {more}.": "Καταργήστε την επιλογή τουλάχιστον {more}.",
- "Take out at least {more}.": "Αφαιρέστε τουλάχιστον {more}."
+ "Take out at least {more}.": "Αφαιρέστε τουλάχιστον {more}.",
+ "Mark all but the newest": "Επιλογή όλων εκτός από το νεότερο",
+ "Mark all but the oldest": "Επιλογή όλων εκτός από το παλαιότερο",
+ "This folder is empty": "Αυτός ο φάκελος είναι κενός"
 }

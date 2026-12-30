@@ -50,8 +50,6 @@
  "Search again": "ხელახლა ძიება",
  "Any size": "ნებისმიერი ზომა",
  "Move {n} to the Recycle Bin ({size})": "{n} გადატანა რეციკლის ურნაში ({size})",
- "Keep the newest": "ყველაზე ახლის დატოვება",
- "Keep the oldest": "ყველაზე ძველის დატოვება",
  "Clear selection": "მონიშვნის მოხსნა",
  "{size} could be freed": "გასათავისუფლებელია {size}",
  "+1 hard link": "+1 მყარი ბმული",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "ეს არის უახლესი {n} ვერსიიდან.",
  "Together {size}, the Recycle Bin takes {room}.": "ერთად {size}, ურნაში ეტევა {room}.",
  "Unmark at least {more}.": "მოხსენით მონიშვნა მინიმუმ {more}-ს.",
- "Take out at least {more}.": "ამოიღეთ მინიმუმ {more}."
+ "Take out at least {more}.": "ამოიღეთ მინიმუმ {more}.",
+ "Mark all but the newest": "ყველას მონიშვნა უახლესის გარდა",
+ "Mark all but the oldest": "ყველას მონიშვნა უძველესის გარდა",
+ "This folder is empty": "ეს საქაღალდე ცარიელია"
 }

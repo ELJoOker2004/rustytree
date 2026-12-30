@@ -50,8 +50,6 @@
  "Search again": "再検索",
  "Any size": "すべてのサイズ",
  "Move {n} to the Recycle Bin ({size})": "{n} 個をごみ箱に移動（{size}）",
- "Keep the newest": "新しいものを残す",
- "Keep the oldest": "古いものを残す",
  "Clear selection": "選択を解除",
  "{size} could be freed": "解放できる容量 {size}",
  "+1 hard link": "ハード リンク +1",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "これは {n} 個のバージョンのうち最新のものです。",
  "Together {size}, the Recycle Bin takes {room}.": "合計 {size}、ごみ箱に入るのは {room} です。",
  "Unmark at least {more}.": "少なくとも {more} 分のマークを外してください。",
- "Take out at least {more}.": "少なくとも {more} 分を取り出してください。"
+ "Take out at least {more}.": "少なくとも {more} 分を取り出してください。",
+ "Mark all but the newest": "最新以外をすべてマーク",
+ "Mark all but the oldest": "最古以外をすべてマーク",
+ "This folder is empty": "このフォルダーは空です"
 }

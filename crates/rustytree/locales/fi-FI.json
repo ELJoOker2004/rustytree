@@ -50,8 +50,6 @@
  "Search again": "Hae uudelleen",
  "Any size": "Mikä tahansa koko",
  "Move {n} to the Recycle Bin ({size})": "Siirrä {n} roskakoriin ({size})",
- "Keep the newest": "Säilytä uusin",
- "Keep the oldest": "Säilytä vanhin",
  "Clear selection": "Tyhjennä valinta",
  "{size} could be freed": "{size} voitaisiin vapauttaa",
  "+1 hard link": "+1 kovalinkki",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Tämä on uusin {n} versiosta.",
  "Together {size}, the Recycle Bin takes {room}.": "Yhteensä {size}, Roskakoriin mahtuu {room}.",
  "Unmark at least {more}.": "Poista merkintä vähintään {more} verran.",
- "Take out at least {more}.": "Ota pois vähintään {more}."
+ "Take out at least {more}.": "Ota pois vähintään {more}.",
+ "Mark all but the newest": "Merkitse kaikki paitsi uusin",
+ "Mark all but the oldest": "Merkitse kaikki paitsi vanhin",
+ "This folder is empty": "Tämä kansio on tyhjä"
 }

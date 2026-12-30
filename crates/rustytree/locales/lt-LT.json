@@ -50,8 +50,6 @@
  "Search again": "Ieškoti dar kartą",
  "Any size": "Bet koks dydis",
  "Move {n} to the Recycle Bin ({size})": "Perkelti {n} į Šiukšlinę ({size})",
- "Keep the newest": "Palikti naujausią",
- "Keep the oldest": "Palikti seniausią",
  "Clear selection": "Panaikinti pasirinkimą",
  "{size} could be freed": "Galima atlaisvinti {size}",
  "+1 hard link": "+1 kieta nuoroda",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Tai naujausia iš versijų ({n}).",
  "Together {size}, the Recycle Bin takes {room}.": "Iš viso {size}, į Šiukšlinę telpa {room}.",
  "Unmark at least {more}.": "Nuimkite žymę bent nuo {more}.",
- "Take out at least {more}.": "Išimkite bent {more}."
+ "Take out at least {more}.": "Išimkite bent {more}.",
+ "Mark all but the newest": "Žymėti visus, išskyrus naujausią",
+ "Mark all but the oldest": "Žymėti visus, išskyrus seniausią",
+ "This folder is empty": "Šis aplankas tuščias"
 }

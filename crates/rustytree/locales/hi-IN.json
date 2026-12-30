@@ -50,8 +50,6 @@
  "Search again": "फिर से खोजें",
  "Any size": "कोई भी आकार",
  "Move {n} to the Recycle Bin ({size})": "{n} को रीसायकल बिन में ले जाएँ ({size})",
- "Keep the newest": "सबसे नई रखें",
- "Keep the oldest": "सबसे पुरानी रखें",
  "Clear selection": "चयन साफ़ करें",
  "{size} could be freed": "{size} खाली हो सकता है",
  "+1 hard link": "+1 हार्ड लिंक",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "यह {n} संस्करणों में सबसे नया है।",
  "Together {size}, the Recycle Bin takes {room}.": "कुल {size}, रीसायकल बिन में {room} आता है।",
  "Unmark at least {more}.": "कम से कम {more} से निशान हटाएँ।",
- "Take out at least {more}.": "कम से कम {more} बाहर निकालें।"
+ "Take out at least {more}.": "कम से कम {more} बाहर निकालें।",
+ "Mark all but the newest": "सबसे नए को छोड़कर सभी चिह्नित करें",
+ "Mark all but the oldest": "सबसे पुराने को छोड़कर सभी चिह्नित करें",
+ "This folder is empty": "यह फ़ोल्डर खाली है"
 }

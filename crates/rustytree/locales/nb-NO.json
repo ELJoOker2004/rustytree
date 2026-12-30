@@ -50,8 +50,6 @@
  "Search again": "Søk på nytt",
  "Any size": "Alle størrelser",
  "Move {n} to the Recycle Bin ({size})": "Flytt {n} til papirkurven ({size})",
- "Keep the newest": "Behold den nyeste",
- "Keep the oldest": "Behold den eldste",
  "Clear selection": "Fjern markering",
  "{size} could be freed": "{size} kan frigjøres",
  "+1 hard link": "+1 hardlenke",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Dette er den nyeste av {n} versjoner.",
  "Together {size}, the Recycle Bin takes {room}.": "Til sammen {size}, papirkurven har plass til {room}.",
  "Unmark at least {more}.": "Fjern merkingen av minst {more}.",
- "Take out at least {more}.": "Ta ut minst {more}."
+ "Take out at least {more}.": "Ta ut minst {more}.",
+ "Mark all but the newest": "Merk alle unntatt den nyeste",
+ "Mark all but the oldest": "Merk alle unntatt den eldste",
+ "This folder is empty": "Denne mappen er tom"
 }

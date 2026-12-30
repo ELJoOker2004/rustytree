@@ -50,8 +50,6 @@
  "Search again": "Opnieuw zoeken",
  "Any size": "Elke grootte",
  "Move {n} to the Recycle Bin ({size})": "{n} naar de Prullenbak verplaatsen ({size})",
- "Keep the newest": "Het nieuwste bewaren",
- "Keep the oldest": "Het oudste bewaren",
  "Clear selection": "Selectie wissen",
  "{size} could be freed": "{size} kan worden vrijgemaakt",
  "+1 hard link": "+1 harde koppeling",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Dit is de nieuwste van {n} versies.",
  "Together {size}, the Recycle Bin takes {room}.": "Samen {size}, in de Prullenbak past {room}.",
  "Unmark at least {more}.": "Haal de markering van ten minste {more} weg.",
- "Take out at least {more}.": "Haal er ten minste {more} uit."
+ "Take out at least {more}.": "Haal er ten minste {more} uit.",
+ "Mark all but the newest": "Alles markeren behalve de nieuwste",
+ "Mark all but the oldest": "Alles markeren behalve de oudste",
+ "This folder is empty": "Deze map is leeg"
 }

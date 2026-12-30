@@ -50,8 +50,6 @@
  "Search again": "Caută din nou",
  "Any size": "Orice dimensiune",
  "Move {n} to the Recycle Bin ({size})": "Mută {n} în Coșul de reciclare ({size})",
- "Keep the newest": "Păstrează cel mai nou",
- "Keep the oldest": "Păstrează cel mai vechi",
  "Clear selection": "Golește selecția",
  "{size} could be freed": "{size} pot fi eliberate",
  "+1 hard link": "+1 legătură fizică",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Aceasta este cea mai nouă dintre versiuni ({n}).",
  "Together {size}, the Recycle Bin takes {room}.": "Împreună {size}, în Coșul de reciclare încap {room}.",
  "Unmark at least {more}.": "Debifați cel puțin {more}.",
- "Take out at least {more}.": "Scoateți cel puțin {more}."
+ "Take out at least {more}.": "Scoateți cel puțin {more}.",
+ "Mark all but the newest": "Marchează tot în afară de cel mai nou",
+ "Mark all but the oldest": "Marchează tot în afară de cel mai vechi",
+ "This folder is empty": "Acest folder este gol"
 }

@@ -50,8 +50,6 @@
  "Search again": "ស្វែងរកម្តងទៀត",
  "Any size": "ទំហំណាក៏បាន",
  "Move {n} to the Recycle Bin ({size})": "ផ្លាស់ទី {n} ទៅធុងចោលសម្រាម ({size})",
- "Keep the newest": "រក្សាថ្មីបំផុត",
- "Keep the oldest": "រក្សាចាស់បំផុត",
  "Clear selection": "សម្អាតការជ្រើស",
  "{size} could be freed": "អាចបានទំហំ {size}",
  "+1 hard link": "+1 ហាតលីង",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "នេះគឺជាកំណែថ្មីបំផុតក្នុងចំណោម {n} កំណែ។",
  "Together {size}, the Recycle Bin takes {room}.": "សរុប {size} ធុងសំរាមទទួលបាន {room}។",
  "Unmark at least {more}.": "ដកសញ្ញាចេញយ៉ាងតិច {more}។",
- "Take out at least {more}.": "យកចេញយ៉ាងតិច {more}។"
+ "Take out at least {more}.": "យកចេញយ៉ាងតិច {more}។",
+ "Mark all but the newest": "សម្គាល់ទាំងអស់លើកលែងតែថ្មីបំផុត",
+ "Mark all but the oldest": "សម្គាល់ទាំងអស់លើកលែងតែចាស់បំផុត",
+ "This folder is empty": "ថតនេះទទេ"
 }

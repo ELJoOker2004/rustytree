@@ -50,8 +50,6 @@
  "Search again": "Soek weer",
  "Any size": "Enige grootte",
  "Move {n} to the Recycle Bin ({size})": "Skuif {n} na die Asblik ({size})",
- "Keep the newest": "Hou die nuutste",
- "Keep the oldest": "Hou die oudste",
  "Clear selection": "Maak keuse skoon",
  "{size} could be freed": "{size} kan vrygemaak word",
  "+1 hard link": "+1 harde skakel",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Dit is die nuutste van {n} weergawes.",
  "Together {size}, the Recycle Bin takes {room}.": "Saam {size}, die Asblik neem {room}.",
  "Unmark at least {more}.": "Haal die merk van ten minste {more} af.",
- "Take out at least {more}.": "Haal ten minste {more} uit."
+ "Take out at least {more}.": "Haal ten minste {more} uit.",
+ "Mark all but the newest": "Merk almal behalwe die nuutste",
+ "Mark all but the oldest": "Merk almal behalwe die oudste",
+ "This folder is empty": "Hierdie omslag is leeg"
 }

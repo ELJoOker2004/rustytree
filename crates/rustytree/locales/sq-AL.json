@@ -50,8 +50,6 @@
  "Search again": "Kërko përsëri",
  "Any size": "Çdo madhësi",
  "Move {n} to the Recycle Bin ({size})": "Zhvendos {n} në Koshën e riciklimit ({size})",
- "Keep the newest": "Mbaj më të riun",
- "Keep the oldest": "Mbaj më të vjetrin",
  "Clear selection": "Pastro zgjedhjen",
  "{size} could be freed": "Mund të liroheshin {size}",
  "+1 hard link": "+1 lidhje e fortë",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Ky është më i riu nga {n} versione.",
  "Together {size}, the Recycle Bin takes {room}.": "Gjithsej {size}, Koshi nxë {room}.",
  "Unmark at least {more}.": "Hiqni shenjën nga të paktën {more}.",
- "Take out at least {more}.": "Nxirrni të paktën {more}."
+ "Take out at least {more}.": "Nxirrni të paktën {more}.",
+ "Mark all but the newest": "Shëno të gjithë përveç më të riut",
+ "Mark all but the oldest": "Shëno të gjithë përveç më të vjetrit",
+ "This folder is empty": "Kjo dosje është bosh"
 }

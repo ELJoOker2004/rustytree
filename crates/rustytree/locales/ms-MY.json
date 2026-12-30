@@ -50,8 +50,6 @@
  "Search again": "Cari semula",
  "Any size": "Sebarang saiz",
  "Move {n} to the Recycle Bin ({size})": "Pindahkan {n} ke Tong Kitar Semula ({size})",
- "Keep the newest": "Kekalkan yang terbaharu",
- "Keep the oldest": "Kekalkan yang tertua",
  "Clear selection": "Kosongkan pilihan",
  "{size} could be freed": "{size} boleh dibebaskan",
  "+1 hard link": "+1 pautan keras",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Ini yang terbaharu daripada {n} versi.",
  "Together {size}, the Recycle Bin takes {room}.": "Jumlahnya {size}, Tong Kitar Semula memuatkan {room}.",
  "Unmark at least {more}.": "Buang tanda pada sekurang-kurangnya {more}.",
- "Take out at least {more}.": "Keluarkan sekurang-kurangnya {more}."
+ "Take out at least {more}.": "Keluarkan sekurang-kurangnya {more}.",
+ "Mark all but the newest": "Tanda semua kecuali yang terbaharu",
+ "Mark all but the oldest": "Tanda semua kecuali yang terlama",
+ "This folder is empty": "Folder ini kosong"
 }

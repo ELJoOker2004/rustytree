@@ -50,8 +50,6 @@
  "Search again": "Search again",
  "Any size": "Any size",
  "Move {n} to the Recycle Bin ({size})": "Move {n} to the Recycle Bin ({size})",
- "Keep the newest": "Keep the newest",
- "Keep the oldest": "Keep the oldest",
  "Clear selection": "Clear selection",
  "{size} could be freed": "{size} could be freed",
  "+1 hard link": "+1 hard link",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "This is the newest of {n} versions.",
  "Together {size}, the Recycle Bin takes {room}.": "Together {size}, the Recycle Bin takes {room}.",
  "Unmark at least {more}.": "Unmark at least {more}.",
- "Take out at least {more}.": "Take out at least {more}."
+ "Take out at least {more}.": "Take out at least {more}.",
+ "Mark all but the newest": "Mark all but the newest",
+ "Mark all but the oldest": "Mark all but the oldest",
+ "This folder is empty": "This folder is empty"
 }

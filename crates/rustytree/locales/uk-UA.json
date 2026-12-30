@@ -50,8 +50,6 @@
  "Search again": "Шукати знову",
  "Any size": "Будь-який розмір",
  "Move {n} to the Recycle Bin ({size})": "Перемістити {n} до Кошика ({size})",
- "Keep the newest": "Залишити найновіший",
- "Keep the oldest": "Залишити найстаріший",
  "Clear selection": "Зняти вибір",
  "{size} could be freed": "Можна звільнити {size}",
  "+1 hard link": "+1 жорстке посилання",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Це найновіша з версій ({n}).",
  "Together {size}, the Recycle Bin takes {room}.": "Разом {size}, Кошик вміщує {room}.",
  "Unmark at least {more}.": "Зніміть позначку щонайменше з {more}.",
- "Take out at least {more}.": "Приберіть щонайменше {more}."
+ "Take out at least {more}.": "Приберіть щонайменше {more}.",
+ "Mark all but the newest": "Позначити всі, крім найновішого",
+ "Mark all but the oldest": "Позначити всі, крім найстарішого",
+ "This folder is empty": "Ця тека порожня"
 }

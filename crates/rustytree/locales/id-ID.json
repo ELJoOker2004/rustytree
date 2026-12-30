@@ -50,8 +50,6 @@
  "Search again": "Cari lagi",
  "Any size": "Ukuran apa pun",
  "Move {n} to the Recycle Bin ({size})": "Pindahkan {n} ke Recycle Bin ({size})",
- "Keep the newest": "Simpan yang terbaru",
- "Keep the oldest": "Simpan yang terlama",
  "Clear selection": "Hapus pilihan",
  "{size} could be freed": "{size} dapat dibebaskan",
  "+1 hard link": "+1 tautan keras",
@@ -245,5 +243,8 @@
  "This is the newest of {n} versions.": "Ini yang terbaru dari {n} versi.",
  "Together {size}, the Recycle Bin takes {room}.": "Total {size}, Recycle Bin menampung {room}.",
  "Unmark at least {more}.": "Hapus tanda pada setidaknya {more}.",
- "Take out at least {more}.": "Keluarkan setidaknya {more}."
+ "Take out at least {more}.": "Keluarkan setidaknya {more}.",
+ "Mark all but the newest": "Tandai semua kecuali yang terbaru",
+ "Mark all but the oldest": "Tandai semua kecuali yang terlama",
+ "This folder is empty": "Folder ini kosong"
 }
