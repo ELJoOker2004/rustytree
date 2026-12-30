@@ -242,5 +242,8 @@
  "Two have the same number": "Dvije imaju isti broj",
  "Not everything could be read": "Nije se moglo pročitati sve",
  "{version} has files with numbers of their own: {items}": "{version} ima datoteke s vlastitim brojevima: {items}",
- "This is the newest of {n} versions.": "Ovo je najnovija od verzija ({n})."
+ "This is the newest of {n} versions.": "Ovo je najnovija od verzija ({n}).",
+ "Together {size}, the Recycle Bin takes {room}.": "Zajedno {size}, u Koš stane {room}.",
+ "Unmark at least {more}.": "Uklonite oznaku s najmanje {more}.",
+ "Take out at least {more}.": "Izvadite najmanje {more}."
 }

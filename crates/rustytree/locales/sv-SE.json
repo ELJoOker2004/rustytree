@@ -242,5 +242,8 @@
  "Two have the same number": "Två har samma nummer",
  "Not everything could be read": "Allt kunde inte läsas",
  "{version} has files with numbers of their own: {items}": "{version} har filer med egna nummer: {items}",
- "This is the newest of {n} versions.": "Det här är den nyaste av {n} versioner."
+ "This is the newest of {n} versions.": "Det här är den nyaste av {n} versioner.",
+ "Together {size}, the Recycle Bin takes {room}.": "Tillsammans {size}, Papperskorgen rymmer {room}.",
+ "Unmark at least {more}.": "Avmarkera minst {more}.",
+ "Take out at least {more}.": "Ta ut minst {more}."
 }

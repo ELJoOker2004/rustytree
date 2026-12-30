@@ -242,5 +242,8 @@
  "Two have the same number": "İkisi aynı numarayı taşıyor",
  "Not everything could be read": "Her şey okunamadı",
  "{version} has files with numbers of their own: {items}": "{version} içinde kendi numarası olan dosyalar var: {items}",
- "This is the newest of {n} versions.": "Bu, {n} sürümün en yenisi."
+ "This is the newest of {n} versions.": "Bu, {n} sürümün en yenisi.",
+ "Together {size}, the Recycle Bin takes {room}.": "Toplam {size}, Geri Dönüşüm Kutusu {room} alır.",
+ "Unmark at least {more}.": "En az {more} tutarında işaret kaldırın.",
+ "Take out at least {more}.": "En az {more} çıkarın."
 }

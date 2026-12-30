@@ -242,5 +242,8 @@
  "Two have the same number": "לשתיים יש אותו מספר",
  "Not everything could be read": "לא ניתן היה לקרוא הכול",
  "{version} has files with numbers of their own: {items}": "ב-{version} יש קבצים עם מספרים משלהם: {items}",
- "This is the newest of {n} versions.": "זו הגרסה החדשה ביותר מתוך {n} גרסאות."
+ "This is the newest of {n} versions.": "זו הגרסה החדשה ביותר מתוך {n} גרסאות.",
+ "Together {size}, the Recycle Bin takes {room}.": "ביחד {size}, סל המיחזור מכיל {room}.",
+ "Unmark at least {more}.": "בטלו את הסימון של {more} לפחות.",
+ "Take out at least {more}.": "הוציאו {more} לפחות."
 }

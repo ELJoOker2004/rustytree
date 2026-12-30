@@ -1899,7 +1899,7 @@ impl View {
                 if v.age.takes_answer(asked) && matches!(v.over, Some(Over::Check(m, false)) if m == n) {
                     v.over = Some(match r {
                         Ok(g) => Over::DeleteNumbered(Rc::new(g)),
-                        Err((name, no)) => Over::Problem(format!("{name}\n{}", no.words()).into()),
+                        Err((name, no)) => Over::Problem(no.words_for(&name, "").into()),
                     });
                     cx.notify();
                 }
@@ -2012,7 +2012,7 @@ impl View {
                 if v.age.takes_answer(asked) && matches!(v.over, Some(Over::CheckBasket)) {
                     v.over = Some(match r {
                         Ok(g) => Over::DeleteBasket(Rc::new(g)),
-                        Err((name, no)) => Over::Problem(format!("{name}\n{}", no.words()).into()),
+                        Err((name, no)) => Over::Problem(no.words_for(&name, say("Take out at least {more}.")).into()),
                     });
                     cx.notify();
                 }
@@ -2881,11 +2881,11 @@ impl View {
                     v.over = Some(match r {
                         Ok(g) => Over::DeleteOlder(Rc::new(g)),
                         Err((n, path, no)) => {
-                            // (the others can go without it; a full bin is none of its own fault)
-                            if !matches!(no, No::BinFull { .. }) {
+                            // (the others can go without it; a full bin is none of its own fault, and neither is what all come to)
+                            if no.is_its_own() {
                                 v.older.unmark(n);
                             }
-                            Over::Problem(format!("{path}\n{}", no.words()).into())
+                            Over::Problem(no.words_for(&path, say("Unmark at least {more}.")).into())
                         }
                     });
                     cx.notify();

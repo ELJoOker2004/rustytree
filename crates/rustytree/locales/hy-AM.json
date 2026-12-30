@@ -242,5 +242,8 @@
  "Two have the same number": "Երկուսն ունեն նույն համարը",
  "Not everything could be read": "Ամեն ինչ կարդալ չհաջողվեց",
  "{version} has files with numbers of their own: {items}": "{version}-ն ունի սեփական համարներով ֆայլեր՝ {items}",
- "This is the newest of {n} versions.": "Սա {n} տարբերակներից ամենանորն է։"
+ "This is the newest of {n} versions.": "Սա {n} տարբերակներից ամենանորն է։",
+ "Together {size}, the Recycle Bin takes {room}.": "Միասին՝ {size}, Աղբամանը տեղավորում է {room}։",
+ "Unmark at least {more}.": "Հանեք առնվազն {more}-ի նշումը։",
+ "Take out at least {more}.": "Հանեք առնվազն {more}։"
 }

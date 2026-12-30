@@ -242,5 +242,8 @@
  "Two have the same number": "இரண்டுக்கு ஒரே எண்",
  "Not everything could be read": "அனைத்தையும் படிக்க முடியவில்லை",
  "{version} has files with numbers of their own: {items}": "{version} இல் சொந்த எண்கள் கொண்ட கோப்புகள் உள்ளன: {items}",
- "This is the newest of {n} versions.": "இது {n} பதிப்புகளில் மிகப் புதியது."
+ "This is the newest of {n} versions.": "இது {n} பதிப்புகளில் மிகப் புதியது.",
+ "Together {size}, the Recycle Bin takes {room}.": "மொத்தம் {size}, மறுசுழற்சி தொட்டி {room} கொள்ளும்.",
+ "Unmark at least {more}.": "குறைந்தது {more} அளவின் குறியை நீக்கவும்.",
+ "Take out at least {more}.": "குறைந்தது {more} வெளியே எடுக்கவும்."
 }

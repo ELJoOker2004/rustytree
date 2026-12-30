@@ -242,5 +242,8 @@
  "Two have the same number": "Duas têm o mesmo número",
  "Not everything could be read": "Nem tudo pôde ser lido",
  "{version} has files with numbers of their own: {items}": "{version} tem arquivos com números próprios: {items}",
- "This is the newest of {n} versions.": "Esta é a mais recente de {n} versões."
+ "This is the newest of {n} versions.": "Esta é a mais recente de {n} versões.",
+ "Together {size}, the Recycle Bin takes {room}.": "No total {size}, a Lixeira comporta {room}.",
+ "Unmark at least {more}.": "Desmarque pelo menos {more}.",
+ "Take out at least {more}.": "Retire pelo menos {more}."
 }

@@ -242,5 +242,8 @@
  "Two have the same number": "Divām ir viens un tas pats numurs",
  "Not everything could be read": "Neizdevās visu nolasīt",
  "{version} has files with numbers of their own: {items}": "{version} ir faili ar saviem numuriem: {items}",
- "This is the newest of {n} versions.": "Šī ir jaunākā no versijām ({n})."
+ "This is the newest of {n} versions.": "Šī ir jaunākā no versijām ({n}).",
+ "Together {size}, the Recycle Bin takes {room}.": "Kopā {size}, Atkritnē ietilpst {room}.",
+ "Unmark at least {more}.": "Noņemiet atzīmi vismaz {more}.",
+ "Take out at least {more}.": "Izņemiet vismaz {more}."
 }

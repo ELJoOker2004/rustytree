@@ -242,5 +242,8 @@
  "Two have the same number": "Dua mempunyai nombor yang sama",
  "Not everything could be read": "Tidak semuanya dapat dibaca",
  "{version} has files with numbers of their own: {items}": "{version} mempunyai fail dengan nombor sendiri: {items}",
- "This is the newest of {n} versions.": "Ini yang terbaharu daripada {n} versi."
+ "This is the newest of {n} versions.": "Ini yang terbaharu daripada {n} versi.",
+ "Together {size}, the Recycle Bin takes {room}.": "Jumlahnya {size}, Tong Kitar Semula memuatkan {room}.",
+ "Unmark at least {more}.": "Buang tanda pada sekurang-kurangnya {more}.",
+ "Take out at least {more}.": "Keluarkan sekurang-kurangnya {more}."
 }

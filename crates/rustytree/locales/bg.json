@@ -242,5 +242,8 @@
  "Two have the same number": "Две имат един и същ номер",
  "Not everything could be read": "Не всичко можа да се прочете",
  "{version} has files with numbers of their own: {items}": "{version} има файлове със собствени номера: {items}",
- "This is the newest of {n} versions.": "Това е най-новата от {n} версии."
+ "This is the newest of {n} versions.": "Това е най-новата от {n} версии.",
+ "Together {size}, the Recycle Bin takes {room}.": "Общо {size}, Кошчето побира {room}.",
+ "Unmark at least {more}.": "Махнете отметката от поне {more}.",
+ "Take out at least {more}.": "Извадете поне {more}."
 }

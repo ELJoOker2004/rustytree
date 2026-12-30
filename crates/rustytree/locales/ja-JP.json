@@ -242,5 +242,8 @@
  "Two have the same number": "同じ番号のものが 2 つあります",
  "Not everything could be read": "一部を読み取れませんでした",
  "{version} has files with numbers of their own: {items}": "{version} には独自の番号を持つファイルがあります: {items}",
- "This is the newest of {n} versions.": "これは {n} 個のバージョンのうち最新のものです。"
+ "This is the newest of {n} versions.": "これは {n} 個のバージョンのうち最新のものです。",
+ "Together {size}, the Recycle Bin takes {room}.": "合計 {size}、ごみ箱に入るのは {room} です。",
+ "Unmark at least {more}.": "少なくとも {more} 分のマークを外してください。",
+ "Take out at least {more}.": "少なくとも {more} 分を取り出してください。"
 }

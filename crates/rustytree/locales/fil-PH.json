@@ -242,5 +242,8 @@
  "Two have the same number": "Dalawa ang may iisang numero",
  "Not everything could be read": "Hindi nabasa ang lahat",
  "{version} has files with numbers of their own: {items}": "May mga file ang {version} na may sariling numero: {items}",
- "This is the newest of {n} versions.": "Ito ang pinakabago sa {n} bersyon."
+ "This is the newest of {n} versions.": "Ito ang pinakabago sa {n} bersyon.",
+ "Together {size}, the Recycle Bin takes {room}.": "{size} lahat, {room} ang kasya sa Recycle Bin.",
+ "Unmark at least {more}.": "Alisin ang marka ng hindi bababa sa {more}.",
+ "Take out at least {more}.": "Maglabas ng hindi bababa sa {more}."
 }

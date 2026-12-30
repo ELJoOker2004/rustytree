@@ -94,6 +94,8 @@ pub enum No {
     BinOff,
     TooLarge { size: u64, room: u64 },
     BinFull { size: u64, room: u64 },
+    /// Each of them would go, but not all of them together.
+    Together { size: u64, room: u64 },
     /// Windows has a smaller limit of its own for the folder it lies in (Downloads, Documents).
     OwnLimit { size: u64, room: u64 },
     /// What the bin takes could not be found out.
@@ -124,6 +126,20 @@ impl No {
         }
     }
 
+    /// The same for `name`, one of several that were asked about. When only all of them together are too much, no single one is named:
+    /// `less` says what to do then, with `{more}` for how much it is too much.
+    pub fn words_for(&self, name: &str, less: &str) -> String {
+        match self {
+            No::Together { size, room } => format!("{}\n{}", format!("{} {}", self.why(), less.replace("{more}", &text::size(size.saturating_sub(*room)))).trim(), say("Nothing was deleted.")),
+            _ => format!("{name}\n{}", self.words()),
+        }
+    }
+
+    /// Whether the others could go without this one: then it loses its mark.
+    pub fn is_its_own(&self) -> bool {
+        !matches!(self, No::BinFull { .. } | No::Together { .. })
+    }
+
     /// The reason alone.
     pub fn why(&self) -> String {
         match self {
@@ -139,6 +155,7 @@ impl No {
             No::BinOff => say("The Recycle Bin is off or too small for this file").into(),
             No::TooLarge { size, room } | No::OwnLimit { size, room } => format!("{} ({} > {})", say("The Recycle Bin is off or too small for this file"), text::size(*size), text::size(*room)),
             No::BinFull { size, room } => format!("{} ({} > {})", say("The Recycle Bin is too full. Empty it first."), text::size(*size), text::size(*room)),
+            No::Together { size, room } => say("Together {size}, the Recycle Bin takes {room}.").replace("{size}", &text::size(*size)).replace("{room}", &text::size(*room)),
             No::Cloud => say("Some of it is only in the cloud.").into(),
             No::ForGood | No::Other => say("Windows was about to delete more than asked, or for good, so it was stopped.").into(),
             No::Failed(code) => format!("{}: {}", say("Could not be sent to the Recycle Bin"), reason(*code)),
@@ -453,6 +470,20 @@ fn own_takes(own: &[Own], p: &Path, size: u64) -> Result<(), No> {
     Ok(())
 }
 
+/// Whether the bin takes these together, each of which it takes alone. In a folder with a limit of its own, those that lie there count.
+fn all_take(bin: &Bin, own: &[Own], list: &[(&Path, u64)]) -> Result<(), No> {
+    let together = |no| match no {
+        No::TooLarge { size, room } | No::BinFull { size, room } | No::OwnLimit { size, room } => No::Together { size, room },
+        no => no,
+    };
+    let sum = |of: &mut dyn Iterator<Item = u64>| of.fold(0u64, |a, s| a.saturating_add(s));
+    bin.takes(sum(&mut list.iter().map(|x| x.1))).map_err(together)?;
+    own.iter().try_for_each(|o| {
+        let there: Vec<_> = list.iter().filter(|x| within(&low(x.0), &o.folder)).collect();
+        there.first().map_or(Ok(()), |x| own_takes(std::slice::from_ref(o), x.0, sum(&mut there.iter().map(|x| x.1))).map_err(together))
+    })
+}
+
 /// `{374DE290-123F-4565-9164-39C4925E467B}`.
 fn guid(s: &str) -> Option<GUID> {
     let hex: String = s.strip_prefix('{')?.strip_suffix('}')?.split('-').collect();
@@ -717,10 +748,7 @@ pub fn check_all(files: &[(PathBuf, Option<FileId>, bool)]) -> Result<Vec<Checke
     let mut bins = None;
     let list = files.iter().enumerate().map(|(i, (p, id, dir))| check_by(p, *id, *dir, &mut bins).map_err(|no| (i, no))).collect::<Result<Vec<_>, _>>()?;
     if let Some((_, bin, own)) = &bins {
-        let room = list.iter().fold(0u64, |a, c| a.saturating_add(c.room));
-        bin.takes(room).map_err(|no| (0, no))?;
-        // (also where only some of them lie in a folder with a limit of its own: that says no too soon, never too late)
-        list.iter().enumerate().try_for_each(|(i, c)| own_takes(own, &c.path, room).map_err(|no| (i, no)))?;
+        all_take(bin, own, &list.iter().map(|c| (c.path.as_path(), c.room)).collect::<Vec<_>>()).map_err(|no| (0, no))?;
     }
     Ok(list)
 }
@@ -1219,6 +1247,27 @@ mod tests {
         let mut h = Heard::default();
         assert!(!h.allows(0x80, false, true) && h.verdict(After::Whole, 0) == Err(No::Other));
         assert!(!Heard::default().allows(0x80, true, false));
+    }
+
+    /// The report: 135 GB and 61 GB, a bin of 187 GB, and the first of the two was called too large.
+    #[test]
+    fn what_is_too_much_together_is_no_fault_of_the_first() {
+        const GB: u64 = 1 << 30;
+        let bin = Bin { off: false, max: 200 * GB, used: 0 };
+        let (a, b) = (Path::new(r"D:\x\Footage"), Path::new(r"D:\down\Scenes"));
+        assert!(bin.takes(135 * GB).is_ok() && bin.takes(61 * GB).is_ok());
+        assert_eq!(all_take(&bin, &[], &[(a, 135 * GB), (b, 61 * GB)]), Err(No::Together { size: 196 * GB, room: 190 * GB }));
+        assert_eq!(all_take(&bin, &[], &[(a, 129 * GB), (b, 61 * GB)]), Ok(()));
+        assert_eq!(all_take(&Bin { used: 100 * GB, ..bin }, &[], &[(a, 60 * GB), (b, 61 * GB)]), Err(No::Together { size: 121 * GB, room: 90 * GB }));
+        // a folder's own limit counts what lies in it, and nothing beside it
+        let own = [Own { folder: r"d:\down".into(), off: false, max: Some(100 * GB) }];
+        assert_eq!(all_take(&bin, &own, &[(a, 100 * GB), (b, 61 * GB)]), Ok(()));
+        assert_eq!(all_take(&bin, &own, &[(b, 61 * GB), (a, GB), (b, 61 * GB)]), Err(No::Together { size: 122 * GB, room: 95 * GB }));
+        // no name, how much too much, and no mark goes
+        let no = No::Together { size: 196 * GB, room: 190 * GB };
+        assert_eq!(no.words_for("Footage", "Unmark at least {more}."), "Together 196 GB, the Recycle Bin takes 190 GB. Unmark at least 6.0 GB.\nNothing was deleted.");
+        assert!(!no.is_its_own() && !No::BinFull { size: 2, room: 1 }.is_its_own() && No::Changed.is_its_own());
+        assert!(No::Changed.words_for("a.txt", "").starts_with("a.txt\n"));
     }
 
     #[test]

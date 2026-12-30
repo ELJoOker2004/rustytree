@@ -242,5 +242,8 @@
  "Two have the same number": "N'hi ha dues amb el mateix número",
  "Not everything could be read": "No s'ha pogut llegir tot",
  "{version} has files with numbers of their own: {items}": "{version} té fitxers amb números propis: {items}",
- "This is the newest of {n} versions.": "Aquesta és la més nova de {n} versions."
+ "This is the newest of {n} versions.": "Aquesta és la més nova de {n} versions.",
+ "Together {size}, the Recycle Bin takes {room}.": "En total {size}, la Paperera admet {room}.",
+ "Unmark at least {more}.": "Desmarqueu almenys {more}.",
+ "Take out at least {more}.": "Traieu almenys {more}."
 }

@@ -242,5 +242,8 @@
  "Two have the same number": "Două au același număr",
  "Not everything could be read": "Nu s-a putut citi tot",
  "{version} has files with numbers of their own: {items}": "{version} are fișiere cu numere proprii: {items}",
- "This is the newest of {n} versions.": "Aceasta este cea mai nouă dintre versiuni ({n})."
+ "This is the newest of {n} versions.": "Aceasta este cea mai nouă dintre versiuni ({n}).",
+ "Together {size}, the Recycle Bin takes {room}.": "Împreună {size}, în Coșul de reciclare încap {room}.",
+ "Unmark at least {more}.": "Debifați cel puțin {more}.",
+ "Take out at least {more}.": "Scoateți cel puțin {more}."
 }

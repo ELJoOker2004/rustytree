@@ -242,5 +242,8 @@
  "Two have the same number": "دو مورد یک شماره دارند",
  "Not everything could be read": "همه چیز خوانده نشد",
  "{version} has files with numbers of their own: {items}": "{version} فایل‌هایی با شمارهٔ خودشان دارد: {items}",
- "This is the newest of {n} versions.": "این جدیدترین نسخه از میان {n} نسخه است."
+ "This is the newest of {n} versions.": "این جدیدترین نسخه از میان {n} نسخه است.",
+ "Together {size}, the Recycle Bin takes {room}.": "در مجموع {size}؛ سطل بازیافت {room} جا دارد.",
+ "Unmark at least {more}.": "علامت دست‌کم {more} را بردارید.",
+ "Take out at least {more}.": "دست‌کم {more} را بیرون بیاورید."
 }

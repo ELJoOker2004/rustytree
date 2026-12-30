@@ -242,5 +242,8 @@
  "Two have the same number": "Two have the same number",
  "Not everything could be read": "Not everything could be read",
  "{version} has files with numbers of their own: {items}": "{version} has files with numbers of their own: {items}",
- "This is the newest of {n} versions.": "This is the newest of {n} versions."
+ "This is the newest of {n} versions.": "This is the newest of {n} versions.",
+ "Together {size}, the Recycle Bin takes {room}.": "Together {size}, the Recycle Bin takes {room}.",
+ "Unmark at least {more}.": "Unmark at least {more}.",
+ "Take out at least {more}.": "Take out at least {more}."
 }

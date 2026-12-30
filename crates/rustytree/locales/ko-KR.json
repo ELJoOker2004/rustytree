@@ -242,5 +242,8 @@
  "Two have the same number": "두 개의 번호가 같음",
  "Not everything could be read": "일부를 읽을 수 없음",
  "{version} has files with numbers of their own: {items}": "{version}에 자체 번호가 있는 파일이 있습니다: {items}",
- "This is the newest of {n} versions.": "{n}개 버전 중 가장 최신 버전입니다."
+ "This is the newest of {n} versions.": "{n}개 버전 중 가장 최신 버전입니다.",
+ "Together {size}, the Recycle Bin takes {room}.": "합계 {size}, 휴지통에는 {room}까지 들어갑니다.",
+ "Unmark at least {more}.": "최소 {more}만큼 표시를 해제하세요.",
+ "Take out at least {more}.": "최소 {more}만큼 빼세요."
 }

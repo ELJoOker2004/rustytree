@@ -242,5 +242,8 @@
  "Two have the same number": "Kettőnek ugyanaz a száma",
  "Not everything could be read": "Nem lehetett mindent beolvasni",
  "{version} has files with numbers of their own: {items}": "A(z) {version} saját számozású fájlokat tartalmaz: {items}",
- "This is the newest of {n} versions.": "Ez a legújabb a(z) {n} verzió közül."
+ "This is the newest of {n} versions.": "Ez a legújabb a(z) {n} verzió közül.",
+ "Together {size}, the Recycle Bin takes {room}.": "Összesen {size}, a Lomtárba {room} fér.",
+ "Unmark at least {more}.": "Vegye le a jelölést legalább {more} méretről.",
+ "Take out at least {more}.": "Vegyen ki legalább {more} méretet."
 }

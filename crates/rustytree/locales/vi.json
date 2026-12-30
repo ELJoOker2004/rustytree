@@ -242,5 +242,8 @@
  "Two have the same number": "Hai bản có cùng số",
  "Not everything could be read": "Không đọc được tất cả",
  "{version} has files with numbers of their own: {items}": "{version} có các tệp mang số riêng: {items}",
- "This is the newest of {n} versions.": "Đây là bản mới nhất trong {n} phiên bản."
+ "This is the newest of {n} versions.": "Đây là bản mới nhất trong {n} phiên bản.",
+ "Together {size}, the Recycle Bin takes {room}.": "Tổng cộng {size}, Thùng rác chứa được {room}.",
+ "Unmark at least {more}.": "Bỏ đánh dấu ít nhất {more}.",
+ "Take out at least {more}.": "Lấy ra ít nhất {more}."
 }

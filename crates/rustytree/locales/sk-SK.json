@@ -242,5 +242,8 @@
  "Two have the same number": "Dve majú rovnaké číslo",
  "Not everything could be read": "Nepodarilo sa prečítať všetko",
  "{version} has files with numbers of their own: {items}": "{version} má súbory s vlastnými číslami: {items}",
- "This is the newest of {n} versions.": "Toto je najnovšia z verzií ({n})."
+ "This is the newest of {n} versions.": "Toto je najnovšia z verzií ({n}).",
+ "Together {size}, the Recycle Bin takes {room}.": "Spolu {size}, do Koša sa zmestí {room}.",
+ "Unmark at least {more}.": "Zrušte označenie aspoň {more}.",
+ "Take out at least {more}.": "Vyberte aspoň {more}."
 }

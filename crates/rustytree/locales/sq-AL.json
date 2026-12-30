@@ -242,5 +242,8 @@
  "Two have the same number": "Dy kanë të njëjtin numër",
  "Not everything could be read": "Nuk u lexua dot gjithçka",
  "{version} has files with numbers of their own: {items}": "{version} ka skedarë me numra të vetët: {items}",
- "This is the newest of {n} versions.": "Ky është më i riu nga {n} versione."
+ "This is the newest of {n} versions.": "Ky është më i riu nga {n} versione.",
+ "Together {size}, the Recycle Bin takes {room}.": "Gjithsej {size}, Koshi nxë {room}.",
+ "Unmark at least {more}.": "Hiqni shenjën nga të paktën {more}.",
+ "Take out at least {more}.": "Nxirrni të paktën {more}."
 }

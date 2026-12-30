@@ -242,5 +242,8 @@
  "Two have the same number": "ორს ერთი და იგივე ნომერი აქვს",
  "Not everything could be read": "ყველაფერი ვერ წაიკითხა",
  "{version} has files with numbers of their own: {items}": "{version} შეიცავს საკუთარი ნომრების მქონე ფაილებს: {items}",
- "This is the newest of {n} versions.": "ეს არის უახლესი {n} ვერსიიდან."
+ "This is the newest of {n} versions.": "ეს არის უახლესი {n} ვერსიიდან.",
+ "Together {size}, the Recycle Bin takes {room}.": "ერთად {size}, ურნაში ეტევა {room}.",
+ "Unmark at least {more}.": "მოხსენით მონიშვნა მინიმუმ {more}-ს.",
+ "Take out at least {more}.": "ამოიღეთ მინიმუმ {more}."
 }

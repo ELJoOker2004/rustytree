@@ -242,5 +242,8 @@
  "Two have the same number": "Dvi turi tą patį numerį",
  "Not everything could be read": "Nepavyko visko perskaityti",
  "{version} has files with numbers of their own: {items}": "{version} turi failų su savais numeriais: {items}",
- "This is the newest of {n} versions.": "Tai naujausia iš versijų ({n})."
+ "This is the newest of {n} versions.": "Tai naujausia iš versijų ({n}).",
+ "Together {size}, the Recycle Bin takes {room}.": "Iš viso {size}, į Šiukšlinę telpa {room}.",
+ "Unmark at least {more}.": "Nuimkite žymę bent nuo {more}.",
+ "Take out at least {more}.": "Išimkite bent {more}."
 }

@@ -242,5 +242,8 @@
  "Two have the same number": "Twee het dieselfde nommer",
  "Not everything could be read": "Nie alles kon gelees word nie",
  "{version} has files with numbers of their own: {items}": "{version} het lêers met hul eie nommers: {items}",
- "This is the newest of {n} versions.": "Dit is die nuutste van {n} weergawes."
+ "This is the newest of {n} versions.": "Dit is die nuutste van {n} weergawes.",
+ "Together {size}, the Recycle Bin takes {room}.": "Saam {size}, die Asblik neem {room}.",
+ "Unmark at least {more}.": "Haal die merk van ten minste {more} af.",
+ "Take out at least {more}.": "Haal ten minste {more} uit."
 }

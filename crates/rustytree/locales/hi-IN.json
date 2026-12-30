@@ -242,5 +242,8 @@
  "Two have the same number": "दो की संख्या एक ही है",
  "Not everything could be read": "सब कुछ पढ़ा नहीं जा सका",
  "{version} has files with numbers of their own: {items}": "{version} में अपनी अलग संख्या वाली फ़ाइलें हैं: {items}",
- "This is the newest of {n} versions.": "यह {n} संस्करणों में सबसे नया है।"
+ "This is the newest of {n} versions.": "यह {n} संस्करणों में सबसे नया है।",
+ "Together {size}, the Recycle Bin takes {room}.": "कुल {size}, रीसायकल बिन में {room} आता है।",
+ "Unmark at least {more}.": "कम से कम {more} से निशान हटाएँ।",
+ "Take out at least {more}.": "कम से कम {more} बाहर निकालें।"
 }

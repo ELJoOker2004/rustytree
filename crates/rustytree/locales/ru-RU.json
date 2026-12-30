@@ -242,5 +242,8 @@
  "Two have the same number": "У двух одинаковый номер",
  "Not everything could be read": "Не всё удалось прочитать",
  "{version} has files with numbers of their own: {items}": "В {version} есть файлы с собственными номерами: {items}",
- "This is the newest of {n} versions.": "Это самая новая из версий ({n})."
+ "This is the newest of {n} versions.": "Это самая новая из версий ({n}).",
+ "Together {size}, the Recycle Bin takes {room}.": "Вместе {size}, Корзина вмещает {room}.",
+ "Unmark at least {more}.": "Снимите отметку хотя бы с {more}.",
+ "Take out at least {more}.": "Уберите хотя бы {more}."
 }
