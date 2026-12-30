@@ -3856,7 +3856,7 @@ impl View {
         })).size_full().px(px(4.)).track_scroll(&self.copies_list);
         whole.child(head).child(div().relative().flex_1().min_h_0().py(px(4.)).child(list).child(Scrollbar::list("copies-bar", &self.copies_list, ScrollbarMode::Scrolling)))
             .children(self.copies_parts(cx))
-            .when((marked > 0 || self.deleting) && recycle::DELETING && !self.admin, |d| d.child(self.go_row("copies-go", marked, frees, cx, |v, cx| v.ask_delete_copies(None, cx))))
+            .when((has || self.deleting) && recycle::DELETING && !self.admin, |d| d.child(self.go_row("copies-go", marked, frees, cx, |v, cx| v.ask_delete_copies(None, cx))))
     }
 
     /// A tab of "Clean up": the map shows where the files are, the list beside it which they are. In a narrow window the map is above.
@@ -3902,7 +3902,8 @@ impl View {
         line.child(words.clone()).tooltip(Self::tip(words))
     }
 
-    /// The button that moves what is marked: under the list, where nothing else was a moment before.
+    /// The button that moves what is marked: always in this place under the list, so that it never comes to where something else was a
+    /// moment before. With nothing marked it is grey.
     fn go_row(&self, id: &'static str, n: u64, size: u64, cx: &Context<Self>, go: fn(&mut Self, &mut Context<Self>)) -> Div {
         // (while they go the row is still there, or the list would jump: it says how much is left, and cannot be pressed)
         if self.deleting {
@@ -3910,9 +3911,12 @@ impl View {
             return v_flex().flex_shrink_0().px(px(14.)).py(px(8.)).border_t_1().border_color(self.look.divider)
                 .child(h_flex().h(self.px(32.)).gap(px(10.)).child(self.bar(left, self.look.accent)).child(div().flex_shrink_0().text_color(self.look.ink2).child(text::size(size))));
         }
-        let words = say("Move {n} to the Recycle Bin ({size})").replace("{n}", &text::count(n)).replace("{size}", &text::size(size));
-        v_flex().flex_shrink_0().px(px(14.)).py(px(8.)).border_t_1().border_color(self.look.divider)
-            .child(self.strong_button(id, words).w_full().justify_center().on_click(cx.listener(move |v, _, _, cx| go(v, cx))))
+        let words = go_words(n, size);
+        let row = v_flex().flex_shrink_0().px(px(14.)).py(px(8.)).border_t_1().border_color(self.look.divider);
+        if n == 0 {
+            return row.child(self.button(id, None, words, false).h(self.px(32.)).w_full().justify_center().border_1().border_color(self.look.divider).tooltip(Self::tip(say("Select files first."))));
+        }
+        row.child(self.strong_button(id, words).w_full().justify_center().on_click(cx.listener(move |v, _, _, cx| go(v, cx))))
     }
 
     /// How often a file is there, and that in words.
@@ -3964,8 +3968,8 @@ impl View {
             self.button(id, None, name, true).border_1().border_color(l.border).on_click(cx.listener(move |v, _, _, cx| v.mark_copies(newest, cx)))
         };
         h_flex().flex_wrap().gap(px(6.)).child(mark("copies-newest", say("Keep the newest"), true)).child(mark("copies-oldest", say("Keep the oldest"), false))
-            .when(marked > 0, |d| d
-                .child(self.button("copies-clear", None, say("Clear selection"), !self.deleting).on_click(cx.listener(|v, _, _, cx| {
+            .map(|d| d
+                .child(self.button("copies-clear", None, say("Clear selection"), marked > 0 && !self.deleting).on_click(cx.listener(|v, _, _, cx| {
                     if v.deleting {
                         return;
                     }
@@ -4108,26 +4112,28 @@ impl View {
                 .when(!before.trim().is_empty(), |d| d.child(part(before)))
                 .child(self.choice("keep", &[(1, "1"), (2, "2"), (3, "3")], self.settings.keep_newest, |v, n, cx| v.keep_newest(n, cx), cx))
                 .when(!after.trim().is_empty(), |d| d.child(part(after))))
-            .when(!self.admin && (marked > 0 || !checking && sums.to_mark.is_some()), |d| d.child(h_flex().flex_wrap().gap(px(6.))
-                .children(sums.to_mark.filter(|_| !checking).map(|(n, size)| {
+            // (both are there also when there is nothing for them to do: else the list would move under the pointer with the first mark, and
+            // one button would come to where the other one was pressed)
+            .when(!self.admin && self.older.groups() > 0, |d| d.child(h_flex().flex_wrap().gap(px(6.))
+                .children(sums.to_mark.map(|m| (m, true)).or((marked > 0).then_some(((marked, size), false))).filter(|_| !checking).map(|((n, size), on)| {
                     let words = if n == 1 { say("Mark the older one ({size})") } else { say("Mark the {n} older ones ({size})") };
-                    self.button("older-mark", None, words.replace("{n}", &text::count(n)).replace("{size}", &text::size(size)), true).border_1().border_color(l.border)
-                        .tooltip(Self::tip(keep_example(self.settings.keep_newest))).on_click(cx.listener(|v, _, _, cx| v.mark_older(cx)))
+                    self.button("older-mark", None, words.replace("{n}", &text::count(n)).replace("{size}", &text::size(size)), on).border_1().border_color(if on { l.border } else { l.divider })
+                        .tooltip(Self::tip(keep_example(self.settings.keep_newest))).when(on, |d| d.on_click(cx.listener(|v, _, _, cx| v.mark_older(cx))))
                 }))
-                .when(marked > 0, |d| d.child(self.button("older-clear", None, say("Clear selection"), !self.deleting).on_click(cx.listener(|v, _, _, cx| {
+                .child(self.button("older-clear", None, say("Clear selection"), marked > 0 && !self.deleting).on_click(cx.listener(|v, _, _, cx| {
                     if v.deleting {
                         return;
                     }
                     v.older.clear();
                     v.older.note = None;
                     cx.notify();
-                }))))));
+                })))));
         let list = uniform_list("older", self.older.lines.len(), cx.processor(|v, range: std::ops::Range<usize>, _, cx| {
             let (lit, group) = (v.lit_lines(), v.pointed_versions());
             range.filter_map(|i| v.older_line(i, &lit, group, cx)).collect::<Vec<_>>()
         })).size_full().px(px(4.)).track_scroll(&self.older_list);
         whole.child(head).child(div().relative().flex_1().min_h_0().py(px(4.)).child(list).child(Scrollbar::list("older-bar", &self.older_list, ScrollbarMode::Scrolling)))
-            .when((marked > 0 || self.deleting) && recycle::DELETING && !self.admin, |d| d.child(self.go_row("older-go", marked, size, cx, |v, cx| v.ask_delete_older(None, cx))))
+            .when((self.older.groups() > 0 || self.deleting) && recycle::DELETING && !self.admin, |d| d.child(self.go_row("older-go", marked, size, cx, |v, cx| v.ask_delete_older(None, cx))))
     }
 
     /// A line of a list is known by what it is about: when another one comes to its place, under a pointer that rests, the words beside the
@@ -5090,6 +5096,12 @@ impl Render for View {
     }
 }
 
+/// What the button under a list says: what it moves, or, with nothing marked, only what it is for.
+fn go_words(n: u64, size: u64) -> String {
+    if n == 0 { return say("Move to the Recycle Bin").into() }
+    say("Move {n} to the Recycle Bin ({size})").replace("{n}", &text::count(n)).replace("{size}", &text::size(size))
+}
+
 fn folder_ink(l: &Look) -> Hsla {
     gpui::rgb(if l.dark { 0xE8A33D } else { 0xC27C0E }).into()
 }
@@ -5122,6 +5134,11 @@ mod tests {
         // (in the middle a list stands still; at its edge it goes on, faster further out, never by more than a line)
         assert_eq!([200., 0., -400., 400., 9000.].map(|y| edge_step(y, 400., 30.)), [0., -3.75, -30., 3.75, 30.]);
         assert_eq!((edge_at(10., 300., 200., 400.), edge_at(0., 0., 1., 1.)), (200. / 600., 0.5));
+    }
+
+    #[test]
+    fn the_button_under_a_list_says_what_it_moves_and_is_there_before_that() {
+        assert_eq!([go_words(0, 0), go_words(3, 5 << 20)], ["Move to the Recycle Bin".to_string(), "Move 3 to the Recycle Bin (5.0 MB)".into()]);
     }
 
     #[test]
