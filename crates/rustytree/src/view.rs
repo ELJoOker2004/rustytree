@@ -3719,7 +3719,7 @@ impl View {
             Paint::Size => row.child(say("Small")).children(self.model.scale.0.iter().enumerate().map(|(i, &size)| h_flex().gap(px(5.)).child(dot(paint::heat_on(l, i as f32 / 4.))).child(text::size(size)))).child(say("Large")),
             Paint::Share => ramp(row, say("A small part of its folder").into(), say("Nearly all of it").into(), (0..5).map(|i| paint::heat_on(l, i as f32 / 4.)).collect()),
             // (as many as the map has, from the folder that is open on it)
-            Paint::Level => row.child(h_flex().gap(px(8.)).child(say("Depth")).children((1..=self.model.levels).map(|i| h_flex().gap(px(4.)).child(dot(paint::level(l, i, self.model.levels))).child(i.to_string())))),
+            Paint::Level => row.child(h_flex().gap(px(8.)).child(say("Depth")).children((1..=self.model.levels).map(|i| h_flex().gap(px(4.)).child(dot(paint::level(l, i))).child(i.to_string())))),
         };
         let framed = self.tree.as_ref().is_some_and(|tree| self.about(tree).framed);
         let (wide, line, inside) = paint::framed_square(l);

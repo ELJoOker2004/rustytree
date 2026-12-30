@@ -32,13 +32,13 @@ fn is_stack(t: &Tile, m: &Model) -> bool {
     t.what == What::Leaf && t.rect.w > 30. && t.rect.h > 30. && m.totals.pile(t.node).is_some()
 }
 
-/// The line around a tile of colour `c`, and how wide. On the light ground black lines look heavy: there a fine one, a little darker than the
-/// tile, is the frame, and all others are lighter than their tile.
+/// The line around a tile of colour `c`, and how wide. On the light ground black lines look heavy: there one much darker than the tile, of
+/// its own colour, is the frame, and all others are lighter than their tile.
 fn edge(look: &Look, t: &Tile, c: Hsla, framed: bool, hair: f32) -> (f32, Hsla) {
     let (black, white) = (hsla(0., 0., 0., 1.), hsla(0., 0., 1., 1.));
     match () {
         _ if framed && look.dark => (2., white.opacity(0.85)),
-        _ if framed => (1., mix(c, black, 0.22)),
+        _ if framed => (2., mix(c, black, FRAME)),
         _ if t.rect.w < 9. || t.rect.h < 9. => (0., c),
         _ if look.dark => (hair, mix(c, white, 0.17)),
         _ if matches!(t.what, What::Folder { .. }) => (hair, mix(c, black, 0.1)),
@@ -46,10 +46,13 @@ fn edge(look: &Look, t: &Tile, c: Hsla, framed: bool, hair: f32) -> (f32, Hsla) 
     }
 }
 
+/// How much of black is in the frame on the light ground. (With less of it, and one pixel wide, nobody saw it.)
+const FRAME: f32 = 0.5;
+
 /// The square that stands for a framed tile in the legend: how wide its line is, the line, and what is in it.
 pub fn framed_square(look: &Look) -> (f32, Hsla, Hsla) {
     let inside = mix(ground(look), hsla(0., 0., 0., 1.), 0.2);
-    if look.dark { (2., hsla(0., 0., 1., 0.85), hsla(0., 0., 0., 0.)) } else { (1., mix(inside, hsla(0., 0., 0., 1.), 0.5), inside) }
+    if look.dark { (2., hsla(0., 0., 1., 0.85), hsla(0., 0., 0., 0.)) } else { (2., mix(inside, hsla(0., 0., 0., 1.), FRAME), inside) }
 }
 
 /// `a` with `t` of `b` in it.
@@ -70,16 +73,14 @@ pub fn heat_on(look: &Look, t: f32) -> Hsla {
     if look.dark { heat(t) } else { mix(heat(t), hsla(0., 0., 1., 1.), 0.08) }
 }
 
-/// How deep an entry lies, for [`Paint::Level`]: from the folder shown inwards. All of it is spread over as many depths as the map has.
-pub const LEVELS: [u32; 10] = [0x3D72E8, 0x1E9FD8, 0x14AE9B, 0x3BAE4A, 0x9CB82B, 0xE6B422, 0xEE8A26, 0xE4513D, 0xDD4A94, 0xA05CE0];
+/// How deep an entry lies, for [`Paint::Level`]: from the folder shown inwards, and after the last one from the first again. Two that
+/// follow one another are far apart.
+pub const LEVELS: [u32; 10] = [0x3D72E8, 0x14AE9B, 0xE6B422, 0xE4513D, 0xA05CE0, 0x3BAE4A, 0xEE8A26, 0x1E9FD8, 0xDD4A94, 0x9CB82B];
 
-/// The colour of a depth, 1 for what lies directly in the folder shown, on a map that goes `of` deep.
-pub fn level(look: &Look, depth: u8, of: u8) -> Hsla {
-    // (on a map of few depths the last colours would be too near to the first)
-    let last = if of < 8 { 7. } else { LEVELS.len() as f32 - 1. };
-    let at = (depth.max(1) - 1) as f32 / (of.max(2) - 1) as f32 * last;
-    let of = |i: usize| Hsla::from(gpui::rgb(LEVELS[i.min(LEVELS.len() - 1)]));
-    let c = mix(of(at as usize), of(at as usize + 1), at.fract());
+/// The colour of a depth, 1 for what lies directly in the folder shown. It is the same however deep the map goes: that changes with the
+/// size of the window and with what is chosen.
+pub fn level(look: &Look, depth: u8) -> Hsla {
+    let c = Hsla::from(gpui::rgb(LEVELS[(depth.max(1) - 1) as usize % LEVELS.len()]));
     if look.dark { c } else { mix(c, hsla(0., 0., 1., 1.), 0.12) }
 }
 
@@ -251,7 +252,7 @@ impl Map {
     }
 
     fn level(&self, t: &Tile) -> Hsla {
-        level(&self.look, t.depth, self.model.levels)
+        level(&self.look, t.depth)
     }
 
     /// The line around a folder, where the colours say something of folders too.
@@ -484,13 +485,22 @@ mod tests {
             0.2126 * l(c.r) + 0.7152 * l(c.g) + 0.0722 * l(c.b)
         };
         let look = Look::plain(true);
-        let levels = (1..=14).flat_map(|of| (1..=of).map(move |d| (d, of))).map(|(d, of)| level(&look, d, of));
-        assert_eq!((crate::look::hex(level(&look, 1, 1)), crate::look::hex(level(&look, 5, 5)), crate::look::hex(level(&look, 10, 10))), ("#3D72E8".into(), "#E4513D".into(), "#A05CE0".into()));
+        let levels = (1..=14).map(|d| level(&look, d));
+        assert_eq!([1, 4, 5, 11].map(|d| crate::look::hex(level(&look, d))), ["#3D72E8", "#E4513D", "#A05CE0", "#3D72E8"]);
         for c in levels.chain(HEAT.iter().map(|&c| Hsla::from(gpui::rgb(c)))) {
             let ink = ink_from(c, 0.19);
             let (a, b) = (light(mix(c, hsla(0., 0., ink.l, 1.), ink.a)), light(c));
             assert!((a.max(b) + 0.05) / (a.min(b) + 0.05) >= 4., "{}", crate::look::hex(c));
         }
         assert_eq!(crate::look::hex(mix(gpui::black(), gpui::white(), 0.5)), "#808080");
+        // the frame on the light ground is told from its tile and from the lines of the others: 3 to 1, as for the parts of a picture
+        let look = Look::plain(false);
+        let t = Tile { node: 1, rect: Rect::new(0., 0., 80., 80.), depth: 1, what: What::Leaf };
+        let kinds = rustytree_scan::Kind::ALL.map(|k| mix(ground(&look), Settings::default().color(k), 0.8));
+        for c in (1..=10).map(|d| level(&look, d)).chain((0..5).map(|i| heat_on(&look, i as f32 / 4.))).chain(kinds) {
+            let ((wide, line), (hair, other)) = (edge(&look, &t, c, true, 1.), edge(&look, &t, c, false, 1.));
+            let far = |a: Hsla, b: Hsla| (light(a).max(light(b)) + 0.05) / (light(a).min(light(b)) + 0.05);
+            assert!(wide >= 2. && hair <= 1. && far(line, c) >= 2. && far(line, other) >= 3., "{} {:.2} {:.2}", crate::look::hex(c), far(line, c), far(line, other));
+        }
     }
 }
