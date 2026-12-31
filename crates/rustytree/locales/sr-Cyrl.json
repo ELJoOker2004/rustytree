@@ -246,5 +246,6 @@
  "Take out at least {more}.": "Извадите најмање {more}.",
  "Mark all but the newest": "Означи све осим најновије",
  "Mark all but the oldest": "Означи све осим најстарије",
- "This folder is empty": "Ова фасцикла је празна"
+ "This folder is empty": "Ова фасцикла је празна",
+ "Your whole Windows folder “{name}” would go: {items}.": "Нестала би цела ваша Windows фасцикла „{name}“: {items}."
 }

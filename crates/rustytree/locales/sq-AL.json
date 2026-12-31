@@ -246,5 +246,6 @@
  "Take out at least {more}.": "Nxirrni të paktën {more}.",
  "Mark all but the newest": "Shëno të gjithë përveç më të riut",
  "Mark all but the oldest": "Shëno të gjithë përveç më të vjetrit",
- "This folder is empty": "Kjo dosje është bosh"
+ "This folder is empty": "Kjo dosje është bosh",
+ "Your whole Windows folder “{name}” would go: {items}.": "Do të ikte e gjithë dosja juaj e Windows “{name}”: {items}."
 }

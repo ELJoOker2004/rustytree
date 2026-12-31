@@ -246,5 +246,6 @@
  "Take out at least {more}.": "請至少取出 {more}。",
  "Mark all but the newest": "標記最新以外的全部",
  "Mark all but the oldest": "標記最舊以外的全部",
- "This folder is empty": "此資料夾是空的"
+ "This folder is empty": "此資料夾是空的",
+ "Your whole Windows folder “{name}” would go: {items}.": "您的整個 Windows 資料夾「{name}」都會被移走：{items}。"
 }

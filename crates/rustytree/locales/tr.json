@@ -246,5 +246,6 @@
  "Take out at least {more}.": "En az {more} çıkarın.",
  "Mark all but the newest": "En yenisi dışındakileri işaretle",
  "Mark all but the oldest": "En eskisi dışındakileri işaretle",
- "This folder is empty": "Bu klasör boş"
+ "This folder is empty": "Bu klasör boş",
+ "Your whole Windows folder “{name}” would go: {items}.": "Windows klasörünüzün tamamı “{name}” gider: {items}."
 }

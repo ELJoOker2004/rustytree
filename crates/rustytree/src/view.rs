@@ -4901,8 +4901,9 @@ impl View {
                 // (as it lies there now, not as it was scanned)
                 let under = c.path.parent().map_or_else(String::new, |p| p.display().to_string());
                 let row = ask::Row { note: text::size(c.size).into(), under: under.into(), ..plain_row(self.tree.as_ref()?, *n) };
-                let sum = if c.dir { text::files(c.files) } else { String::new() };
-                Card { sum, list: Some(List::of(Arc::new(vec![row]))), after: after(), main: move_it, ..Card::new(warns(&caution), moving(text::items(1)), cancel) }.with_caution(caution)
+                // (the sentence about a main folder says how many)
+                let sum = if c.dir && c.main.is_empty() { text::files(c.files) } else { String::new() };
+                Card { sum, list: Some(List::of(Arc::new(vec![row]))), after: after(), main: move_it, ..Card::new(warns(&caution), moving(text::items(1)), cancel) }.with_caution(caution).alarmed(whole_words([&**c]))
             }
             Over::DeleteNumbered(g) => {
                 let caution: Vec<_> = self.newest_words(&g.files.iter().map(|f| f.0).collect::<Vec<_>>()).into_iter().collect();
@@ -4914,7 +4915,7 @@ impl View {
             Over::DeleteOlder(g) => {
                 let doubtful = g.rows.first().is_some_and(|r| !r.under.is_empty());
                 let sum = format!("{} · {}", text::versions(g.rows.len() as u64), counted(&g.files));
-                Card { sum, list: Some(List::of(g.rows.clone())), after: after(), main: move_it, ..Card::new(if doubtful { Tone::Warning } else { Tone::Bin }, say("Move the older versions to the Recycle Bin?"), cancel) }
+                Card { sum, list: Some(List::of(g.rows.clone())), after: after(), main: move_it, ..Card::new(if doubtful { Tone::Warning } else { Tone::Bin }, say("Move the older versions to the Recycle Bin?"), cancel) }.alarmed(whole_words(g.files.iter().map(|f| &f.1)))
             }
             Over::DeleteCopies(n, frees, _, nodes) => {
                 let what = say("{items} ({size}) will be moved to the Recycle Bin. One copy of each file stays where it is.").replace("{items}", &text::files(*n)).replace("{size}", &text::size(*frees));
@@ -4924,7 +4925,7 @@ impl View {
                 Card { text: vec![what], list: Some(list), after: [vec![how.to_string()], after()].concat(), main: move_it, ..Card::new(Tone::Bin, say("Move the copies to the Recycle Bin?"), cancel) }
             }
             Over::DeleteBasket(g) => {
-                Card { sum: counted(&g.files), list: Some(List::of(g.rows.clone())), after: after(), main: move_it, ..Card::new(Tone::Bin, moving(text::items(g.rows.len() as u64)), cancel) }
+                Card { sum: counted(&g.files), list: Some(List::of(g.rows.clone())), after: after(), main: move_it, ..Card::new(Tone::Bin, moving(text::items(g.rows.len() as u64)), cancel) }.alarmed(whole_words(g.files.iter().map(|f| &f.1)))
             }
             Over::EmptyBin(root, h, again) => {
                 let held = |h: &recycle::Held| format!("{} · {}", text::items(h.items), text::size(h.size));
@@ -5240,6 +5241,13 @@ fn tidy_tab(now: Tab, copies_last: bool, none_older: bool) -> Tab {
         _ if copies_last || none_older => Tab::Copies,
         _ => Tab::Older,
     }
+}
+
+/// A sentence for everything among this that is a main folder of the user, or holds some.
+fn whole_words<'a>(going: impl IntoIterator<Item = &'a Checked>) -> Vec<String> {
+    going.into_iter().filter(|c| !c.main.is_empty()).map(|c| {
+        say("Your whole Windows folder “{name}” would go: {items}.").replace("{items}", &text::files(c.files)).replace("{name}", &c.main.join(", ").replace(char::is_control, " "))
+    }).collect()
 }
 
 /// The window behind a question, darker.

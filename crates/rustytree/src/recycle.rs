@@ -25,7 +25,7 @@ use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_DWORD, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW};
-use windows_sys::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_LocalAppDataLow, FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_Public, FOLDERID_RoamingAppData, FOLDERID_UserProfiles, FOLDERID_Windows, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW, SHGetKnownFolderPath, SHQUERYRBINFO, SHQueryRecycleBinW};
+use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_SkyDrive, FOLDERID_Videos, FOLDERID_LocalAppData, FOLDERID_LocalAppDataLow, FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_Public, FOLDERID_RoamingAppData, FOLDERID_UserProfiles, FOLDERID_Windows, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW, SHGetKnownFolderPath, SHQUERYRBINFO, SHQueryRecycleBinW};
 
 use crate::ask::{Row, Said, Tone};
 use crate::lang::say;
@@ -176,6 +176,8 @@ pub struct Checked {
     room: u64,
     /// The last change of a file in it, in seconds since 1970.
     newest: u32,
+    /// The user's own main folders that go whole with it: Desktop, Documents and so on, by name.
+    pub main: Vec<String>,
 }
 
 /// What the scan knew of an entry: the user decided by that.
@@ -351,11 +353,15 @@ struct Places {
 
 /// Where one of Windows' own folders is, in lower case.
 fn known_folder(id: &GUID) -> Option<String> {
+    folder_as_named(id).map(|p| low(&p))
+}
+
+fn folder_as_named(id: &GUID) -> Option<PathBuf> {
     let mut p: *mut u16 = null_mut();
     let ok = unsafe { SHGetKnownFolderPath(id, 0, null_mut(), &mut p) } == 0;
     let s = (ok && !p.is_null()).then(|| {
         let n = (0..).take_while(|&i| unsafe { *p.add(i) } != 0).count();
-        low(Path::new(&OsString::from_wide(unsafe { std::slice::from_raw_parts(p, n) })))
+        PathBuf::from(OsString::from_wide(unsafe { std::slice::from_raw_parts(p, n) }))
     });
     unsafe { CoTaskMemFree(Some(p as _)) };
     s
@@ -374,6 +380,32 @@ fn both_names(p: String) -> impl Iterator<Item = String> {
     let real = see(Path::new(&p)).ok().map(|s| low(&s.path)).filter(|r| *r != p);
     let short = short_name(&p).filter(|s| real.as_ref() != Some(s));
     [Some(p), real, short].into_iter().flatten()
+}
+
+/// The user's main folders where Windows has them now, also moved to another drive or into OneDrive, with their names.
+fn main_folders() -> Vec<(String, String)> {
+    let ids = [&FOLDERID_Desktop, &FOLDERID_Documents, &FOLDERID_Downloads, &FOLDERID_Pictures, &FOLDERID_Videos, &FOLDERID_Music, &FOLDERID_SkyDrive];
+    let vars = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"].into_iter().filter_map(std::env::var_os).map(PathBuf::from);
+    ids.into_iter().filter_map(folder_as_named).chain(vars).filter_map(|p| Some((low(&p), p.file_name()?.to_string_lossy().into_owned())))
+        .flat_map(|(p, name)| both_names(p).map(move |p| (p, name.clone())).collect::<Vec<_>>()).collect()
+}
+
+/// Which of `all` go whole when `p` goes: the one it is itself, else those that lie in it.
+fn whole_in(all: &[(String, String)], p: &Path) -> Vec<String> {
+    let p = low(p);
+    if let Some((_, name)) = all.iter().find(|a| a.0 == p) {
+        return vec![name.clone()];
+    }
+    let mut names: Vec<String> = all.iter().filter(|a| within(&a.0, &p)).map(|a| a.1.clone()).collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// The same for this computer. Not on the interface thread: the first call asks Windows, and one of them can be on a slow drive.
+fn main_folders_in(p: &Path) -> Vec<String> {
+    static MAIN: LazyLock<Vec<(String, String)>> = LazyLock::new(main_folders);
+    whole_in(&MAIN, p)
 }
 
 /// The folders that are all this program's own: installed by rustyfiles, but not when it is run from Downloads.
@@ -822,7 +854,8 @@ fn check_by(asked: &Asked, bins: &mut Bins) -> Result<Checked, No> {
     }
     bin.takes(room)?;
     own_takes(own, &seen.path, room)?;
-    Ok(Checked { path: seen.path, id: seen.id, dir, size, files, room, newest })
+    let main = if dir { main_folders_in(&seen.path) } else { Vec::new() };
+    Ok(Checked { path: seen.path, id: seen.id, dir, size, files, room, newest, main })
 }
 
 /// [`check_asked`] for each of several entries, and whether the bin has room for all of them together: else the last ones would push
@@ -1192,6 +1225,21 @@ mod tests {
             me: v(&[r"c:\users\anna", r"e:\accounts\anna"]),
             public: v(&[r"c:\users\public"]),
         }
+    }
+
+    #[test]
+    fn a_main_folder_is_known_by_its_place_and_not_by_its_name() {
+        // (Documents were moved to another drive)
+        let all: Vec<_> = [(r"c:\users\anna\desktop", "Desktop"), (r"d:\papers\my documents", "My Documents"), (r"d:\papers\onedrive", "OneDrive"), (r"d:\papers\onedrive\pictures", "Pictures")].map(|(p, n)| (p.to_string(), n.to_string())).into();
+        let of = |p: &str| whole_in(&all, Path::new(p));
+        assert_eq!([of(r"C:\Users\Anna\Desktop"), of(r"D:\Papers\My Documents\"), of(r"D:\Papers\OneDrive")], [["Desktop"], ["My Documents"], ["OneDrive"]]);
+        assert_eq!(of(r"D:\Papers"), ["My Documents", "OneDrive", "Pictures"]);
+        // only something in one of them, or a folder that is only called like that
+        for p in [r"C:\Users\Anna\Desktop\old", r"H:\Backup\Desktop", r"C:\Users\Anna\Desktop 2", r"D:\Paper"] {
+            assert!(of(p).is_empty(), "{p}");
+        }
+        // Windows says where they are
+        assert!(!main_folders().is_empty() && main_folders().iter().all(|m| m.0.len() > 3 && !m.1.is_empty()));
     }
 
     #[test]
@@ -1599,7 +1647,7 @@ mod tests {
         fs::create_dir_all(f.parent().unwrap()).unwrap();
         fs::write(&f, "made by RustyTree's tests").unwrap();
         let s = see(&d).unwrap();
-        let c = Checked { path: s.path, id: s.id, dir: true, size: 25, files: 1, room: 4096, newest: 0 };
+        let c = Checked { path: s.path, id: s.id, dir: true, size: 25, files: 1, room: 4096, newest: 0, main: Vec::new() };
         let (h, code) = engine(&c, HOW);
         eprintln!("too long inside: {h:?} {code:#x}, folder there {}, file there {}", d.exists(), f.exists());
         // (never gone without being in the bin)

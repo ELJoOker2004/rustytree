@@ -25,6 +25,8 @@ pub enum Tone {
     Bin,
     /// It cannot be taken back, it is the newest there is, or it was not done.
     Warning,
+    /// One of the user's main folders would go whole.
+    Alarm,
     /// It was tried and it failed.
     Error,
 }
@@ -34,7 +36,7 @@ impl Tone {
         match self {
             Tone::Info => I::Info,
             Tone::Bin => I::Trash,
-            Tone::Warning => I::TriangleAlert,
+            Tone::Warning | Tone::Alarm => I::TriangleAlert,
             Tone::Error => I::CircleX,
         }
     }
@@ -43,7 +45,7 @@ impl Tone {
         match self {
             Tone::Info => l.accent,
             Tone::Bin | Tone::Warning => l.caution(),
-            Tone::Error => l.danger,
+            Tone::Alarm | Tone::Error => l.danger,
         }
     }
 }
@@ -179,7 +181,7 @@ pub struct Card {
     pub text: Vec<String>,
     pub list: Option<List>,
     pub after: Vec<String>,
-    /// The button that does it, and whether that cannot be taken back.
+    /// The button that does it, and whether it is red: it cannot be taken back, or it takes a main folder.
     pub main: Option<(&'static str, bool)>,
     pub close: &'static str,
     /// Enter presses the one that closes.
@@ -193,6 +195,15 @@ impl Card {
 
     pub fn with_caution(self, caution: Vec<String>) -> Card {
         Card { caution, ..self }
+    }
+
+    /// `whole`: a sentence for each main folder of the user that would go. Then it warns as strongly as it can, with nothing more to do.
+    pub fn alarmed(mut self, mut whole: Vec<String>) -> Card {
+        if !whole.is_empty() {
+            whole.append(&mut self.caution);
+            (self.tone, self.caution, self.main) = (Tone::Alarm, whole, self.main.map(|m| (m.0, true)));
+        }
+        self
     }
 }
 
@@ -225,7 +236,7 @@ pub fn draw(c: &Card, scroll: &UniformListScrollHandle, l: &Look, room: Size<Pix
             .child(Icon::new(c.tone.symbol()).size(size(20.)).text_color(c.tone.color(l)))
             .child(div().flex_1().min_w_0().text_size(size(18.)).font_weight(FontWeight::SEMIBOLD).text_color(l.ink).child(c.title.clone())))
         .when(!title_only, |d| d.child(v_flex().id("ask-content").min_h_0().overflow_y_scroll().px(px(24.)).pb(px(24.)).gap(px(12.))
-            .when(!c.caution.is_empty(), |d| d.child(v_flex().flex_shrink_0().gap(px(4.)).text_color(l.caution()).children(c.caution.iter().map(part))))
+            .when(!c.caution.is_empty(), |d| d.child(v_flex().flex_shrink_0().gap(px(4.)).text_color(if c.tone == Tone::Alarm { l.danger } else { l.caution() }).children(c.caution.iter().map(part))))
             .children(texts(&c.text))
             .when(!c.sum.is_empty(), |d| d.child(div().flex_shrink_0().child(c.sum.clone())))
             .children(c.list.as_ref().map(|r| r.draw(l, scroll)))
@@ -315,6 +326,14 @@ mod tests {
         let of = |whys: &[&str]| Said::of_each(Tone::Warning, "Moved: 1. Not moved: 2.", whys.iter().map(|w| row("a", w)).collect());
         let (same, two) = (of(&["in use", "in use"]), of(&["in use", "changed"]));
         assert_eq!((same.text.as_str(), same.rows[1].under.as_ref(), two.text.as_str(), two.rows[1].under.as_ref()), ("in use", "", "", "changed"));
+    }
+
+    #[test]
+    fn a_main_folder_turns_the_question_red_and_nothing_else_does() {
+        let card = || Card { main: Some(("Go", false)), ..Card::new(Tone::Bin, "Move?", "Cancel") }.with_caution(vec!["newest".into()]);
+        let (calm, red) = (card().alarmed(Vec::new()), card().alarmed(vec!["Desktop".into()]));
+        assert_eq!((calm.tone, calm.main, calm.caution.len()), (Tone::Bin, Some(("Go", false)), 1));
+        assert_eq!((red.tone, red.main, red.caution, red.enter_closes), (Tone::Alarm, Some(("Go", true)), vec!["Desktop".to_string(), "newest".into()], true));
     }
 
     #[test]

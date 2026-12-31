@@ -246,5 +246,6 @@
  "Take out at least {more}.": "Keluarkan sekurang-kurangnya {more}.",
  "Mark all but the newest": "Tanda semua kecuali yang terbaharu",
  "Mark all but the oldest": "Tanda semua kecuali yang terlama",
- "This folder is empty": "Folder ini kosong"
+ "This folder is empty": "Folder ini kosong",
+ "Your whole Windows folder “{name}” would go: {items}.": "Seluruh folder Windows anda “{name}” akan hilang: {items}."
 }

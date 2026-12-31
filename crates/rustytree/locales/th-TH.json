@@ -246,5 +246,6 @@
  "Take out at least {more}.": "นำออกอย่างน้อย {more}",
  "Mark all but the newest": "ทำเครื่องหมายทั้งหมดยกเว้นใหม่ที่สุด",
  "Mark all but the oldest": "ทำเครื่องหมายทั้งหมดยกเว้นเก่าที่สุด",
- "This folder is empty": "โฟลเดอร์นี้ว่างเปล่า"
+ "This folder is empty": "โฟลเดอร์นี้ว่างเปล่า",
+ "Your whole Windows folder “{name}” would go: {items}.": "โฟลเดอร์ Windows “{name}” ทั้งโฟลเดอร์ของคุณจะถูกย้าย: {items}"
 }

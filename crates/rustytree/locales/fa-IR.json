@@ -246,5 +246,6 @@
  "Take out at least {more}.": "دست‌کم {more} را بیرون بیاورید.",
  "Mark all but the newest": "علامت‌گذاری همه جز جدیدترین",
  "Mark all but the oldest": "علامت‌گذاری همه جز قدیمی‌ترین",
- "This folder is empty": "این پوشه خالی است"
+ "This folder is empty": "این پوشه خالی است",
+ "Your whole Windows folder “{name}” would go: {items}.": "کل پوشهٔ ویندوز شما «{name}» می‌رود: {items}."
 }

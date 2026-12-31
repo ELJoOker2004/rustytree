@@ -246,5 +246,6 @@
  "Take out at least {more}.": "Saca al menos {more}.",
  "Mark all but the newest": "Marcar todos menos el más nuevo",
  "Mark all but the oldest": "Marcar todos menos el más antiguo",
- "This folder is empty": "Esta carpeta está vacía"
+ "This folder is empty": "Esta carpeta está vacía",
+ "Your whole Windows folder “{name}” would go: {items}.": "Se iría toda su carpeta de Windows “{name}”: {items}."
 }

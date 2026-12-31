@@ -246,5 +246,6 @@
  "Take out at least {more}.": "Vyberte aspoň {more}.",
  "Mark all but the newest": "Označiť všetko okrem najnovšieho",
  "Mark all but the oldest": "Označiť všetko okrem najstaršieho",
- "This folder is empty": "Tento priečinok je prázdny"
+ "This folder is empty": "Tento priečinok je prázdny",
+ "Your whole Windows folder “{name}” would go: {items}.": "Zmizne celý váš priečinok Windows „{name}“: {items}."
 }

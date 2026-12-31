@@ -246,5 +246,6 @@
  "Take out at least {more}.": "少なくとも {more} 分を取り出してください。",
  "Mark all but the newest": "最新以外をすべてマーク",
  "Mark all but the oldest": "最古以外をすべてマーク",
- "This folder is empty": "このフォルダーは空です"
+ "This folder is empty": "このフォルダーは空です",
+ "Your whole Windows folder “{name}” would go: {items}.": "Windows のフォルダー「{name}」が丸ごと移動します: {items}。"
 }

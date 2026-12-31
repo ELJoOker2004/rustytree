@@ -246,5 +246,6 @@
  "Take out at least {more}.": "أخرج {more} على الأقل.",
  "Mark all but the newest": "تحديد الكل عدا الأحدث",
  "Mark all but the oldest": "تحديد الكل عدا الأقدم",
- "This folder is empty": "هذا المجلد فارغ"
+ "This folder is empty": "هذا المجلد فارغ",
+ "Your whole Windows folder “{name}” would go: {items}.": "سيُنقل مجلد Windows الخاص بك “{name}” بالكامل: {items}."
 }
