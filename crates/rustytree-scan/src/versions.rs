@@ -153,6 +153,9 @@ pub enum Warning {
     OtherNames { of: String },
     /// Beside its own files the folder of version `of` has files of these other versions.
     Holds { of: String, others: Vec<String> },
+    /// Files in the folder of version `of` have numbers of their own, and nothing says that they are another version of this
+    /// (`notes_V01.txt` in `film_V30`).
+    OwnNumbers { of: String, others: Vec<String> },
     /// Two spellings of one number.
     Twice { a: String, b: String },
     /// The newest version is empty, has gaps in its numbered files, or is much smaller than the one before.
@@ -169,9 +172,10 @@ pub enum Warning {
 }
 
 impl Warning {
-    /// Whether a person has to look before anything of the group is marked. A number that is missing says nothing about the others.
+    /// Whether a person has to look before anything of the group is marked. A number that is missing says nothing about the others, and
+    /// neither does a file with a number of its own.
     pub fn blocks(&self) -> bool {
-        !matches!(self, Warning::Missing { .. })
+        !matches!(self, Warning::Missing { .. } | Warning::OwnNumbers { .. })
     }
 }
 
@@ -316,6 +320,14 @@ fn part(name: &str) -> String {
     }
     rest.push_str(&name[at..]);
     without_numbers(&rest)
+}
+
+/// What a file or a version's folder is about: its name without numbers, versions and ending. `film_V21.mov` and `Film_V22_0001.exr` are
+/// about the same thing, `notes_V01.txt` is about another one.
+fn thing(name: &str, is_dir: bool) -> String {
+    let k = part(name);
+    let stem = if is_dir { k.as_str() } else { k.rsplit_once('.').map_or(k.as_str(), |x| x.0) };
+    stem.trim_matches([' ', '.', '#']).to_string()
 }
 
 /// The files of one kind in a version's folder, for a picture one pass of it.
@@ -502,22 +514,36 @@ fn check<I>(versions: &[Version<I>], contents: &[(Vec<Inner>, bool)], missing: u
     let mut out = Vec::new();
     // (the versions that lie in the folder of another one)
     let mut held: Vec<Number> = Vec::new();
+    // (what the files with the number of their own version are about, in all the folders)
+    let things: HashSet<String> = versions.iter().zip(contents).flat_map(|(v, (files, _))| {
+        files.iter().filter(|f| tokens(&f.name).iter().any(|t| agree(&t.number, &v.number))).map(|f| thing(&f.name, false))
+    }).collect();
     for (v, (files, read)) in versions.iter().zip(contents) {
         if !read {
             out.push(Warning::Unread { of: v.label.clone() });
         }
-        // the numbers of the files that have another version in their names and not this one
-        let mut wrong: BTreeMap<Number, (String, u64)> = BTreeMap::new();
+        let has_own = files.iter().any(|f| tokens(&f.name).iter().any(|t| agree(&t.number, &v.number)));
+        // the numbers of the files that have another version in their names and not this one, and those of files that are about something else
+        // than the versions are (with no file of its own nobody can say what the others are doing here)
+        let (mut wrong, mut own): (BTreeMap<Number, (String, u64)>, BTreeMap<Number, String>) = Default::default();
+        let folder = thing(&v.name, true);
         for f in files.iter().filter(|f| is_of_another(&f.name, &v.number)) {
             let Some(t) = token(&f.name) else { continue };
-            wrong.entry(t.number).or_insert_with(|| (f.name[t.start..t.end].to_string(), 0)).1 += 1;
+            let (says, about) = (f.name[t.start..t.end].to_string(), thing(&f.name, false));
+            if has_own && about != folder && !things.contains(&about) {
+                own.entry(t.number).or_insert(says);
+            } else {
+                wrong.entry(t.number).or_insert((says, 0)).1 += 1;
+            }
         }
-        let has_own = files.iter().any(|f| tokens(&f.name).iter().any(|t| agree(&t.number, &v.number)));
         if has_own && !wrong.is_empty() {
             held.extend(wrong.keys().cloned());
             out.push(Warning::Holds { of: v.label.clone(), others: wrong.into_values().map(|w| w.0).collect() });
         } else if let Some((says, count)) = wrong.into_values().max_by_key(|w| w.1) {
             out.push(Warning::OtherNumber { of: v.label.clone(), says, count, files: files.len() as u64 });
+        }
+        if !own.is_empty() {
+            out.push(Warning::OwnNumbers { of: v.label.clone(), others: own.into_values().collect() });
         }
     }
 
@@ -814,6 +840,43 @@ mod tests {
         let mut files = numbered("v02/storm_v02_", 1..=8, 1000);
         files.extend(numbered("v03/storm_v02_", 1..=8, 2000));
         assert_eq!(doubt(&borrowed(&files)), Warning::OtherNumber { of: "v03".into(), says: "v02".into(), count: 8, files: 8 });
+    }
+
+    #[test]
+    fn a_file_with_a_number_of_its_own_is_only_said() {
+        let own = |others: &[&str]| Warning::OwnNumbers { of: "V30".into(), others: others.iter().map(|o| o.to_string()).collect() };
+        let base = [("X_V29/X_V29.mov", 100, 1000), ("X_V30/X_V30.mov", 100, 2000)];
+        let with = |more: &[(&'static str, u64, u32)]| base.iter().chain(more).copied().collect::<Vec<_>>();
+        let g = group(&with(&[("X_V30/notes_V01.txt", 1, 2000), ("X_V30/ref/plate_V02_0001.exr", 1, 2000)]));
+        assert_eq!((g.warnings.as_slice(), labels(g.to_mark(1))), (&[own(&["V01", "V02"])][..], vec!["V29"]), "it does not stop the button");
+        // the same notes under another number in the older one: neither says the number of its folder
+        assert_eq!(group(&with(&[("X_V30/notes_V02.txt", 1, 2000), ("X_V29/notes_V01.txt", 1, 1000)])).warnings.iter().filter(|w| w.blocks()).count(), 0);
+        // a version that is not there is still missing when only some notes have its number
+        let g = group(&[("X_V28/X_V28.mov", 100, 1000), ("X_V30/X_V30.mov", 100, 2000), ("X_V30/notes_V29.txt", 1, 2000)]);
+        assert_eq!(g.warnings, [own(&["V29"]), Warning::Missing { numbers: vec![29] }]);
+    }
+
+    #[test]
+    fn another_version_of_the_same_thing_in_the_folder_stops_it() {
+        let holds = |of: &str, other: &str| Warning::Holds { of: of.into(), others: vec![other.into()] };
+        // 1: beside one with the right number, whatever it is called
+        assert_eq!(doubt(&[("X_V21/a.txt", 100, 1000), ("X_V22/a.txt", 100, 2000), ("X_V22/film_V22.mov", 9, 2000), ("X_V22/in/Film_V21.mp4", 9, 2000)]), holds("V22", "V21"));
+        // 2: the right one is in the folder of another version
+        assert_eq!(doubt(&[("X_V21/film_V21.mov", 100, 1000), ("X_V22/film_V21.mov", 100, 2000), ("X_V22/cut_V22.mov", 9, 2000)]), holds("V22", "V21"));
+        // 3: it is called like the folder
+        assert_eq!(doubt(&[("X_V29/a.txt", 100, 1000), ("X_V30/a.txt", 100, 2000), ("X_V30/cut_V30.mov", 9, 2000), ("X_V30/X_V29.mov", 9, 2000)]), holds("V30", "V29"));
+        // numbered pictures of it too, and in folders called by their number alone
+        let mut files = numbered("X_V29/X_V29_", 1..=8, 1000);
+        files.extend(numbered("X_V30/X_V30_", 1..=8, 2000));
+        files.extend(numbered("X_V30/X_V29_", 11..=12, 2000));
+        assert_eq!(doubt(&borrowed(&files)), holds("V30", "V29"));
+        assert_eq!(doubt(&[("V29/V29.mov", 100, 1000), ("V30/V30.mov", 100, 2000), ("V30/V29.mov", 100, 2000)]), holds("V30", "V29"));
+        // beside notes with a number of their own it is still said
+        let g = group(&[("X_V29/X_V29.mov", 100, 1000), ("X_V30/X_V30.mov", 100, 2000), ("X_V30/X_V29.mov", 100, 2000), ("X_V30/notes_V01.txt", 1, 2000)]);
+        assert_eq!(g.warnings, [holds("V30", "V29"), Warning::OwnNumbers { of: "V30".into(), others: vec!["V01".into()] }]);
+        assert!(g.is_doubtful() && g.to_mark(1).is_empty());
+        // with no file of its own nothing changes: another number, whatever it is about
+        assert_eq!(doubt(&[("X_V29/a.mov", 100, 1000), ("X_V30/a.mov", 100, 2000), ("X_V30/notes_V01.txt", 1, 2000)]), Warning::OtherNumber { of: "V30".into(), says: "V01".into(), count: 1, files: 2 });
     }
 
     /// Passes with versions of their own, that only one version has.

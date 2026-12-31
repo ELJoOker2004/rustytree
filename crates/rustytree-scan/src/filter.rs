@@ -208,7 +208,7 @@ impl Filter {
     }
 
     /// `wanted`: a folder around it has the name asked for.
-    pub(crate) fn file(&self, name: &[u8], size: u64, time: u32, wanted: bool) -> bool {
+    pub fn file(&self, name: &[u8], size: u64, time: u32, wanted: bool) -> bool {
         let mut folded = None;
         self.sizes.iter().all(|r| r.has(size))
             // (a file without a date is neither old nor new)

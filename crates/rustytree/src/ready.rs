@@ -1,6 +1,8 @@
 //! The ready-made filters of the list under the filter's field. Each is one word of the text in the field: a click writes it there or takes
 //! it out, so the text always says all that is asked for, and what is written by hand stays.
 
+use rustytree_scan::Kind;
+
 use crate::lang::say;
 use crate::text;
 
@@ -33,10 +35,50 @@ pub fn switch(text: &str, word: &str) -> String {
     words.join(" ")
 }
 
+/// The word for a group of the list of types; none for what belongs to no group.
+pub fn of_kind(k: Kind) -> Option<&'static str> {
+    Some(match k {
+        Kind::Media => "kind:video,music",
+        Kind::Image => "kind:image",
+        Kind::Archive => "kind:archive",
+        Kind::Document => "kind:document",
+        Kind::Code => "kind:code",
+        Kind::Program => "kind:program",
+        Kind::Other => return None,
+    })
+}
+
+/// The word for an ending in that list; none for files without one, or where the filter would read something else in it.
+pub fn of_ending(e: &str) -> Option<String> {
+    (!e.is_empty() && !e.contains(|c: char| c.is_whitespace() || c.is_control() || ",;*=".contains(c))).then(|| format!("ext:{e}"))
+}
+
+/// The word alone of its sort: another type that was asked for goes, for two of them would show both. A second time it goes itself.
+pub fn only(text: &str, word: &str) -> String {
+    if is_on(text, word) {
+        return switch(text, word);
+    }
+    let is_type = |w: &str| ["kind:", "ext:"].iter().any(|k| w.get(..k.len()).is_some_and(|s| s.eq_ignore_ascii_case(k)));
+    let rest: Vec<&str> = text.split_whitespace().filter(|w| !is_type(w)).chain([word]).collect();
+    rest.join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use rustytree_scan::Filter;
+
+    #[test]
+    fn a_type_that_is_pressed_is_asked_for_and_the_second_time_no_more() {
+        assert_eq!([only("", "ext:exr"), only("shot kind:image size:>1gb -ext:zip", "ext:exr"), only("shot EXT:exr", "ext:exr")], ["ext:exr", "shot size:>1gb -ext:zip ext:exr", "shot"]);
+        let finds = |word: &str, name: &str| Filter::parse(word, &crate::win::day_start).file(name.as_bytes(), 1, 0, false);
+        for (k, name) in [(Kind::Media, "a.mov"), (Kind::Media, "a.wav"), (Kind::Image, "a.tga"), (Kind::Archive, "a.vmdk"), (Kind::Document, "a.epub"), (Kind::Code, "a.rlib"), (Kind::Program, "a.dll")] {
+            assert_eq!(Kind::ALL.iter().filter(|o| of_kind(**o).is_some_and(|w| finds(w, name))).collect::<Vec<_>>(), [&k], "{name}");
+        }
+        assert!(finds(&of_ending("exr").unwrap(), "a.EXR") && !finds("ext:exr", "a.exr2"));
+        assert_eq!([of_ending(""), of_ending("a b"), of_ending("x,y")], [None, None, None]);
+        assert_eq!(of_kind(Kind::Other), None);
+    }
 
     #[test]
     fn a_ready_filter_is_a_word_that_comes_and_goes() {

@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rustytree_scan::versions::{self, Contents, Group, Warning};
-use rustytree_scan::{FileId, Filter, NodeId, State, Totals, Tree};
+use rustytree_scan::{NodeId, State, Totals, Tree};
 
 use crate::lang::say;
 use crate::recycle;
@@ -19,8 +19,8 @@ use crate::text;
 /// A line of the list. The numbers are those of a group, and of a version or a warning in it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Line {
-    /// Over the groups that somebody should look at: why nothing in them is marked by itself.
-    Doubtful,
+    /// Over the groups that somebody should look at, by what does not fit in them: how many there are of this kind.
+    Reason(Reason, usize),
     Head(usize),
     Warning(usize, usize),
     Version(usize, usize),
@@ -31,6 +31,50 @@ pub enum Line {
     Quiet(usize),
     /// What is left out of the search.
     LeftOut,
+}
+
+/// What does not fit in a group, for the headings of the list, in the order they stand there.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum Reason {
+    Unfinished,
+    Holds,
+    OtherNumber,
+    OtherNames,
+    OlderIsNewer,
+    SameTime,
+    Twice,
+    Unread,
+}
+
+impl Reason {
+    /// The first thing that does not fit: a group stands under one heading only. `None` when nothing speaks against it.
+    fn of(g: &Group<NodeId>) -> Option<Reason> {
+        g.warnings.iter().find_map(|w| Some(match w {
+            Warning::Unfinished { .. } => Reason::Unfinished,
+            Warning::Holds { .. } => Reason::Holds,
+            Warning::OtherNumber { .. } => Reason::OtherNumber,
+            Warning::OtherNames { .. } => Reason::OtherNames,
+            Warning::OlderIsNewer { .. } => Reason::OlderIsNewer,
+            Warning::SameTime => Reason::SameTime,
+            Warning::Twice { .. } => Reason::Twice,
+            Warning::Unread { .. } => Reason::Unread,
+            // (they say nothing against a group: `Warning::blocks`)
+            Warning::Missing { .. } | Warning::OwnNumbers { .. } => return None,
+        }))
+    }
+
+    pub fn words(self) -> &'static str {
+        match self {
+            Reason::Unfinished => say("The newest looks unfinished"),
+            Reason::Holds => say("Files of another version inside"),
+            Reason::OtherNumber => say("Another number in the file names"),
+            Reason::OtherNames => say("Other file names than before"),
+            Reason::OlderIsNewer => say("An older one was changed later"),
+            Reason::SameTime => say("All were saved at the same time"),
+            Reason::Twice => say("Two have the same number"),
+            Reason::Unread => say("Not everything could be read"),
+        }
+    }
 }
 
 /// The box of a group: how much is marked of what would be marked in it.
@@ -77,7 +121,7 @@ pub struct Chosen {
     inside: Vec<Name<NodeId>>,
     shown: Option<Name<NodeId>>,
     by_hand: Vec<Name<NodeId>>,
-    doubts_open: bool,
+    checking: bool,
     keep: usize,
 }
 
@@ -92,7 +136,7 @@ pub struct Noted {
     inside: Vec<Name<PathBuf>>,
     shown: Option<Name<PathBuf>>,
     by_hand: Vec<Name<PathBuf>>,
-    doubts_open: bool,
+    checking: bool,
     keep: usize,
 }
 
@@ -104,7 +148,7 @@ pub struct Back {
     inside: Vec<NodeId>,
     shown: Option<NodeId>,
     by_hand: Vec<NodeId>,
-    doubts_open: bool,
+    checking: bool,
     keep: usize,
 }
 
@@ -143,7 +187,7 @@ impl Chosen {
             inside: self.inside.into_iter().map(name).collect(),
             shown: self.shown.map(name),
             by_hand: self.by_hand.into_iter().map(name).collect(),
-            doubts_open: self.doubts_open,
+            checking: self.checking,
             keep: self.keep,
         }
     }
@@ -182,17 +226,21 @@ impl Noted {
             inside: self.inside.iter().filter_map(|n| find(n).and_then(|(g, i)| found[g].group.versions[i].ids.first().copied())).collect(),
             shown: self.shown.as_ref().and_then(group),
             by_hand: self.by_hand.iter().filter_map(group).collect(),
-            doubts_open: self.doubts_open,
+            checking: self.checking,
             keep: self.keep,
         }
     }
 }
 
-/// A version on its way to the bin, and what of its group stays: that has to be there still when it goes.
+/// A version on its way to the bin, and what of its group stays, version by version: that has to be there still when it goes.
 pub struct Going {
+    /// For the question.
+    pub name: String,
     pub ids: Vec<NodeId>,
     pub is_dir: bool,
-    pub stay: Vec<(PathBuf, Option<FileId>, Option<u64>)>,
+    pub stay: Arc<Vec<Vec<NodeId>>>,
+    /// What does not fit in its group, for the question too.
+    pub doubt: String,
 }
 
 #[derive(Default)]
@@ -210,7 +258,7 @@ pub struct Older {
     /// The number that the list was last laid out for.
     keep: usize,
     listed: Vec<usize>,
-    /// So many of those are sure; the doubtful ones follow them.
+    /// So many of those are sure; the doubtful ones follow them, by what does not fit.
     sure: usize,
     quiet: usize,
     pub lines: Vec<Line>,
@@ -218,12 +266,11 @@ pub struct Older {
     open: HashSet<NodeId>,
     /// The one opened last: the map shows where its versions are.
     chosen: Option<NodeId>,
-    doubts_open: bool,
+    /// Somebody asked for the groups to be looked at, and which kinds of them are folded.
+    checking: bool,
+    folded: HashSet<Reason>,
     /// The versions that are folders and whose files are listed, by their first entry.
     inside: HashSet<NodeId>,
-    /// The filter the list is for, and whether that unfolds the doubtful groups: what somebody looks for is not to be hidden in there.
-    filter: Option<Arc<Filter>>,
-    by_filter: bool,
     group_of: HashMap<NodeId, usize>,
     pub note: Option<String>,
     /// Forgotten whenever the list or a mark changes.
@@ -261,7 +308,7 @@ impl Older {
         }).collect();
         let shown = self.chosen.and_then(|n| (0..self.found.len()).find(|&g| self.key(g) == Some(n))).and_then(|g| name(g, 0));
         let inside = (0..self.found.len()).filter(|_| !self.inside.is_empty()).flat_map(|g| (0..self.found[g].group.versions.len()).map(move |v| (g, v))).filter(|&(g, v)| self.is_unfolded(g, v)).filter_map(|(g, v)| name(g, v)).collect();
-        Chosen { marks, open: of(&self.open), inside, shown, by_hand: of(&self.chosen_by_hand), doubts_open: self.doubts_open, keep: self.keep }
+        Chosen { marks, open: of(&self.open), inside, shown, by_hand: of(&self.chosen_by_hand), checking: self.checking, keep: self.keep }
     }
 
     /// After another scan: what was chosen before it is chosen again, as far as it is still the same. The list is to be laid out after it.
@@ -279,7 +326,7 @@ impl Older {
         self.inside.extend(b.inside);
         self.chosen = b.shown.or(self.chosen);
         self.chosen_by_hand.extend(b.by_hand);
-        self.doubts_open |= b.doubts_open;
+        self.checking |= b.checking;
         self.note = match lost {
             0 => None,
             1 => Some(say("1 mark was not kept: those files have changed.").into()),
@@ -331,7 +378,7 @@ impl Older {
     }
 
     /// Lists the groups that `passes` lets through and that have something older than the `keep` newest versions, by what they would free,
-    /// and those to be looked at last. What is not listed is not marked.
+    /// and those to be looked at apart from them. What is not listed is not marked.
     pub fn lay(&mut self, keep: usize, passes: impl Fn(&Group<NodeId>) -> bool) {
         // (before a mark goes and the number is another one: afterwards such a group can look as if all of it were marked, or nothing)
         let by_hand: Vec<NodeId> = (0..self.found.len()).filter(|&g| self.is_in_part(g)).filter_map(|g| self.key(g)).collect();
@@ -343,7 +390,7 @@ impl Older {
         }
         listed.sort_by_cached_key(|&i| {
             let g = &self.found[i].group;
-            (g.is_doubtful(), std::cmp::Reverse(freed(g, keep)), i)
+            (Reason::of(g), std::cmp::Reverse(freed(g, keep)), i)
         });
         let left: HashSet<NodeId> = listed.iter().flat_map(|&i| &self.found[i].group.versions).filter_map(|v| v.ids.first().copied()).collect();
         self.marks.retain(|n| left.contains(n));
@@ -356,27 +403,32 @@ impl Older {
     /// The lines, by which groups are open.
     fn fold(&mut self) {
         self.sums.take();
-        self.lines.clear();
-        let (sure, doubtful) = self.listed.split_at(self.sure);
-        let doubts_open = self.are_doubts_open();
-        for (at, &i) in sure.iter().chain(doubtful.iter().filter(|_| doubts_open)).enumerate() {
-            let g = &self.found[i].group;
-            if at == sure.len() {
-                self.lines.push(Line::Doubtful);
+        let reason = |i: usize| Reason::of(&self.found[i].group);
+        let mut lines = Vec::new();
+        for of in self.in_view().chunk_by(|a, b| reason(*a) == reason(*b)) {
+            if let Some(r) = reason(of[0]) {
+                lines.push(Line::Reason(r, of.len()));
+                if self.is_folded(r) {
+                    continue;
+                }
             }
-            self.lines.push(Line::Head(i));
-            if self.is_open(i) {
-                self.lines.extend((0..g.warnings.len()).map(|w| Line::Warning(i, w)));
+            for &i in of {
+                lines.push(Line::Head(i));
+                if !self.is_open(i) {
+                    continue;
+                }
+                let g = &self.found[i].group;
+                lines.extend((0..g.warnings.len()).map(|w| Line::Warning(i, w)));
                 for v in 0..g.versions.len() {
-                    self.lines.push(Line::Version(i, v));
+                    lines.push(Line::Version(i, v));
                     if let Some(c) = self.contents(i, v).filter(|_| self.is_unfolded(i, v)) {
-                        let (listed, more) = (c.largest.len(), c.more > 0);
-                        self.lines.extend((0..listed).map(|k| Line::Inside(i, v, k)));
-                        self.lines.extend(more.then_some(Line::More(i, v)));
+                        lines.extend((0..c.largest.len()).map(|k| Line::Inside(i, v, k)));
+                        lines.extend((c.more > 0).then_some(Line::More(i, v)));
                     }
                 }
             }
         }
+        self.lines = lines;
         if self.quiet > 0 {
             self.lines.push(Line::Quiet(self.quiet));
         }
@@ -427,14 +479,6 @@ impl Older {
         self.contents(g, v)?.picture
     }
 
-    /// The list is about to be laid out for this filter. A new one unfolds the doubtful groups, until somebody folds them.
-    pub fn filter(&mut self, now: Option<Arc<Filter>>) {
-        if self.filter != now {
-            self.by_filter = now.is_some();
-            self.filter = now;
-        }
-    }
-
     /// The entries have other numbers now.
     pub fn fold_all(&mut self) {
         self.open.clear();
@@ -459,22 +503,45 @@ impl Older {
         self.listed.len() - self.sure
     }
 
-    /// (with nothing else to show they are not hidden)
-    pub fn are_doubts_open(&self) -> bool {
-        self.doubts_open || self.by_filter || self.sure == 0
+    /// How many the button may mark.
+    pub fn sure(&self) -> usize {
+        self.sure
     }
 
-    pub fn open_doubts(&mut self, on: bool) {
-        (self.doubts_open, self.by_filter) = (on, false);
-        if !on && self.chosen().and_then(|g| self.group(g)).is_some_and(|g| g.is_doubtful()) {
+    /// The groups to be looked at are listed, and not the others. (With nothing on the side that was asked for it is the other one.)
+    pub fn is_checking(&self) -> bool {
+        if self.checking { self.doubtful() > 0 } else { self.sure == 0 && self.doubtful() > 0 }
+    }
+
+    pub fn check(&mut self, on: bool) {
+        self.checking = on;
+        if self.chosen().and_then(|g| self.group(g)).is_some_and(|g| g.is_doubtful() != on) {
             self.chosen = None;
         }
         self.fold();
     }
 
+    /// The groups of the side that is listed.
+    fn in_view(&self) -> &[usize] {
+        let (sure, doubtful) = self.listed.split_at(self.sure);
+        if self.is_checking() { doubtful } else { sure }
+    }
+
+    pub fn is_folded(&self, r: Reason) -> bool {
+        self.folded.contains(&r)
+    }
+
+    /// Lists the groups under a heading, or only the heading.
+    pub fn fold_reason(&mut self, r: Reason, on: bool) {
+        if on { self.folded.insert(r) } else { self.folded.remove(&r) };
+        self.fold();
+    }
+
     /// Unfolds the group and says in which line it is.
     pub fn show(&mut self, g: usize) -> Option<usize> {
-        self.doubts_open |= self.group(g)?.is_doubtful();
+        let reason = Reason::of(self.group(g)?);
+        self.checking = reason.is_some();
+        reason.iter().for_each(|r| _ = self.folded.remove(r));
         self.open(g, true);
         self.lines.iter().position(|l| *l == Line::Head(g))
     }
@@ -486,6 +553,14 @@ impl Older {
 
     pub fn group(&self, g: usize) -> Option<&Group<NodeId>> {
         self.found.get(g).map(|f| &f.group)
+    }
+
+    /// Whether these entries are, or have among them, all of the newest version of a group: of how many versions.
+    pub fn newest_of(&self, going: &[NodeId]) -> Option<usize> {
+        self.found.iter().map(|f| &f.group.versions).filter(|v| v.len() > 1).find_map(|versions| {
+            let mut newest = versions.iter().take_while(|v| v.number == versions[0].number);
+            newest.any(|v| !v.ids.is_empty() && v.ids.iter().all(|n| going.contains(n))).then_some(versions.len())
+        })
     }
 
     pub fn is_kept(&self, g: usize, v: usize) -> bool {
@@ -576,10 +651,9 @@ impl Older {
         self.set_group(g, keep, true);
     }
 
-    /// Lets go of a group and of all that are listed after it.
+    /// Lets go of a group and of all that are listed after it on the same side.
     pub fn unmark_from(&mut self, g: usize) {
-        let from = self.listed.iter().position(|&i| i == g).unwrap_or(self.listed.len());
-        for i in self.listed[from..].to_vec() {
+        for i in self.in_view().iter().copied().skip_while(|&i| i != g).collect::<Vec<_>>() {
             self.set_group(i, 1, false);
         }
     }
@@ -678,26 +752,30 @@ impl Older {
 
     /// The marked versions, of all groups or `only` of this one.
     pub fn to_move(&self, tree: &Tree, only: Option<usize>) -> Vec<Going> {
-        let (mut out, totals) = (Vec::new(), tree.totals());
+        let mut out = Vec::new();
         for (f, of) in self.marked_in_groups(only) {
-            let stay: Vec<_> = f.group.versions.iter().enumerate().filter(|(i, _)| !of.contains(i)).filter_map(|(_, v)| {
-                let n = *v.ids.first()?;
-                Some((tree.path(n), tree.file_id(n), (!v.is_dir).then(|| tree.total(n, &totals).size)))
-            }).collect();
-            out.extend(of.iter().map(|&v| Going { ids: f.group.versions[v].ids.clone(), is_dir: f.group.versions[v].is_dir, stay: stay.clone() }));
+            // (folders called by their number alone: "v02" says nothing without the folder around it)
+            let around = plain(&f.group.title).is_none().then(|| tree.path(f.group.folder).file_name().map(|n| n.to_string_lossy().into_owned())).flatten();
+            let name = |v: usize| {
+                let name = &f.group.versions[v].name;
+                around.as_ref().map_or_else(|| name.clone(), |a| format!("{a}\\{name}"))
+            };
+            let stay = Arc::new(f.group.versions.iter().enumerate().filter(|(i, _)| !of.contains(i)).map(|(_, v)| v.ids.clone()).collect::<Vec<_>>());
+            let doubt = doubts(f);
+            out.extend(of.iter().map(|&v| Going { name: name(v), ids: f.group.versions[v].ids.clone(), is_dir: f.group.versions[v].is_dir, stay: stay.clone(), doubt: doubt.clone() }));
         }
         out
-    }
-
-    /// What does not fit in the groups with a mark, for the question before the bin.
-    pub fn doubts(&self, only: Option<usize>) -> Vec<String> {
-        self.marked_in_groups(only).flat_map(|(f, _)| f.group.warnings.iter().filter(|w| w.blocks()).map(|w| format!("{}: {}", f.group.title, words(w)))).collect()
     }
 
     /// For the map, where whatever is marked stands out.
     fn on_map(&self) -> Option<HashSet<NodeId>> {
         self.has_marks().then(|| self.marked_ones().flat_map(|(f, of)| of.into_iter().flat_map(|v| f.group.versions[v].ids.iter().copied())).collect())
     }
+}
+
+/// What does not fit in a group, all of it in one line.
+fn doubts(f: &Found) -> String {
+    f.group.warnings.iter().filter(|w| w.blocks()).map(words).collect::<Vec<_>>().join(" · ")
 }
 
 /// What a group is called: its title without the place of the number (`film_v#.mp4`: `film.mp4`). `None` when nothing is left, as for
@@ -717,30 +795,6 @@ fn freed(g: &Group<NodeId>, keep: usize) -> u64 {
     g.older(keep).iter().fold(0, |a, v| v.size.saturating_add(a))
 }
 
-/// What does not fit, in two words for the line of the group.
-pub fn short(w: &Warning) -> &'static str {
-    match w {
-        Warning::OtherNumber { .. } => say("other number"),
-        Warning::OtherNames { .. } => say("names differ"),
-        Warning::Holds { .. } => say("mixed versions"),
-        Warning::Twice { .. } => say("same number"),
-        Warning::Unfinished { .. } => say("looks unfinished"),
-        Warning::OlderIsNewer { .. } => say("dates do not fit"),
-        Warning::SameTime => say("same time"),
-        Warning::Unread { .. } => say("not all read"),
-        // (says nothing against a group: `Warning::blocks`)
-        Warning::Missing { .. } => "",
-    }
-}
-
-/// The same for the line of the group, with the versions in it where that is what helps.
-pub fn reason(w: &Warning) -> String {
-    match w {
-        Warning::Holds { others, .. } if others.len() < 3 => words(w),
-        _ => short(w).to_string(),
-    }
-}
-
 /// What does not fit, for the user.
 pub fn words(w: &Warning) -> String {
     match w {
@@ -749,6 +803,7 @@ pub fn words(w: &Warning) -> String {
         }
         Warning::OtherNames { of } => say("The names in {version} are not those of the other versions").replace("{version}", of),
         Warning::Holds { of, others } => say("{version} also holds {items}").replace("{version}", of).replace("{items}", &others.join(", ")),
+        Warning::OwnNumbers { of, others } => say("{version} has files with numbers of their own: {items}").replace("{version}", of).replace("{items}", &others.join(", ")),
         Warning::Twice { a, b } => say("{version} and {other} are the same number").replace("{version}", a).replace("{other}", b),
         Warning::Unfinished { newest, of, files, size, missing, before, before_files, before_size } => {
             // (by what gives it away)
@@ -825,26 +880,63 @@ mod tests {
     }
 
     #[test]
+    fn what_goes_has_a_name_that_says_what_it_is() {
+        let d = std::env::temp_dir().join(format!("rustytree-names-{}", std::process::id()));
+        for n in ["shot_v01", "shot_v02", r"comp\v01", r"comp\v02"] {
+            std::fs::create_dir_all(d.join(n)).unwrap();
+            std::fs::write(d.join(n).join("a.txt"), "x").unwrap();
+        }
+        let (tree, _) = rustytree_scan::Scan::start(&d, rustytree_scan::Options::default()).wait().unwrap();
+        let n = |p: &str| tree.find(&d.join(p)).unwrap();
+        let of = |title: &str, folder: NodeId, names: [&str; 2], ids: [NodeId; 2]| {
+            let mut f = found(&ids, vec![], &[]);
+            (f.group.title, f.group.folder) = (title.into(), folder);
+            f.group.versions.iter_mut().zip(names).for_each(|(v, n)| v.name = n.into());
+            f
+        };
+        let mut o = older(vec![of("shot_v#", 0, ["shot_v02", "shot_v01"], [n("shot_v02"), n("shot_v01")]), of("v#", n("comp"), ["v02", "v01"], [n(r"comp\v02"), n(r"comp\v01")])], 1);
+        o.mark_all(1);
+        let mut names: Vec<_> = o.to_move(&tree, None).into_iter().map(|g| g.name).collect();
+        names.sort();
+        assert_eq!(names, [r"comp\v01", "shot_v01"]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_newest_version_is_known_before_it_goes_alone() {
+        let mut two = found(&[20, 21], vec![], &[]);
+        // (numbered files: a version of several entries, and only all of them are the version)
+        two.group.versions[0].ids = vec![20, 22, 23];
+        let o = older(vec![found(&[1, 2, 3], vec![], &[]), two, found(&[30], vec![], &[])], 1);
+        assert_eq!([o.newest_of(&[1]), o.newest_of(&[2]), o.newest_of(&[3]), o.newest_of(&[99]), o.newest_of(&[])], [Some(3), None, None, None, None]);
+        assert_eq!([o.newest_of(&[20]), o.newest_of(&[23, 22, 20]), o.newest_of(&[21])], [None, Some(2), None]);
+        assert_eq!(o.newest_of(&[30]), None, "the only one there is");
+        assert_eq!(Older::default().newest_of(&[1]), None);
+    }
+
+    #[test]
     fn nothing_is_marked_by_itself_and_never_where_something_does_not_fit() {
         let mut o = older(vec![found(&[1, 2, 3], vec![], &[]), found(&[4, 5, 6], vec![doubt()], &[]), found(&[7, 8, 9], vec![Warning::Missing { numbers: vec![2] }], &[]), found(&[10, 11], vec![], &[])], 2);
         assert!(!o.has_marks() && o.marked() == (0, 0, 0) && o.to_move_ids().is_empty());
         // a line for each; the doubtful ones are asked for, and one with nothing older is only counted
-        use Line::{Doubtful, Head, LeftOut, Quiet, Version};
+        use Line::{Head, LeftOut, Quiet, Version};
         assert_eq!((o.lines.as_slice(), o.doubtful()), (&[Head(0), Head(2), Quiet(1), LeftOut][..], 1));
-        o.open_doubts(true);
         o.open(2, true);
-        assert_eq!(o.lines, [Head(0), Head(2), Line::Warning(2, 0), Version(2, 0), Version(2, 1), Version(2, 2), Doubtful, Head(1), Quiet(1), LeftOut]);
+        assert_eq!(o.lines, [Head(0), Head(2), Line::Warning(2, 0), Version(2, 0), Version(2, 1), Version(2, 2), Quiet(1), LeftOut]);
+        o.check(true);
+        assert_eq!(o.lines, [Line::Reason(Reason::Twice, 1), Head(1), Quiet(1), LeftOut]);
+        o.check(false);
         o.open(2, false);
-        o.open_doubts(false);
         assert_eq!(o.frees(2), (20, 10));
         assert_eq!(o.sums(2).to_mark, Some((2, 20)));
         o.mark_all(2);
         assert_eq!(o.sums(2).to_mark, None, "no button that does nothing");
         assert_eq!((marks(&o), o.marked()), (vec![3, 9], (2, 2, 20)));
         // by hand it can be marked, and then the question says what is wrong
-        assert!(o.doubts(None).is_empty());
+        let said = |o: &Older| o.marked_in_groups(None).map(|(f, _)| doubts(f)).filter(|d| !d.is_empty()).collect::<Vec<_>>();
+        assert!(said(&o).is_empty());
         assert!(o.set(1, 2, true));
-        assert_eq!((marks(&o), o.doubts(None)), (vec![3, 6, 9], vec!["a_v#.mp4: v3 and v03 are the same number".to_string()]));
+        assert_eq!((marks(&o), said(&o)), (vec![3, 6, 9], vec!["v3 and v03 are the same number".to_string()]));
         o.clear();
         assert!(!o.has_marks());
     }
@@ -935,25 +1027,33 @@ mod tests {
     }
 
     #[test]
-    fn a_filter_unfolds_the_doubtful_groups_until_somebody_folds_them() {
-        let mut o = older(vec![found(&[1, 2, 3], vec![], &[]), found(&[4, 5, 6], vec![doubt()], &[])], 1);
-        let shown = |o: &Older| o.lines.contains(&Line::Head(1));
-        let filter = |t: &str| Some(Arc::new(Filter::parse(t, &|_, _, _| None)));
-        assert!(!shown(&o));
-        o.filter(filter("a"));
-        o.lay(1, |_| true);
-        assert!(shown(&o) && o.are_doubts_open());
-        o.open_doubts(false);
-        // (the same filter again, as after every change of the list)
-        o.filter(filter("a"));
-        o.lay(1, |_| true);
-        assert!(!shown(&o));
-        o.filter(filter("ab"));
-        o.lay(1, |_| true);
-        assert!(shown(&o));
-        o.filter(None);
-        o.lay(1, |_| true);
-        assert!(!shown(&o), "as it was before");
+    fn what_to_look_at_is_listed_by_what_does_not_fit() {
+        let unfinished = || Warning::Unfinished { newest: "v3".into(), of: String::new(), files: 1, size: 1, missing: 0, before: "v2".into(), before_files: 1, before_size: 9 };
+        let own = || Warning::OwnNumbers { of: "v3".into(), others: vec!["v1".into()] };
+        // (a group with two reasons stands under the first one; a file with a number of its own is none)
+        let mut o = older(vec![
+            found(&[1, 2], vec![Warning::SameTime], &[]), found(&[3, 4, 5], vec![unfinished(), Warning::SameTime], &[]), found(&[6, 7, 8, 9], vec![unfinished()], &[]),
+            found(&[10, 11], vec![own()], &[]), found(&[12, 13], vec![own(), Warning::SameTime], &[]),
+        ], 1);
+        use Line::{Head, LeftOut};
+        let title = |r, n| Line::Reason(r, n);
+        assert_eq!((o.lines.as_slice(), o.sure(), o.doubtful()), (&[Head(3), LeftOut][..], 1, 4));
+        o.check(true);
+        // the largest first under each heading
+        assert_eq!(o.lines, [title(Reason::Unfinished, 2), Head(2), Head(1), title(Reason::SameTime, 2), Head(0), Head(4), LeftOut]);
+        o.fold_reason(Reason::Unfinished, true);
+        assert_eq!(o.lines, [title(Reason::Unfinished, 2), title(Reason::SameTime, 2), Head(0), Head(4), LeftOut]);
+        // a tile of a folded one unfolds its heading
+        assert_eq!((o.show(1), o.is_folded(Reason::Unfinished)), (Some(2), false));
+        // the button marks nothing here, and "all below" ends where the side ends
+        o.mark_all(1);
+        assert_eq!(marks(&o), [11]);
+        [0, 1, 4].iter().for_each(|&g| o.set_group(g, 1, true));
+        o.unmark_from(0);
+        assert_eq!(marks(&o), [4, 5, 11]);
+        o.check(false);
+        o.unmark_from(3);
+        assert_eq!(marks(&o), [4, 5]);
     }
 
     #[test]
@@ -997,8 +1097,13 @@ mod tests {
         assert_eq!(marks(&o), [6]);
         o.set_group(3, 1, true);
         o.set_group(2, 1, true);
+        // (what is marked on the side that is not seen stays)
+        o.check(false);
         o.unmark_from(o.listed[1]);
-        assert!(o.listed[1] != 0 && o.listed[0] == 0 && !o.has_marks());
+        assert_eq!((o.listed[0], marks(&o)), (0, vec![8, 9]));
+        o.check(true);
+        o.unmark_from(2);
+        assert!(!o.has_marks());
     }
 
     #[test]
@@ -1146,12 +1251,18 @@ mod tests {
         o.clear();
         assert_eq!((o.on_map(), o.chosen()), (None, None));
         // a tile of a doubtful one opens their part of the list; closed with it, it is no longer chosen
-        assert_eq!((o.show(2), o.group_of(8)), (Some(3), Some(2)));
-        assert_eq!((o.are_doubts_open(), o.chosen()), (true, Some(2)));
-        o.open_doubts(false);
+        assert_eq!((o.show(2), o.group_of(8)), (Some(1), Some(2)));
+        assert_eq!((o.is_checking(), o.chosen()), (true, Some(2)));
+        o.check(false);
         assert_eq!(o.chosen(), None);
-        // with nothing else to show they are not hidden
-        assert!(older(vec![found(&[7, 8], vec![doubt()], &[])], 1).are_doubts_open());
+        // a tile of a sure one goes back
+        o.check(true);
+        assert_eq!((o.show(0), o.is_checking()), (Some(0), false));
+        // with nothing on one side the other one is shown
+        assert!(older(vec![found(&[7, 8], vec![doubt()], &[])], 1).is_checking());
+        let mut o = older(vec![found(&[7, 8], vec![], &[])], 1);
+        o.check(true);
+        assert!(!o.is_checking() && o.lines[0] == Line::Head(0));
     }
 
     #[test]

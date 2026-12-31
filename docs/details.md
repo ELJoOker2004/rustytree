@@ -17,13 +17,13 @@ RustyTree is a window of its own, with the whole folder tree, a map deeper than 
 - **Look before you delete.** Space shows what is under the pointer, without a click, in the preview of rustyfiles: pictures, films, PDFs, texts, what is inside an archive. Hold it and move, and the preview follows. The arrows go on to the next one in the list, Space or Esc closes it, and Delete there asks the same question as in RustyTree. It needs rustyfiles 1.3.3 or later: the one that started RustyTree, an installed one, or one that is running.
 - **Numbered files as one.** Pictures such as `storm_0001.jpg` to `storm_0240.jpg` are one row and one tile, drawn as a stack. The row opens to the single files, and numbers that are missing are said ("238 of 240"). The photos of a camera stay single. A switch in the settings turns it off.
 - **Colours** by depth, by file type, by size (green to red) or by how much of its folder a file takes. Small files can be drawn one by one or as one tile.
-- **Lists** of the largest files and of the file types.
+- **Lists** of the largest files and of the file types. A click on a type shows only its files.
 - **Copies.** Finds files with the same content, by the whole content and not by name. The map beside the list shows where they are: the duplicates keep their full colour and the rest is dimmed. Nothing is marked for you, and one copy of each file always stays. The frames of an image sequence are never copies of each other: only a whole sequence can be one.
-- **Older versions.** Lists what was saved again under a higher number (`film_v1`, `film_v2`, `film_v3`: files, whole folders and numbered pictures), the newest first. You choose whether the newest one, two or three stay. Where something does not fit together, for example a newest version that looks unfinished, it says what and marks nothing there by itself. A version that is a folder can be unfolded to its largest files. RustyTree does not know whether an older file is still used by some project: that is for you to say.
+- **Older versions.** Lists what was saved again under a higher number (`film_v1`, `film_v2`, `film_v3`: files, whole folders and numbered pictures), the newest first. You choose whether the newest one, two or three stay. Where something does not fit together, for example a newest version that looks unfinished, the group stands under "Check first", sorted by the reason, and nothing there is marked by itself. A version that is a folder can be unfolded to its largest files. RustyTree does not know whether an older file is still used by some project: that is for you to say.
 - **It notices changes.** A small scan is made anew by itself; for a larger one a line says that it is old and what changed first. "Scan again" keeps what you marked, as far as the files are still the same.
 - **Careful deleting.** Only to the Recycle Bin, and only after asking. It first checks that the bin has room for the item. On network drives, memory sticks and anything else it cannot be sure about, it refuses and tells you why. Windows' own folders are never offered. While files go, the tree, the map and the lists follow, and Stop leaves the rest where it is.
 - **Your look.** It follows rustyfiles' theme, accent colour, font, text size and glass.
-- **49 languages**, the ones of rustyfiles, also from right to left. 108 of the 242 texts are rustyfiles' own; the other 134 were translated by machine and not checked by speakers. Corrections are welcome.
+- **49 languages**, the ones of rustyfiles, also from right to left. 108 of the 249 texts are rustyfiles' own; the other 141 were translated by machine and not checked by speakers. Corrections are welcome.
 
 ## The finer points
 
@@ -68,7 +68,7 @@ RustyTree is a window of its own, with the whole folder tree, a map deeper than 
 - Files with the same content can be searched for (the tab "Clean up", then "Duplicates"): first their sizes are compared, then the start and the end of
   those of one size, then all of what is still alike. Two names of one file are no copies, and what lies only in the cloud is not
   downloaded; what lies in a Recycle Bin is no copy either. Nothing is marked for you, and one copy of each file always stays. The buttons
-  "Keep the newest" and "Keep the oldest" always leave one of your own, also when Windows or a program has one more.
+  "Mark all but the newest" and "Mark all but the oldest" always leave one of your own, also when Windows or a program has one more.
 - The smallest size can be changed after the search. A larger one only hides the smaller files; for a smaller one the files not read yet are read, and
   what was read in this scan is taken as it was, as long as the file has the same size and the same time. "Search again" reads everything anew.
 - What is part of a program (libraries such as `.dll`, `.exe` and `.pyd`, and all in folders such as `AppData`, `node_modules`, `site-packages`,

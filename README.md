@@ -56,7 +56,7 @@ To clean up in one go, drag things from the tree, the map or a list to the strip
 
 The bin itself is at the bottom of the window: what it holds, a way to open it, and one to empty it, after a question of its own. What was emptied cannot be brought back.
 
-![The question before 24 numbered files go to the Recycle Bin](docs/pictures/question.png)
+![The question before older versions go to the Recycle Bin, with the list of them](docs/pictures/question.png)
 
 There is more, and how each thing works: [RustyTree in detail](docs/details.md).
 
@@ -89,7 +89,7 @@ RustyTree is young. These were never tried for real:
 - The fast scan of a whole real drive, the one that asks for administrator rights.
 - Moving older versions or a whole set of numbered pictures to the real Recycle Bin. That was only tried with a pretended move; a single file was really moved.
 - Emptying the real Recycle Bin. That was only tried with a pretended bin.
-- The translations: 134 of the 242 texts were translated by machine, and no speaker has read them.
+- The translations: 141 of the 249 texts were translated by machine, and no speaker has read them.
 
 [The full list](docs/not-checked.md). If something looks wrong, please [open an issue](https://github.com/gad-ass/rustytree/issues) and say which Windows you have.
 
